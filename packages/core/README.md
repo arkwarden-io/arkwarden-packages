@@ -1,0 +1,90 @@
+<!-- markdownlint-disable MD013 MD060 -->
+
+# `@infraweaver-io/core`
+
+Shared utilities. Everything else in this workspace depends on it, which is why it moved first
+(PACKAGE-EXTRACTION-PLAN.md §5, step 1).
+
+## What's here
+
+| Module | Exports |
+|---|---|
+| `logger` | `Logger`, `setLogger`, `getLogger`, `log`, `silentLogger` |
+| `redact` | `redactSecrets`, `registerSecret`, `registerTokenPrefix`, `_resetRegisteredSecrets` |
+| `secrets` | `isSensitiveEnvName`, `filterEnv`, `inheritEnv`, `resolveEnv`, `setEnvAllowlist`, `EnvMode`, `SENSITIVE_PATTERNS` |
+| `normalizeEnv` | `normalizeEnv`, `sanitizeSecret`, `MaskSecret` |
+| `retry` | `retry`, `isTransientServerError`, `parseRetryAfter`, `DEFAULT_RETRY_AFTER_CAP_MS` |
+| `time` | `parseTimeString`, `isValidTimeString`, `resolveTimeoutMs`, `TIMEOUT_DISABLED` |
+| `timer` | `Timer`, `ThinkingTimer` |
+| `env` | `hasEnvVar`, `readEnv`, `readEnvDir`, `requireEnvDir`, `githubContext` |
+| `version` | `getDevDependencyVersion` |
+| `packageManager` | `resolvePackageManagerSpec`, `ensurePackageManager`, `packageManagerBinDir` |
+
+`redactSecrets` and `secrets` are **correctness-critical**: secret redaction in logs and agent
+output must not diverge between two products that both run LLM agents over customer repositories.
+Treat a change here as a security change.
+
+## The three seams that replaced a brand constant or a hard dependency
+
+Extraction rule 4 — *brand constants become parameters* — plus the rule that a shared package
+must not decide where a host's output goes.
+
+**1. The logger is injected.** Modules log through `log`, a façade that forwards to whatever the
+host installed. Install once, early:
+
+```ts
+import { setLogger } from "@infraweaver-io/core";
+import { log as actionLog } from "#app/utils/cli";
+
+setLogger(actionLog);
+```
+
+Until then, output is silent apart from warnings and errors on **stderr**. That default is
+deliberate: in a stdio MCP server stdout is the JSON-RPC channel, and a library that writes
+there on its own initiative corrupts the framing.
+
+**2. Token prefixes are registered, not hard-coded.** `redact` ships the third-party shapes every
+consumer sees (`gh*_`, `github_pat_`, `sk-ant-`, `tmpx_`, AWS key ids, bearer headers). A product's
+own minted-token prefix is its own:
+
+```ts
+import { registerTokenPrefix } from "@infraweaver-io/core";
+import { TOKEN_PREFIX } from "#app/brand";
+
+registerTokenPrefix(TOKEN_PREFIX); // "iwvr_"
+```
+
+The prefix is regex-escaped, so it is always matched as a literal.
+
+**3. Masking is injected, and the env-var name is an argument.** `normalizeEnv` no longer imports
+`@actions/core`. A GitHub Actions host passes `core.setSecret` and gets both sinks masked; other
+hosts get this package's own sink-independent registry by default. Likewise `requireEnvDir` takes
+the env-var name and message hint rather than knowing `INFRAWEAVER_TEMP_DIR`:
+
+```ts
+import * as ghaCore from "@actions/core";
+import { normalizeEnv, requireEnvDir } from "@infraweaver-io/core";
+
+normalizeEnv({ maskSecret: (v) => ghaCore.setSecret(v) });
+
+const tempDir = requireEnvDir("INFRAWEAVER_TEMP_DIR", {
+  context: "checkout_pr",
+  hint: "must run in infraweaver action context",
+});
+```
+
+`ensurePackageManager` takes its subprocess runner the same way — pass `spawn` from
+`@infraweaver-io/sandbox`. `core` cannot import `sandbox` (sandbox depends on core for its logger),
+so the dependency is inverted rather than made circular.
+
+## Not extracted, and why
+
+| Module in `infraweaver-action` | Why it stays |
+|---|---|
+| `utils/install.ts` | Installs the product's own agent harnesses from npm tarballs and reads the branded temp dir. Provisioning for one product, not a shared primitive. |
+| `utils/setup.ts` | Creates the branded temp dir and configures git identity from `BOT_LOGIN`/`BOT_EMAIL`; imports `ToolState` and the Octokit type. Domain-coupled on four axes. |
+| `utils/log.ts` (the rich logger) | The GitHub Actions sink, `startGroup`/`box`/`table`, and the usage-summary formatter are presentation the host owns. What moved is the *seam*, not the implementation. |
+
+The plan lists all three under `core`; the survey against the real source says otherwise, and §1's
+domain-free rule decides it. `getDevDependencyVersion` DID move, but reads the caller's manifest as
+an argument rather than importing its own.

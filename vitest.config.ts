@@ -1,0 +1,47 @@
+import { fileURLToPath } from "node:url";
+import { defineConfig } from "vitest/config";
+
+const root = fileURLToPath(new URL(".", import.meta.url));
+
+export default defineConfig({
+  resolve: {
+    /**
+     * Cross-package imports resolve to each package's source, so tests exercise
+     * the working tree rather than a `dist/` that may not exist yet. The first
+     * entry covers per-module subpaths (`@infraweaver-io/core/retry`), the
+     * second the barrel.
+     *
+     * This is an ALIAS rather than the `@infraweaver-io/source` export condition
+     * the package manifests declare. The condition is real and works for
+     * bundlers and for `node --conditions=@infraweaver-io/source`, but Vitest
+     * externalizes workspace-linked dependencies and hands them to Node's own
+     * resolver, which never sees `resolve.conditions` — so a condition alone
+     * silently falls through to `dist/` and fails before the first build.
+     */
+    alias: [
+      { find: /^@infraweaver-io\/([a-z]+)\/(.+)$/, replacement: `${root}packages/$1/src/$2.ts` },
+      { find: /^@infraweaver-io\/([a-z]+)$/, replacement: `${root}packages/$1/src/index.ts` },
+    ],
+  },
+  test: {
+    globals: true,
+    environment: "node",
+    include: ["packages/*/src/**/*.test.ts"],
+    exclude: ["**/node_modules/**", "**/dist/**"],
+    /**
+     * The default 5s is too tight for the I/O-bound cases here — `shell.test.ts`
+     * and `subprocess.test.ts` spawn real processes on purpose, because their
+     * failure modes (timeout, output cap, signal delivery, secret stripping)
+     * only exist at the real process boundary. Under a saturated parallel run a
+     * sub-second case can be starved past 5s and fail as a false "timed out".
+     * A genuinely stuck test still fails, just after 30s.
+     */
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
+    coverage: {
+      provider: "v8",
+      include: ["packages/*/src/**/*.ts"],
+      exclude: ["**/*.test.ts", "**/index.ts"],
+    },
+  },
+});

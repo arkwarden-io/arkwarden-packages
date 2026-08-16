@@ -1,0 +1,48 @@
+{
+  "name": "@infraweaver-io/attest",
+  "version": "0.1.0",
+  "description": "Attestation primitives: detached Ed25519 signing, Sigstore keyless signing, toolchain integrity gating, and the offline verifier core.",
+  "license": "UNLICENSED",
+  "author": "Gabriel Ignat",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/infraweaver-io/infraweaver-packages.git",
+    "directory": "packages/attest"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "@infraweaver-io/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json",
+    "./*": {
+      "@infraweaver-io/source": "./src/*.ts",
+      "types": "./dist/*.d.ts",
+      "import": "./dist/*.js",
+      "default": "./dist/*.js"
+    }
+  },
+  "files": ["dist/", "README.md"],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "@sigstore/bundle": "^5.0.0",
+    "@sigstore/sign": "^5.0.0"
+  },
+  "devDependencies": {
+    "@infraweaver-io/core": "workspace:^"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

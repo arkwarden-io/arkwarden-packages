@@ -1,0 +1,75 @@
+name: release
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  # release-please derives every version from Conventional Commits and opens one
+  # grouped release PR. Merging that PR is what cuts the tags — nothing here
+  # publishes on an ordinary push.
+  release-please:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      releases_created: ${{ steps.release.outputs.releases_created }}
+      paths_released: ${{ steps.release.outputs.paths_released }}
+    steps:
+      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        id: release
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  # One job per released package. `paths_released` is a JSON array of package
+  # directories, so a release that touches only `core` publishes only `core`.
+  publish:
+    needs: release-please
+    if: needs.release-please.outputs.releases_created == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        path: ${{ fromJSON(needs.release-please.outputs.paths_released) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          cache: pnpm
+          # Writes the auth line for the GitHub Packages registry into the
+          # runner's .npmrc; GITHUB_TOKEN below is the only credential involved.
+          registry-url: https://npm.pkg.github.com
+          scope: "@infraweaver-io"
+
+      - run: pnpm install --frozen-lockfile
+
+      # Build the whole workspace, not just the released package: a released
+      # package's dist is type-checked against its workspace dependencies.
+      - run: pnpm build
+
+      # pnpm rewrites `workspace:^` to the concrete published version on pack,
+      # so the tarball carries a real semver range. `--no-git-checks` because
+      # the release commit is already tagged by the job above.
+      - name: publish
+        working-directory: ${{ matrix.path }}
+        run: pnpm publish --no-git-checks --access restricted
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

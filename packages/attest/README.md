@@ -1,0 +1,87 @@
+<!-- markdownlint-disable MD013 MD060 -->
+
+# `@infraweaver-io/attest`
+
+Signing, toolchain integrity, and the offline verifier core. Step 4 of
+PACKAGE-EXTRACTION-PLAN.md §5.
+
+## What's here now
+
+| Module | Exports |
+|---|---|
+| `signing` | `loadSigningKey`, `signBytes`, `verifyBytes`, `publicKeyFingerprint`, `signatureMetadata`, `SIGNATURE_ALGORITHM`, `SigningKey`, `SignatureMetadata` |
+| `keyless` | `buildInTotoStatement`, `keylessSignStatement`, `keylessSigningEnabled`, `keylessSigningPossible`, `keylessBundlePath`, `InTotoStatement` |
+| `keylessOidc` | `setOidcTokenFetcher`, `keylessOidcAvailable`, `fetchSigstoreOidcToken`, `SIGSTORE_OIDC_AUDIENCE`, `OidcTokenFetcher` |
+| `toolchainIntegrity` | `createToolchainIntegrity`, `parseToolVersion`, `compromisedRelease`, `compromisedToolMessage`, `CompromisedRelease`, `ToolVersionProbe` |
+| `verifyEvidence` | `runVerifyEvidenceCli` |
+
+`signing.ts` and `keyless.ts` lived under `mcp/terraform/` in the action for historical reasons
+only — they sign bytes and know nothing about Terraform. Moving them here corrects the location as
+much as it shares the code.
+
+## The two evidence tiers
+
+**Ed25519 detached signature** proves "signed by whoever holds the key", and needs that key
+distributed to verifiers. **Sigstore keyless** signs with the workflow's ephemeral CI OIDC
+identity: Fulcio issues a short-lived cert bound to this repo/workflow/run and Rekor records the
+event, so a verifier checks the CERTIFICATE IDENTITY rather than a pinned fingerprint. That turns
+a key-distribution problem into an identity check.
+
+Keyless is opt-in and best-effort by design — it makes live Fulcio + Rekor calls, so a transient
+Rekor outage must never block emitting evidence. Log the failure and emit the deterministic bundle
+plus the optional `.sig`.
+
+## Four brand constants became parameters
+
+| Was, in `infraweaver-action` | Is now |
+|---|---|
+| `SIGNING_KEY_ENV` read inside `loadSigningKey` | `loadSigningKey(raw, { envName })` — the module never touches `process.env` |
+| `KEYLESS_SIGNING_ENV` | `keylessSigningEnabled(env, envName)` |
+| `INFRAWEAVER_ATTESTATION_PREDICATE_TYPE` as a default | `predicateType` is a required argument |
+| `PRODUCT_NAME` / `EVIDENCE_FILE` in verifier + gate text | `productName`, `exampleArtifact` params |
+
+```ts
+import { createToolchainIntegrity, loadSigningKey, setOidcTokenFetcher } from "@infraweaver-io/attest";
+import { EVIDENCE_FILE, PRODUCT_NAME } from "#app/brand";
+
+const key = loadSigningKey(process.env[SIGNING_KEY_ENV], { envName: SIGNING_KEY_ENV });
+
+// the identity provider stays entirely on the host's side of the boundary
+setOidcTokenFetcher((audience) => fetchOidcIdToken(readOidcCreds()!, audience));
+
+// the denylist is per-product DATA; only the probe/assert/cache machinery is shared
+const integrity = createToolchainIntegrity({
+  probe: run,
+  table: COMPROMISED_RELEASES,
+  productName: PRODUCT_NAME,
+});
+```
+
+Whatever env-var name a host picks for the signing key should keep a `_KEY`/`_SECRET`/`_TOKEN`
+suffix, so `@infraweaver-io/core`'s `isSensitiveEnvName` redacts it from logs and strips it from
+every subprocess env.
+
+The toolchain gate's probe cache is now **per instance** rather than module-global, so two gates
+with different denylists cannot poison each other's cache.
+
+## Not yet extracted — the evidence envelope (step 7)
+
+`mcp/terraform/evidence.ts` does **not** move wholesale. The cut line is already drawn:
+
+| Moves here | Stays in the product |
+|---|---|
+| `EvidenceBundle` · `EvidenceSubject` · `EvidenceProvenance` | `EvidenceControlStatement` · `EvidenceRefactorStatement` · `EvidenceCostStatement` |
+| `EvidenceSuppressionRecord` · `EvidenceSuppressionSummary` · `buildSuppressionSummary` | `buildRefactorStatement` · `buildCostStatement` |
+| `buildEvidenceBundle` *(statement payload becomes pluggable)* | crosswalk digest binding · the emit-evidence MCP wrapper |
+| the `EVIDENCE_SCHEMA` versioning pattern | |
+
+**This one is bounded by a version, not a calendar.** The schema constant is
+`"infraweaver-evidence/v0.9"` — pre-1.0. Generalising the envelope now costs a version bump;
+after 1.0 it costs a migration. Do it before 1.0 or don't do it.
+
+## Licensing note
+
+This package is internal like the rest of the workspace. The **published MIT verifier** is a
+separate product package that wraps `runVerifyEvidenceCli` and ships under its own name — which is
+why the verifier core takes `prog`, `command`, `productName` and `exampleArtifact` as parameters
+and hard-codes none of them. An attestation only the vendor can verify is worthless to an auditor.

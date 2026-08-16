@@ -1,0 +1,40 @@
+{
+  "name": "@infraweaver-io/packages",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Internal shared packages consumed by infraweaver-action and its sibling products. Published to GitHub Packages.",
+  "license": "UNLICENSED",
+  "author": "Gabriel Ignat",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/infraweaver-io/infraweaver-packages.git"
+  },
+  "type": "module",
+  "scripts": {
+    "build": "pnpm -r --filter \"./packages/**\" run build",
+    "clean": "pnpm -r --filter \"./packages/**\" exec rm -rf dist *.tsbuildinfo",
+    "format": "biome format --write .",
+    "lint": "biome check .",
+    "lint:ci": "biome ci .",
+    "lint:fix": "biome check --write .",
+    "lint:rules": "biome lint .",
+    "lock": "pnpm install --no-frozen-lockfile",
+    "test": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "test:run": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "upDeps": "pnpm up --latest -r"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.5.8",
+    "@types/node": "^26.2.0",
+    "@vitest/coverage-v8": "^4.1.10",
+    "typescript": "7.0.2",
+    "vitest": "^4.1.10"
+  },
+  "engines": {
+    "node": ">=24",
+    "pnpm": ">=11"
+  },
+  "packageManager": "pnpm@11.5.2"
+}

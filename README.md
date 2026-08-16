@@ -1,0 +1,166 @@
+<!-- markdownlint-disable MD013 MD033 MD060 -->
+
+# infraweaver-packages
+
+Internal shared packages under the `@infraweaver-io` scope, hosted on **GitHub Packages**.
+Implements [`docs/PACKAGE-EXTRACTION-PLAN.md`](../docs/PACKAGE-EXTRACTION-PLAN.md) — the
+product-agnostic view of what moves out of `infraweaver-action` and in what order.
+
+Node **24**, pnpm **11**, TypeScript **7.0.2**, Biome, Vitest. One repo, six packages, one publish
+workflow.
+
+## The rule
+
+A module belongs here only if it is **domain-free** — it would read identically to someone who has
+never heard of Terraform, or of any other product domain. Anything that mentions a resource type, a
+plan, a mode verb, or a compliance framework stays in the product. Where a module is 80% generic and
+20% domain, the plan names which line to cut; it never says "extract it and see".
+
+## Packages
+
+| Package | State | Contents |
+|---|---|---|
+| [`@infraweaver-io/core`](packages/core) | **live** | injectable logger · secret redaction · env filtering · retry · timers · time parsing · package-manager resolution |
+| [`@infraweaver-io/sandbox`](packages/sandbox) | **live** (subprocess trio) | bounded `spawn` · activity timeout · process-group kill · signal teardown · `$` shell primitive |
+| [`@infraweaver-io/ci`](packages/ci) | **live** (diff primitives) | `diffCoverage` · incremental `rangeDiff` |
+| [`@infraweaver-io/attest`](packages/attest) | **live** | Ed25519 signing · Sigstore keyless · toolchain-integrity gate · verifier core |
+| [`@infraweaver-io/models`](packages/models) | reserved | model brokering — step 8 |
+| [`@infraweaver-io/cloud`](packages/cloud) | reserved | control-plane transport — step 8 |
+
+`core → sandbox → ci` is the dependency chain; `attest` depends on neither. The one inversion worth
+knowing: `core`'s `ensurePackageManager` takes a subprocess runner as a parameter rather than
+importing `sandbox`, because `sandbox` already depends on `core` for its logger.
+
+## Progress against the plan's order of work
+
+| Step | Package | Status |
+|---|---|---|
+| 1 | `core` | done |
+| 2 | `ci` — diff primitives (`rangeDiff`, `diffCoverage`) | done |
+| 3 | `sandbox` — subprocess trio | done |
+| 4 | `attest` — toolchain integrity, signing/keyless, verifier core | done |
+| 5 | `ci` — GitHub auth + comment lifecycle | not started |
+| 6 | `sandbox` — **guardrails (security-critical)** | not started — see below |
+| 7 | `attest` — evidence envelope split | not started — bounded by the pre-1.0 schema |
+| 8 | `models` + `cloud` | not started |
+
+**Step 6 is scheduled deliberately and must not be compressed.** An LLM writes and executes code
+inside the guardrail boundary, in customer CI. It gets its own change, behaviour-preserving, tests
+moving with the code, reviewed as if hand-built — never bundled with scaffolding or feature work.
+
+**Step 7 is bounded by a version, not a calendar.** The evidence schema is
+`"infraweaver-evidence/v0.9"`. Generalising the envelope pre-1.0 costs a version bump; post-1.0 it
+costs a migration.
+
+## Working rules
+
+1. **Extract on first real need by a second consumer, never speculatively.** A package with one
+   consumer is a fork with extra steps. Steps 1–4 are exempt only as the pilot that proves the
+   mechanics.
+2. **The consumer migrates to the package in the same change** that deletes its own copy. Two live
+   implementations of the same sandbox is precisely the failure this repo exists to prevent.
+3. **Every extraction is behaviour-preserving.** Tests move with the code. This is a refactor.
+4. **Brand constants become parameters.** No module here reads `src/brand.ts`, an
+   `INFRAWEAVER_*` env var, or a product name. Each package README lists the parameters that
+   replaced its constants.
+5. **Packages are private/internal**, dual-usable across the org's AGPL and proprietary surfaces.
+   Nothing here publishes to the public npm registry. The one deliberately-public artefact in the
+   wider stack — the MIT verifier — is a *product* package that consumes `attest`'s verifier core
+   and ships under its own name.
+6. **Target the TypeScript version every consumer can compile.** Don't let a shared package adopt
+   `tsgo`-only behaviour before every consumer can follow.
+
+## Local development
+
+```bash
+pnpm install
+pnpm typecheck   # one pass over every package, sources and tests
+pnpm lint
+pnpm test        # vitest, watch
+pnpm test:run    # vitest, once
+pnpm build       # tsc emit per package — the publish gate
+```
+
+Cross-package imports resolve to **source** during typecheck and test, so a change in `core` is
+checked against its consumers with no build step. That mapping is declared twice, in two places,
+and both are deliberate:
+
+- `paths` in the **root `tsconfig.json`** — the typecheck-only project. It must NOT live in
+  `tsconfig.base.json`, which the per-package build configs extend: a source mapping there drags a
+  dependency's files into the consumer's program, outside its `rootDir`, and the emit fails
+  (TS6059). Builds resolve through `node_modules` to the dependency's `dist`, which
+  `pnpm -r run build` has already produced because it runs in topological order.
+- `resolve.alias` in **`vitest.config.ts`** — not the `@infraweaver-io/source` export condition the
+  manifests declare. That condition is real and works for bundlers and for
+  `node --conditions=@infraweaver-io/source`, but Vitest externalizes workspace-linked dependencies
+  and hands them to Node's resolver, which never sees `resolve.conditions`.
+
+Emit is unaffected either way: the emitted specifier stays `@infraweaver-io/core` and resolves
+through `node_modules` at the consumer.
+
+TypeScript 7 note: `baseUrl` has been **removed**, so `paths` targets are relative to the config
+file that declares them.
+
+`sandbox` and `ci` spawn **real subprocesses** in their tests, on purpose. Timeout, output-cap,
+signal-delivery and secret-stripping behaviour only exists at the real process boundary; mocking it
+would test the mock.
+
+## Registry
+
+GitHub Packages (`npm.pkg.github.com`). The registry requires the npm scope to equal the GitHub org
+name, which is why the scope is org-branded even though every package is internal. The coupling is
+cosmetic and a later rename touches only consumers.
+
+- **Publish** — automated. `release-please` derives versions from Conventional Commits and opens one
+  grouped release PR; merging it cuts the tags and `.github/workflows/release.yml` publishes each
+  released package with `GITHUB_TOKEN` and `permissions: packages: write`. No npm account is
+  involved. Never hand-edit a `version`, a `CHANGELOG.md`, or `.release-please-manifest.json`.
+- **Consume in CI** — the consumer repo carries an `.npmrc` with
+  `@infraweaver-io:registry=https://npm.pkg.github.com` plus
+  `//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}`, and sets
+  `NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}` in the workflow. Each private package must grant
+  read access to each consuming repo once (package settings → repository access).
+- **Consume locally** — a classic PAT with `read:packages` in your **user-level** `~/.npmrc`. Never
+  commit one.
+- **End users are unaffected** — `infraweaver-action` ships a bundled `dist/`, so installing the
+  Action never touches this registry. Only org CI needs access, which is why these packages never
+  need to be public.
+
+## Consuming these packages
+
+**Import by per-module subpath, not the barrel:**
+
+```ts
+import { retry } from "@infraweaver-io/core/retry";
+import { $ } from "@infraweaver-io/sandbox/shell";
+import { spawn } from "@infraweaver-io/sandbox/subprocess";
+```
+
+The `.` barrel exists and works, but `vi.mock` names one module: a test file mocking two sandbox
+modules through the barrel collides on a single specifier and the second factory silently wins, and
+a partial factory over the barrel blanks out every other export for the graph under test. Subpaths
+keep mocking as precise as it is against local files. Each package maps `"./*"` to `dist/*.js`
+(source under the `@infraweaver-io/source` condition), so any module in `src/` is importable.
+
+**Do not re-export a package module from a local file just to rename it.** A file whose only content
+is `export { x } from "@infraweaver-io/core/x"` hides which dependency a module really has and gives
+shared behaviour a second place to drift into. A local module is warranted only when it BINDS
+something — a brand constant or an injected dependency.
+
+**Install the seams once at host startup:**
+
+```ts
+import { setLogger } from "@infraweaver-io/core/logger";
+import { registerTokenPrefix } from "@infraweaver-io/core/redact";
+import { setOidcTokenFetcher } from "@infraweaver-io/attest/keylessOidc";
+import { TOKEN_PREFIX } from "#app/brand";
+import { log } from "#app/utils/log";
+
+setLogger(log);                    // packages log through the host's logger
+registerTokenPrefix(TOKEN_PREFIX); // "iwvr_" tokens masked by shape
+setOidcTokenFetcher((aud) => fetchOidcIdToken(readOidcCreds()!, aud));
+```
+
+`infraweaver-action` consumes all four live packages this way today. Until first publish it points
+at them with pnpm `link:` specifiers, so it needs this repo checked out as a sibling **and built** —
+it resolves through `exports`, i.e. `dist/`.

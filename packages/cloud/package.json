@@ -1,0 +1,36 @@
+{
+  "name": "@infraweaver-io/cloud",
+  "version": "0.0.0",
+  "private": true,
+  "description": "RESERVED — control-plane transport: auth, retry/backoff, URL resolution, billing-error semantics. Not yet extracted (extraction plan step 8).",
+  "license": "UNLICENSED",
+  "author": "Gabriel Ignat",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/infraweaver-io/infraweaver-packages.git",
+    "directory": "packages/cloud"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "@infraweaver-io/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": ["dist/", "README.md"],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

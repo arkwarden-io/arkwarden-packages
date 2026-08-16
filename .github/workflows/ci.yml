@@ -1,0 +1,45 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Default-deny at the workflow level; each job opts into exactly what it needs.
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm lint:ci
+
+      - run: pnpm typecheck
+
+      # Real subprocesses are spawned by the sandbox suite on purpose — its
+      # failure modes (timeout, output cap, signal delivery, secret stripping)
+      # only exist at the process boundary, so this must run on a real runner.
+      - run: pnpm test:coverage
+
+      # `build` is the publish gate: a package that cannot emit its own .d.ts
+      # cannot be consumed, so this failing must fail the PR, not the release.
+      - run: pnpm build

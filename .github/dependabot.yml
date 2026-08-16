@@ -1,0 +1,21 @@
+version: 2
+updates:
+  # Dependencies come from Dependabot here, matching infraweaver-action.
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      dev-tooling:
+        patterns:
+          - "@biomejs/*"
+          - "vitest"
+          - "@vitest/*"
+          - "typescript"
+          - "@types/*"
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly

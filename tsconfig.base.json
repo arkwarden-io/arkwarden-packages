@@ -1,0 +1,50 @@
+{
+  "compilerOptions": {
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "target": "ESNext",
+    "lib": ["ESNext"],
+    "types": ["node"],
+
+    // Source imports carry the `.ts` extension and tsc rewrites them to `.js`
+    // on emit. This matches infraweaver-action, so a module can move between the
+    // two trees without its import specifiers being rewritten by hand.
+    "allowImportingTsExtensions": true,
+    "rewriteRelativeImportExtensions": true,
+
+    // Node's strip-only TS loader must be able to run this source: no enums, no
+    // parameter properties, no namespaces. The action already builds under this
+    // constraint and the extracted modules were written for it.
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+
+    "strict": true,
+    "exactOptionalPropertyTypes": true,
+    "noUncheckedIndexedAccess": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitReturns": true,
+    "noImplicitOverride": true,
+    "noUncheckedSideEffectImports": true,
+    "useUnknownInCatchVariables": true,
+    "forceConsistentCasingInFileNames": true,
+    "moduleDetection": "force",
+    "esModuleInterop": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "stripInternal": true,
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true
+  }
+
+  // DELIBERATELY NO `paths` HERE. The build configs extend this file, and a
+  // path mapping to a sibling package's SOURCE would drag those files into the
+  // consumer's program — where they sit outside its `rootDir` and the emit
+  // fails (TS6059). Builds resolve `@infraweaver-io/*` through node_modules to
+  // the dependency's `dist`, which `pnpm -r run build` has already produced
+  // because it runs in topological order.
+  //
+  // The source mapping lives in the root `tsconfig.json` instead, which only
+  // ever type-checks. See `vitest.config.ts` for the test-time equivalent.
+}

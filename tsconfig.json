@@ -1,0 +1,37 @@
+{
+  // Root project — `pnpm typecheck` checks every package (source AND tests) in
+  // one pass. Per-package `tsconfig.build.json` files do the emit; this one
+  // never emits.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    // Tests are colocated (foo.ts beside foo.test.ts) and use vitest globals,
+    // so the checking project must load them. The BUILD projects reset `types`
+    // to ["node"] — the published .d.ts must never need a test runner installed.
+    "types": ["node", "vitest/globals"],
+
+    // Cross-package imports resolve to SOURCE here, so a change in core is
+    // type-checked against its consumers with no build step. This mapping is
+    // scoped to THIS project on purpose — see the note in tsconfig.base.json
+    // for why the build configs must not inherit it.
+    //
+    // No `baseUrl`: TypeScript 7 removed it, so these targets are relative to
+    // this file.
+    "paths": {
+      "@infraweaver-io/attest": ["./packages/attest/src/index.ts"],
+      "@infraweaver-io/attest/*": ["./packages/attest/src/*.ts"],
+      "@infraweaver-io/ci": ["./packages/ci/src/index.ts"],
+      "@infraweaver-io/ci/*": ["./packages/ci/src/*.ts"],
+      "@infraweaver-io/cloud": ["./packages/cloud/src/index.ts"],
+      "@infraweaver-io/cloud/*": ["./packages/cloud/src/*.ts"],
+      "@infraweaver-io/core": ["./packages/core/src/index.ts"],
+      "@infraweaver-io/core/*": ["./packages/core/src/*.ts"],
+      "@infraweaver-io/models": ["./packages/models/src/index.ts"],
+      "@infraweaver-io/models/*": ["./packages/models/src/*.ts"],
+      "@infraweaver-io/sandbox": ["./packages/sandbox/src/index.ts"],
+      "@infraweaver-io/sandbox/*": ["./packages/sandbox/src/*.ts"]
+    }
+  },
+  "include": ["packages/*/src/**/*.ts", "*.ts"],
+  "exclude": ["**/dist/**", "**/node_modules/**"]
+}

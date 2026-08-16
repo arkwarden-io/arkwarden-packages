@@ -1,0 +1,17 @@
+Copyright (c) 2026 Gabriel Ignat / infraweaver-io
+
+ALL RIGHTS RESERVED — INTERNAL USE ONLY
+
+The packages in this repository are internal, unpublished works. They are
+licensed for use only within software owned by infraweaver-io, and are
+deliberately dual-usable across that org's AGPL-3.0 and proprietary surfaces:
+the copyright holder grants itself both, which is why these packages are never
+published to the public npm registry.
+
+No licence is granted to any third party to use, copy, modify, or distribute
+this software.
+
+The one deliberately-public artefact in the wider stack — the MIT-licensed
+evidence verifier — is a separate PRODUCT package that consumes the verifier
+core from `@infraweaver-io/attest` and ships under its own name and licence.
+Nothing in this repository is published under those terms.
