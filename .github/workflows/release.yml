@@ -29,6 +29,10 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+      # Release creation 403'd ("Resource not accessible by integration") with
+      # contents: write alone. Repos with immutable releases enabled require
+      # attestations: write to create a release; harmless where not required.
+      attestations: write
     outputs:
       releases_created: ${{ steps.release.outputs.releases_created }}
       paths_released: ${{ steps.release.outputs.paths_released }}
