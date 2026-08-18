@@ -29,10 +29,6 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-      # Release creation 403'd ("Resource not accessible by integration") with
-      # contents: write alone. Repos with immutable releases enabled require
-      # attestations: write to create a release; harmless where not required.
-      attestations: write
     outputs:
       releases_created: ${{ steps.release.outputs.releases_created }}
       paths_released: ${{ steps.release.outputs.paths_released }}
@@ -44,7 +40,16 @@ jobs:
         if: github.event_name == 'push'
         id: release
         with:
-          token: ${{ secrets.GITHUB_TOKEN }}
+          # GITHUB_TOKEN can only create a release targeting the branch HEAD;
+          # tagging an older commit needs workflows:write, which GITHUB_TOKEN
+          # cannot be granted. On the normal path (tagging run = the release
+          # PR's merge push) HEAD is the merge commit and GITHUB_TOKEN works,
+          # but any RETRY after further pushes 403s with "Resource not
+          # accessible by integration". RELEASE_PLEASE_TOKEN (fine-grained PAT:
+          # Contents RW, Pull requests RW, Workflows RW on this repo) makes
+          # retries work too; without the secret this falls back to the normal
+          # path.
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
