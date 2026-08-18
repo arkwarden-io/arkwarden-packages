@@ -1,6 +1,6 @@
 {
   "name": "@infraweaver-io/attest",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Attestation primitives: detached Ed25519 signing, Sigstore keyless signing, toolchain integrity gating, and the offline verifier core.",
   "license": "UNLICENSED",
   "author": "Gabriel Ignat",
@@ -31,7 +31,10 @@
       "default": "./dist/*.js"
     }
   },
-  "files": ["dist/", "README.md"],
+  "files": [
+    "dist/",
+    "README.md"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json"
   },

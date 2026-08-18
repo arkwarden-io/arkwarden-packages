@@ -1,6 +1,6 @@
 {
   "name": "@infraweaver-io/ci",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "CI primitives: incremental range-diff between PR versions, and diff read-coverage tracking.",
   "license": "UNLICENSED",
   "author": "Gabriel Ignat",
@@ -31,7 +31,10 @@
       "default": "./dist/*.js"
     }
   },
-  "files": ["dist/", "README.md"],
+  "files": [
+    "dist/",
+    "README.md"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json"
   },

@@ -1,6 +1,6 @@
 {
   "name": "@infraweaver-io/models",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Model catalog (providers, aliases, slug and env-var resolution) plus client-side cost/token quotas and usage accounting.",
   "license": "UNLICENSED",
   "author": "Gabriel Ignat",
@@ -31,7 +31,10 @@
       "default": "./dist/*.js"
     }
   },
-  "files": ["dist/", "README.md"],
+  "files": [
+    "dist/",
+    "README.md"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json"
   },
