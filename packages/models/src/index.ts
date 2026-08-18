@@ -1,7 +1,11 @@
 /**
- * RESERVED — nothing is extracted here yet. See README.md for what lands, and
- * why it has not yet. The package is `private: true` so an empty artefact can
- * never be published by accident; flip that in the same change that adds the
- * first real export.
+ * `@infraweaver-io/models` — the model catalog and the client-side accounting
+ * that goes with it.
+ *
+ * Prefer per-module subpaths (`@infraweaver-io/models/catalog`) over this
+ * barrel; see the repo README for why.
  */
-export {};
+export * from "./catalog.ts";
+export * from "./costQuota.ts";
+export * from "./tokenQuota.ts";
+export * from "./usage.ts";

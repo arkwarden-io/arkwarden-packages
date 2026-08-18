@@ -22,8 +22,6 @@
       "@infraweaver-io/attest/*": ["./packages/attest/src/*.ts"],
       "@infraweaver-io/ci": ["./packages/ci/src/index.ts"],
       "@infraweaver-io/ci/*": ["./packages/ci/src/*.ts"],
-      "@infraweaver-io/cloud": ["./packages/cloud/src/index.ts"],
-      "@infraweaver-io/cloud/*": ["./packages/cloud/src/*.ts"],
       "@infraweaver-io/core": ["./packages/core/src/index.ts"],
       "@infraweaver-io/core/*": ["./packages/core/src/*.ts"],
       "@infraweaver-io/models": ["./packages/models/src/index.ts"],

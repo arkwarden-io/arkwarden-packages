@@ -1,33 +1,31 @@
-<!-- markdownlint-disable MD013 MD060 -->
+# `@infraweaver-io/models`
 
-# `@infraweaver-io/models` — reserved
+The model catalog and the client-side accounting that goes with it.
 
-**Nothing is extracted here yet.** The package exists so the scope, publish workflow and
-dependency direction are settled before the first module moves; it is `private: true` until then,
-so an empty artefact cannot reach the registry.
+| Module | What it is |
+|---|---|
+| `catalog` | Provider registry, alias table, slug → concrete-model-id resolution, per-provider env-var and managed-credential names, Bedrock/Vertex routing predicates |
+| `costQuota` | Per-run USD spend ceiling |
+| `tokenQuota` | Per-run token ceiling |
+| `usage` | The `AgentUsage` record and its cost formatter |
 
-## What lands here (extraction plan step 8)
+Import by subpath:
 
-| Source in `infraweaver-action` | Lines | Role |
-|---|---|---|
-| `utils/proxyModel.ts` | 239 | managed-proxy client |
-| `utils/modelResolver.ts` | 105 | BYOK vs managed resolution |
-| `utils/byokFallback.ts` · `utils/apiKeys.ts` · `models.ts` | — | provider key handling, model catalogue |
-| `agents/costQuota.ts` · `agents/tokenQuota.ts` · `agents/usage.ts` | — | cost/token quotas, usage accounting |
+```ts
+import { resolveModelSlug, providers } from "@infraweaver-io/models/catalog";
+import { formatCostUsd } from "@infraweaver-io/models/usage";
+```
 
-Domain-free by nature — none of it mentions a resource type, a plan, or a mode verb.
+## Scope
 
-## Why it is last, not first
+This package is the **catalog and the ceilings**, not the resolution pipeline. Choosing between BYOK
+and a managed proxy, validating provider keys, and installing agent auth all stay with the host:
+that code is bound to the host's own agent-harness types, and the extraction plan deliberately keeps
+the harness per-product ("share the guardrails, not the harness").
 
-Rule 1 of the extraction plan: **extract on first real need by a second consumer, never
-speculatively.** A package with one consumer is a fork with extra steps. `core`, `ci`, `sandbox`
-and `attest` are exempt only because they are the pilot that proves the mechanics — and because
-everything else depends on `core`.
+Both quota modules are **input-only by design** — a spend or token ceiling must never be settable
+from a file inside the repository under analysis, or a pull request could raise its own limit.
+Callers are responsible for sourcing them from workflow inputs, never from repo config.
 
-Two things also want settling before the code moves:
-
-- **The cut line is client-side only.** The proxy *deployment* is shared, with product-tagged
-  usage and per-product quotas. This package is the client, never the service.
-- **`agents/usage.ts` is pulled in two directions.** The action's rich logger formats a usage
-  summary from `AgentUsage`, which would make `core` depend on `models`. Whichever way that
-  resolves, it should be decided when the module actually moves — not pre-empted by a stub.
+`catalog` is the source of truth for the host's generated model documentation, so a change here is a
+documentation change too. The host regenerates and drift-tests its own page.

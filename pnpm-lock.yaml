@@ -46,8 +46,6 @@ importers:
         specifier: workspace:^
         version: link:../sandbox
 
-  packages/cloud: {}
-
   packages/core:
     dependencies:
       semver:

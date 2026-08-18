@@ -21,15 +21,16 @@ plan, a mode verb, or a compliance framework stays in the product. Where a modul
 | Package | State | Contents |
 |---|---|---|
 | [`@infraweaver-io/core`](packages/core) | **live** | injectable logger · secret redaction · env filtering · retry · timers · time parsing · package-manager resolution |
-| [`@infraweaver-io/sandbox`](packages/sandbox) | **live** (subprocess trio) | bounded `spawn` · activity timeout · process-group kill · signal teardown · `$` shell primitive |
-| [`@infraweaver-io/ci`](packages/ci) | **live** (diff primitives) | `diffCoverage` · incremental `rangeDiff` |
-| [`@infraweaver-io/attest`](packages/attest) | **live** | Ed25519 signing · Sigstore keyless · toolchain-integrity gate · verifier core |
-| [`@infraweaver-io/models`](packages/models) | reserved | model brokering — step 8 |
-| [`@infraweaver-io/cloud`](packages/cloud) | reserved | control-plane transport — step 8 |
+| [`@infraweaver-io/sandbox`](packages/sandbox) | **live** | bounded `spawn` · activity timeout · process-group kill · signal teardown · `$` shell primitive · workspace path confinement · glob matcher · native-FS denies · write-gate source · write-policy publish |
+| [`@infraweaver-io/ci`](packages/ci) | **live** | `diffCoverage` · incremental `rangeDiff` · ASKPASS git auth server · `$git` · progress-comment lifecycle |
+| [`@infraweaver-io/attest`](packages/attest) | **live** | Ed25519 signing · Sigstore keyless · toolchain-integrity gate · verifier core · evidence envelope (provenance / subject / always-present suppressions) · eIDAS seal declaration |
+| [`@infraweaver-io/models`](packages/models) | **live** | model catalog (providers · aliases · slug/env resolution) · cost & token quotas · usage record |
 
-`core → sandbox → ci` is the dependency chain; `attest` depends on neither. The one inversion worth
-knowing: `core`'s `ensurePackageManager` takes a subprocess runner as a parameter rather than
-importing `sandbox`, because `sandbox` already depends on `core` for its logger.
+`core → sandbox → ci` is the dependency chain; `attest` and `models` depend on neither. The one
+inversion worth knowing: `core`'s `ensurePackageManager` takes a subprocess runner as a parameter
+rather than importing `sandbox`, because `sandbox` already depends on `core` for its logger.
+
+There is no `cloud` package, deliberately — see the step-8 row below.
 
 ## Progress against the plan's order of work
 
@@ -39,14 +40,44 @@ importing `sandbox`, because `sandbox` already depends on `core` for its logger.
 | 2 | `ci` — diff primitives (`rangeDiff`, `diffCoverage`) | done |
 | 3 | `sandbox` — subprocess trio | done |
 | 4 | `attest` — toolchain integrity, signing/keyless, verifier core | done |
-| 5 | `ci` — GitHub auth + comment lifecycle | not started |
-| 6 | `sandbox` — **guardrails (security-critical)** | not started — see below |
-| 7 | `attest` — evidence envelope split | not started — bounded by the pre-1.0 schema |
-| 8 | `models` + `cloud` | not started |
+| 5 | `ci` — GitHub auth + comment lifecycle | **partial** — git auth server, `$git` and the progress-comment lifecycle moved. `github.ts` did not: it reads the Cloud OIDC audience from the transport that step 8 could not extract, so its seam depends on that decision |
+| 6 | `sandbox` — **guardrails (security-critical)** | **partial** — the path/glob primitives and the policy publish moved (see below) |
+| 7 | `attest` — evidence envelope split | **done** (pre-1.0, emitted bytes unchanged, schema stays v0.9) — envelope types, `buildSuppressionSummary` and the eIDAS declaration moved; `buildEvidenceBundle` stayed as product composition because the serialised field order is part of the signed bytes and every payload field is a product type |
+| 8 | `models` + `cloud` | **models done; `cloud` will not happen** — see below |
 
-**Step 6 is scheduled deliberately and must not be compressed.** An LLM writes and executes code
-inside the guardrail boundary, in customer CI. It gets its own change, behaviour-preserving, tests
-moving with the code, reviewed as if hand-built — never bundled with scaffolding or feature work.
+### Step 6: what moved and what did not
+
+Moved, because each is a self-contained mechanism: `pathSafety` (workspace confinement, symlink-aware),
+`glob` (the allow/deny matcher), `nativeFsDenies` (the `.git` write-deny set), `writeGateSource` (the
+embedded gate script), and the `writePolicy` record shape plus its atomic publish.
+
+Stayed, because they are bound to the product, not the boundary: `buildWritePolicy` (which globs THIS
+product allows), `gateServer` (bound to the host's agent-harness types), and `claudePretoolGate`
+(Claude Code's hook wiring). That matches the plan's own cut line — the policy *mechanism* is
+generic, the policy *content* is not — and §4's "share the guardrails, not the harness".
+
+**This boundary must not be compressed.** An LLM writes and executes code inside it, in customer CI.
+Two properties are load-bearing and easy to lose in a refactor:
+
+- `globToRegex` is embedded VERBATIM into the gate scripts via `Function.prototype.toString`. The
+  push-time and write-time gates must compile identical regexes; a subtly different matcher on
+  either side is a hole, not a cosmetic difference.
+- `publishWritePolicy` takes its policy as a THUNK so the caller's derivation runs inside the same
+  try/catch as the write. It is best-effort by design and degrades to "no policy published", which is
+  only safe because the caller's push-time gates still fail closed.
+
+### Step 8: why there is no `cloud` package
+
+`action.yml` runs both engine entrypoints as raw TypeScript under `using: node24`, with **no
+`node_modules`**. `utils/cloudFetchCore.ts` is inside that graph, and it is the transport *core* —
+`apiUrl`, `apiFetch` and `cloudClient` are all thin wrappers over it. Extracting the wrappers while
+the core stays behind would invert the dependency: the package would import its own core back from
+the consumer. `billingErrors.ts` is separately unsuitable — it is almost entirely product copy, which
+the plan's own cut line keeps per-product.
+
+So the transport is blocked on a product change (decoupling the post hook), not on extraction effort,
+and a package that cannot hold its own core is not worth reserving a name for. The stub was removed
+rather than left standing as a promise.
 
 **Step 7 is bounded by a version, not a calendar.** The evidence schema is
 `"infraweaver-evidence/v0.9"`. Generalising the envelope pre-1.0 costs a version bump; post-1.0 it

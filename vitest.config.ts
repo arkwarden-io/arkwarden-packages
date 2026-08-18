@@ -42,6 +42,20 @@ export default defineConfig({
       provider: "v8",
       include: ["packages/*/src/**/*.ts"],
       exclude: ["**/*.test.ts", "**/index.ts"],
+      /**
+       * Ratchet, not target — set just below the measured level when introduced
+       * (88.5 / 82.7 / 89.1 / 89.4 on 2026-08-18). CI runs `test:coverage`, so
+       * without thresholds the coverage step can never fail; with them, an
+       * untested new module fails the build instead of sliding through. Do NOT
+       * lower these numbers to make a red run green — add the missing tests, or
+       * bring the reasoning for a lower bar to review.
+       */
+      thresholds: {
+        statements: 87,
+        branches: 81,
+        functions: 88,
+        lines: 88,
+      },
     },
   },
 });

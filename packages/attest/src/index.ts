@@ -1,3 +1,14 @@
+export type { EidasSeal, EidasSealLevel } from "./eidas.ts";
+export { eidasSealFor, grantsEuPresumption } from "./eidas.ts";
+export type {
+  EvidenceEnvelope,
+  EvidenceProvenance,
+  EvidenceSubject,
+  EvidenceSuppressionRecord,
+  EvidenceSuppressionSummary,
+  SuppressionWaiver,
+} from "./envelope.ts";
+export { buildSuppressionSummary } from "./envelope.ts";
 export type { InTotoStatement } from "./keyless.ts";
 export {
   buildInTotoStatement,

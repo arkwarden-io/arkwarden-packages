@@ -73,3 +73,35 @@ jobs:
         run: pnpm publish --no-git-checks --access restricted
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # The model catalog lives HERE now, so no path filter in infraweaver-action
+  # can retrigger its live-catalog validation when the catalog changes. Close
+  # the loop from this side: when a release includes `models`, dispatch the
+  # Action repo's "Catalog drift" workflow (free — public APIs, no model spend).
+  #
+  # Requires ACTION_REPO_DISPATCH_TOKEN: a fine-grained PAT with `actions:write`
+  # on infraweaver-io/infraweaver-action (GITHUB_TOKEN cannot cross repos).
+  # Without the secret this job logs and exits 0 — a missing optional wire must
+  # not fail a release.
+  dispatch-catalog-drift:
+    needs: release-please
+    if: >-
+      needs.release-please.outputs.releases_created == 'true' &&
+      contains(fromJSON(needs.release-please.outputs.paths_released), 'packages/models')
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: dispatch infraweaver-action catalog drift check
+        env:
+          TOKEN: ${{ secrets.ACTION_REPO_DISPATCH_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::warning::ACTION_REPO_DISPATCH_TOKEN not set — skipping catalog-drift dispatch. The daily schedule still covers it."
+            exit 0
+          fi
+          curl -sS -o /dev/null -w "%{http_code}\n" \
+            -X POST \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/infraweaver-io/infraweaver-action/actions/workflows/catalog.yml/dispatches \
+            -d '{"ref":"main"}'

@@ -38,7 +38,7 @@ import {
 export const SIGNATURE_ALGORITHM = "Ed25519" as const;
 
 /** Fallback name used in error messages when the caller did not supply one. */
-const DEFAULT_KEY_LABEL = "the signing key";
+export const DEFAULT_KEY_LABEL = "the signing key";
 
 export interface SigningKey {
   privateKey: KeyObject;

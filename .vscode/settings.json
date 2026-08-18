@@ -1,0 +1,10 @@
+{
+  // Copilot's "Generate Commit Message" (sparkle icon) currently fails with a
+  // silent 422 promptFiltered whenever commitMessageGeneration.instructions is
+  // set to ANY value — https://github.com/microsoft/vscode/issues/316060 — so
+  // the setting is deliberately absent. Commit style for this repo (it is
+  // release-critical: commit types cut per-package releases via release-please)
+  // is documented in the root README. When the upstream bug is fixed,
+  // re-enable with a { "text": ... } entry describing: Conventional Commits,
+  // scope = package name (core/sandbox/ci/attest/models), feat=minor fix=patch.
+}
