@@ -3,6 +3,16 @@ name: release
 on:
   push:
     branches: [main]
+  # Recovery lever: re-run the publish matrix for already-tagged versions when
+  # the automated path was interrupted (release-please tagged but publish
+  # failed, or the releases had to be cut by hand). Publishing an
+  # already-published version fails that matrix leg with a registry conflict —
+  # harmless. Does not run release-please or the catalog-drift dispatch.
+  workflow_dispatch:
+    inputs:
+      paths:
+        description: 'JSON array of package dirs to publish, e.g. ["packages/core","packages/models"]'
+        required: true
 
 permissions: {}
 
@@ -23,7 +33,11 @@ jobs:
       releases_created: ${{ steps.release.outputs.releases_created }}
       paths_released: ${{ steps.release.outputs.paths_released }}
     steps:
+      # Step-level guard (not job-level): a skipped JOB makes every dependent
+      # job's `needs` context unreliable, so on workflow_dispatch this job
+      # succeeds as a no-op with empty outputs instead.
       - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        if: github.event_name == 'push'
         id: release
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
@@ -34,7 +48,9 @@ jobs:
   # directories, so a release that touches only `core` publishes only `core`.
   publish:
     needs: release-please
-    if: needs.release-please.outputs.releases_created == 'true'
+    if: >-
+      needs.release-please.outputs.releases_created == 'true' ||
+      github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -42,7 +58,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        path: ${{ fromJSON(needs.release-please.outputs.paths_released) }}
+        path: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.paths || needs.release-please.outputs.paths_released) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

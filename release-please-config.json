@@ -1,7 +1,5 @@
 {
   "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
-  "pull-request-title-pattern": "chore${scope}: release${component} ${version}",
-  "group-pull-request-title-pattern": "chore: release shared packages",
   "pull-request-header": "Automated release PR — merging this cuts the tags and publishes the changed packages to GitHub Packages.",
   "bootstrap-sha": "25dd1a24b5afcb1a208b059f34a635d977e1e841",
   "separate-pull-requests": false,
