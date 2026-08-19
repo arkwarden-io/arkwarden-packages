@@ -31,7 +31,9 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - run: pnpm lint:ci
+      # Lint only — the formatter is not enforced in CI, same stance as the
+      # Action repo. Run `pnpm format` locally if you want it.
+      - run: pnpm lint:rules
 
       - run: pnpm typecheck
 

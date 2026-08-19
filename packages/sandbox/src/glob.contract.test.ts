@@ -40,7 +40,16 @@ describe("glob-semantics contract", () => {
   it("matches the sibling repo's copy byte-for-byte", (ctx) => {
     // Skips when ../infraweaver-ui isn't checked out (isolated CI) — the same
     // honest-limit pattern the cloud-suppressions contract uses.
-    const siblingPath = join(here, "..", "..", "..", "..", "infraweaver-ui", "contracts", "glob-semantics.json");
+    const siblingPath = join(
+      here,
+      "..",
+      "..",
+      "..",
+      "..",
+      "infraweaver-ui",
+      "contracts",
+      "glob-semantics.json",
+    );
     let sibling: string;
     try {
       sibling = readFileSync(siblingPath, "utf8");
