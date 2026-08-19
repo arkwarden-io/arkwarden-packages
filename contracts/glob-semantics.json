@@ -1,0 +1,25 @@
+{
+  "$comment": "Cross-repo contract. Committed in BOTH infraweaver-packages and infraweaver-ui; each side's test reads its OWN copy and byte-compares the sibling's when checked out. Hand-authored SPECIFICATION — do not regenerate. Add a case when the glob dialect changes, and update both sides in the same change.",
+  "version": 1,
+  "purpose": "Pin the path-glob SEMANTICS that @infraweaver-io/sandbox/glob (which the engine's guardrails and suppression scoping compile) and the Cloud UI's org-suppression matcher (suppression-match.ts, a deliberate mirror — see SHARED-PACKAGES.md for why it is not a dependency) must agree on. If the two diverge, a suppression path scope hides different findings in the Cloud than in the PR the engine writes — silently.",
+  "cases": [
+    { "name": "**/ matches zero leading dirs", "glob": "**/*.tf", "path": "main.tf", "matches": true },
+    { "name": "**/ matches nested dirs", "glob": "**/*.tf", "path": "modules/vpc/main.tf", "matches": true },
+    { "name": "anchored at both ends", "glob": "**/*.tf", "path": "main.tf.bak", "matches": false },
+    { "name": "* within a segment", "glob": "*.tfvars", "path": "prod.tfvars", "matches": true },
+    { "name": "* never crosses a separator", "glob": "*.tfvars", "path": "env/prod.tfvars", "matches": false },
+    { "name": "trailing ** takes the subtree", "glob": "modules/**", "path": "modules/vpc/main.tf", "matches": true },
+    { "name": "no partial segment match", "glob": "modules/**", "path": "module/vpc.tf", "matches": false },
+    { "name": "? is exactly one char", "glob": "env?.tf", "path": "env1.tf", "matches": true },
+    { "name": "? is not two chars", "glob": "env?.tf", "path": "env10.tf", "matches": false },
+    { "name": "? never matches the separator", "glob": "env?.tf", "path": "env/.tf", "matches": false },
+    { "name": "regex metachars are literals", "glob": "a+b.tf", "path": "a+b.tf", "matches": true },
+    { "name": "+ did not become a quantifier", "glob": "a+b.tf", "path": "aab.tf", "matches": false },
+    { "name": "mid-pattern **/ collapses to zero dirs", "glob": "src/**/test.tf", "path": "src/test.tf", "matches": true },
+    { "name": "mid-pattern **/ spans dirs", "glob": "src/**/test.tf", "path": "src/a/b/test.tf", "matches": true },
+    { "name": "callers normalize backslashes and leading ./", "glob": "**/*.tf", "path": ".\\modules\\main.tf", "matches": true },
+    { "name": "case-sensitive", "glob": "*.TF", "path": "main.tf", "matches": false },
+    { "name": "brackets are literals, not a char class", "glob": "[env].tf", "path": "[env].tf", "matches": true },
+    { "name": "brackets do not select one char", "glob": "[env].tf", "path": "e.tf", "matches": false }
+  ]
+}
