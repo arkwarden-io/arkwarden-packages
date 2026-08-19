@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.2](https://github.com/infraweaver-io/infraweaver-packages/compare/attest-v0.1.1...attest-v0.1.2) (2026-08-19)
+
+
+### Bug Fixes
+
+* update imports to use specific modules from @infraweaver-io/core and @infraweaver-io/sandbox ([95bc162](https://github.com/infraweaver-io/infraweaver-packages/commit/95bc162309a3481ef5e9c7fa080417c2a637a0e8))
+
 ## [0.1.1](https://github.com/infraweaver-io/infraweaver-packages/compare/attest-v0.1.0...attest-v0.1.1) (2026-08-18)
 
 
