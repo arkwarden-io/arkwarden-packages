@@ -1,5 +1,5 @@
-import { log } from "@infraweaver-io/core";
-import { $ } from "@infraweaver-io/sandbox";
+import { log } from "@infraweaver-io/core/logger";
+import { $ } from "@infraweaver-io/sandbox/shell";
 
 /**
  * The synchronous command runner. A structural subset of `@infraweaver-io/sandbox`'s

@@ -26,7 +26,7 @@ export const WRITE_GATE_HELPERS_SOURCE = `
 import { readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 
-// embedded verbatim from globToRegex in src/mcp/guardrails.ts via
+// embedded verbatim from globToRegex in @infraweaver-io/sandbox/glob via
 // Function.prototype.toString, so these gates and the push-time guardrails
 // share one definition of glob membership rather than a copy that can drift.
 // The function is a self-contained named declaration, which is what keeps this

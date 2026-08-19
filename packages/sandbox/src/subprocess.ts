@@ -1,7 +1,7 @@
 import { type ChildProcess, spawn as nodeSpawn } from "node:child_process";
 import { performance } from "node:perf_hooks";
 import { StringDecoder } from "node:string_decoder";
-import { log } from "@infraweaver-io/core";
+import { log } from "@infraweaver-io/core/logger";
 import { DEFAULT_ACTIVITY_CHECK_INTERVAL_MS, DEFAULT_ACTIVITY_TIMEOUT_MS } from "./activity.ts";
 import { onExitSignal } from "./exitHandler.ts";
 

@@ -1,5 +1,5 @@
 import { generateKeyPairSync } from "node:crypto";
-import { isSensitiveEnvName } from "@infraweaver-io/core";
+import { isSensitiveEnvName } from "@infraweaver-io/core/secrets";
 import { describe, expect, it } from "vitest";
 import {
   loadSigningKey,

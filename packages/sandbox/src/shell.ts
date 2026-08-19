@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { type EnvMode, resolveEnv } from "@infraweaver-io/core";
+import { type EnvMode, resolveEnv } from "@infraweaver-io/core/secrets";
 
 interface ShellOptions {
   cwd?: string;
