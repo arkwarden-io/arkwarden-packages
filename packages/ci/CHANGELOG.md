@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.2](https://github.com/infraweaver-io/infraweaver-packages/compare/ci-v0.1.1...ci-v0.1.2) (2026-08-19)
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @infraweaver-io/sandbox bumped to 0.1.2
+
 ## [0.1.1](https://github.com/infraweaver-io/infraweaver-packages/compare/ci-v0.1.0...ci-v0.1.1) (2026-08-18)
 
 

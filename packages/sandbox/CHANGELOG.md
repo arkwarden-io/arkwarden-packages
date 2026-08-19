@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.2](https://github.com/infraweaver-io/infraweaver-packages/compare/sandbox-v0.1.1...sandbox-v0.1.2) (2026-08-19)
+
+
+### Features
+
+* add cross-project contract fixtures and tests for glob semantics ([c14f7ff](https://github.com/infraweaver-io/infraweaver-packages/commit/c14f7ffc8b321e20dbe24d8c144e9cdd687f1cd5))
+
+
+### Bug Fixes
+
+* update linting command in CI and improve readability of sibling path definition ([8e8dcfa](https://github.com/infraweaver-io/infraweaver-packages/commit/8e8dcfa2185e7659e67a10e5413e4bb98fa86484))
+
 ## [0.1.1](https://github.com/infraweaver-io/infraweaver-packages/compare/sandbox-v0.1.0...sandbox-v0.1.1) (2026-08-18)
 
 
