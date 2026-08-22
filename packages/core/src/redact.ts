@@ -15,8 +15,10 @@
  *  2. Shape patterns — known token formats (`tmpx_` proxy tokens, the GitHub
  *     `ghp_`/`gho_`/`ghu_`/`ghs_`/`ghr_` family + fine-grained PATs, Anthropic
  *     keys, AWS access-key ids, `Bearer …` headers) plus any JSON property whose NAME
- *     matches the sensitive-env patterns (reuses {@link isSensitiveEnvName}, so an
- *     `{"GITHUB_TOKEN":"…"}` env dump is masked by key even if the value shape is novel).
+ *     names a credential — the sensitive-env patterns (so an `{"GITHUB_TOKEN":"…"}`
+ *     env dump is masked by key even if the value shape is novel) unioned with the
+ *     JSON-native spellings the env patterns structurally cannot match (`"token"`,
+ *     `"apiKey"`, `"refresh"`). See {@link SENSITIVE_JSON_KEYS}.
  *
  * PRODUCT-SPECIFIC TOKEN PREFIXES ARE A PARAMETER, not a constant here: a host
  * whose API mints `xyz_`-prefixed tokens calls {@link registerTokenPrefix} once at
@@ -95,9 +97,60 @@ const AWS_ACCESS_KEY = /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g;
 // the scheme word. Catches JWTs and any bearer that the prefix patterns don't.
 const BEARER = /\b(bearer\s+)[A-Za-z0-9._-]{8,}/gi;
 
-// A JSON string property `"NAME":"VALUE"`; VALUE is masked only when NAME matches the
-// sensitive-env patterns. Tolerates escaped quotes inside the value.
+// A JSON string property `"NAME":"VALUE"`; VALUE is masked only when NAME is
+// judged sensitive (see `isSensitiveJsonKey`). Tolerates escaped quotes inside
+// the value.
 const JSON_STRING_PROP = /"([A-Za-z_][A-Za-z0-9_]*)"\s*:\s*"(?:[^"\\]|\\.)*"/g;
+
+// JSON property names that ARE the credential, in the spellings a JSON payload
+// actually uses. `isSensitiveEnvName` alone is not enough here: it was written
+// for SCREAMING_SNAKE env vars, so every one of its patterns needs a `_`
+// separator. That left the ordinary JSON spellings — `"token"`, `"password"`,
+// `"apiKey"`, `"accessToken"`, `"authorization"` — completely unmasked.
+//
+// The concrete leak this closes: OpenCode's `auth.json`, which this repo writes
+// and reads (see the action's `codexHome.ts`), has the shape
+// `{"openai":{"type":"oauth","refresh":"…","access":"…"}}`. Neither `refresh`
+// nor `access` matched anything, so any log line that stringified that object —
+// an error dump, a `log.debug` of the parsed file — printed a live OAuth
+// refresh token in cleartext on stderr, the one sink `core.setSecret` cannot
+// mask. Comparison is case-insensitive after stripping `_`/`-`, so `apiKey`,
+// `api_key`, `API-KEY` and `APIKEY` all collapse to one entry.
+const SENSITIVE_JSON_KEYS = new Set([
+  "access",
+  "accesskey",
+  "accesskeyid",
+  "accesstoken",
+  "apikey",
+  "auth",
+  "authorization",
+  "clientsecret",
+  "cookie",
+  "credential",
+  "credentials",
+  "idtoken",
+  "key",
+  "passphrase",
+  "passwd",
+  "password",
+  "privatekey",
+  "pwd",
+  "refresh",
+  "refreshtoken",
+  "secret",
+  "secretkey",
+  "sessiontoken",
+  "signature",
+  "token",
+]);
+
+/** Whether a JSON property name names a credential. Unions the env-var patterns
+ *  (so `{"GITHUB_TOKEN":"…"}` still masks by key) with the JSON-native
+ *  spellings above. */
+function isSensitiveJsonKey(key: string): boolean {
+  if (isSensitiveEnvName(key)) return true;
+  return SENSITIVE_JSON_KEYS.has(key.replace(/[_-]/g, "").toLowerCase());
+}
 
 /**
  * Redact secret-shaped substrings from an already-formatted log line. Idempotent,
@@ -112,7 +165,7 @@ export function redactSecrets(text: string): string {
   }
 
   out = out.replace(JSON_STRING_PROP, (full, key: string) =>
-    isSensitiveEnvName(key) ? `"${key}":"${REDACTED}"` : full,
+    isSensitiveJsonKey(key) ? `"${key}":"${REDACTED}"` : full,
   );
   out = out.replace(BEARER, (_m, scheme: string) => `${scheme}${REDACTED}`);
   out = out.replace(tokenShapesPattern(), (_m, scheme: string) => `${scheme}${REDACTED}`);

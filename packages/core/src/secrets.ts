@@ -17,6 +17,30 @@ export const SENSITIVE_PATTERNS = [
   /_TOKEN$/i,
   /_PASSWORD$/i,
   /_CREDENTIAL$/i,
+  // Plural / alternate spellings of the same families. `AWS_CREDENTIALS`,
+  // `GOOGLE_APPLICATION_CREDENTIALS`, `*_PASSWD`, `*_PWD`, `*_APIKEY` and
+  // `*_PAT` (personal access token) are all as sensitive as the singular forms
+  // the original five caught, and were passing straight through `inheritEnv()`.
+  /_CREDENTIALS$/i,
+  /_PASSWD$/i,
+  /_PWD$/i,
+  /_APIKEY$/i,
+  /_PAT$/i,
+  // A serialized credential blob. `CODEX_AUTH_JSON` (the Codex CLI `auth.json`,
+  // carrying an OAuth access + refresh token pair) is the motivating case: it
+  // ends in `_JSON`, so none of the suffixes above matched it. That meant it was
+  // never `core.setSecret`-masked by `normalizeEnv`, never registered for
+  // sink-independent redaction, and — worst — survived `inheritEnv()` into the
+  // agent's bash under `shell: "enabled"`, defeating the three on-disk layers
+  // (tmpfs overlay, managed-settings deny, external_directory deny) that exist
+  // precisely to keep that file away from the agent.
+  /_AUTH_JSON$/i,
+  /_AUTH$/i,
+  // Connection strings embed a password in the userinfo component.
+  /_CONNECTION_STRING$/i,
+  /^DATABASE_URL$/i,
+  // A Sentry DSN is a write credential for the project's ingest endpoint.
+  /_DSN$/i,
 ];
 
 // secret-bearing names the suffix patterns miss, because the credential sits in
@@ -27,8 +51,29 @@ export const SENSITIVE_PATTERNS = [
 // - GIT_CONFIG_VALUE_<n> can carry an http.<host>.extraheader Basic auth value.
 const SENSITIVE_ENV_PREFIXES = ["ACTIONS_ID_TOKEN_REQUEST_", "TF_TOKEN_", "GIT_CONFIG_VALUE_"];
 
+// Bare, un-suffixed names that ARE the credential. The suffix patterns above all
+// require a `_` separator, so a single-word var carrying a password slipped
+// through: `PGPASSWORD`, `MYSQL_PWD` (caught by _PWD$), `NPM_CONFIG__AUTH`,
+// `PASSWORD`, `TOKEN`. Exact matches only — no prefix/substring test — so this
+// can never accidentally deny a legitimate toolchain var.
+const SENSITIVE_ENV_NAMES = new Set([
+  "PGPASSWORD",
+  "PGPASSFILE",
+  "MYSQL_PWD",
+  "NPM_CONFIG__AUTH",
+  "NPM_CONFIG__AUTHTOKEN",
+  "PASSWORD",
+  "PASSWD",
+  "SECRET",
+  "TOKEN",
+  "APIKEY",
+  "CREDENTIALS",
+]);
+
 export function isSensitiveEnvName(key: string): boolean {
-  if (SENSITIVE_ENV_PREFIXES.some((p) => key.toUpperCase().startsWith(p))) return true;
+  const upper = key.toUpperCase();
+  if (SENSITIVE_ENV_NAMES.has(upper)) return true;
+  if (SENSITIVE_ENV_PREFIXES.some((p) => upper.startsWith(p))) return true;
   return SENSITIVE_PATTERNS.some((p) => p.test(key));
 }
 

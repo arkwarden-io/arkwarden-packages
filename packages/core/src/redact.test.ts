@@ -87,6 +87,47 @@ describe("redactSecrets — JSON env dumps", () => {
     expect(out).toContain('"API_SECRET":"***"');
     expect(out).toContain('"HOME":"/root"');
   });
+
+  it("masks the JSON-native spellings the env patterns structurally cannot match", () => {
+    // Every env pattern needs a `_` separator, so these all slipped through:
+    // an unprefixed word, and camelCase.
+    const dump = JSON.stringify({
+      token: "opaque-value-1",
+      password: "opaque-value-2",
+      apiKey: "opaque-value-3",
+      accessToken: "opaque-value-4",
+      authorization: "opaque-value-5",
+      repository: "acme/platform",
+    });
+    const out = redactSecrets(dump);
+    expect(out).toContain('"token":"***"');
+    expect(out).toContain('"password":"***"');
+    expect(out).toContain('"apiKey":"***"');
+    expect(out).toContain('"accessToken":"***"');
+    expect(out).toContain('"authorization":"***"');
+    // a non-credential property is untouched
+    expect(out).toContain('"repository":"acme/platform"');
+  });
+
+  it("masks an OpenCode auth.json dump — the OAuth refresh/access pair", () => {
+    // The shape the action writes in codexHome.ts. `refresh` is a live OAuth
+    // refresh token; neither key matched anything before.
+    const dump = JSON.stringify({
+      openai: {
+        type: "oauth",
+        refresh: "rt-aaaaaaaaaaaaaaaaaaaaaaaa",
+        access: "at-bbbbbbbbbbbbbbbbbbbbbbbb",
+        expires: 0,
+      },
+    });
+    const out = redactSecrets(dump);
+    expect(out).toContain('"refresh":"***"');
+    expect(out).toContain('"access":"***"');
+    expect(out).not.toContain("rt-aaaaaaaaaaaaaaaaaaaaaaaa");
+    expect(out).not.toContain("at-bbbbbbbbbbbbbbbbbbbbbbbb");
+    // non-secret siblings survive, so the line still reads
+    expect(out).toContain('"type":"oauth"');
+  });
 });
 
 describe("redactSecrets — registered literals", () => {

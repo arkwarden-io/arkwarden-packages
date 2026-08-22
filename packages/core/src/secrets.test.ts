@@ -42,6 +42,37 @@ describe("isSensitiveEnvName", () => {
     // the matching key half is not secret-bearing and stays allowed
     expect(isSensitiveEnvName("GIT_CONFIG_KEY_0")).toBe(false);
   });
+
+  it("flags a serialized credential blob — CODEX_AUTH_JSON", () => {
+    // Holds an OAuth access + refresh token pair. It ends in _JSON, so none of
+    // the original five suffixes matched: it was passed through inheritEnv()
+    // into the agent's shell and was never registered for log masking.
+    expect(isSensitiveEnvName("CODEX_AUTH_JSON")).toBe(true);
+    // a plain JSON-valued config var is NOT a credential and stays allowed
+    expect(isSensitiveEnvName("TF_PLAN_JSON")).toBe(false);
+  });
+
+  it("flags the plural/alternate spellings of the credential families", () => {
+    expect(isSensitiveEnvName("GOOGLE_APPLICATION_CREDENTIALS")).toBe(true);
+    expect(isSensitiveEnvName("REGISTRY_PWD")).toBe(true);
+    expect(isSensitiveEnvName("SOME_PASSWD")).toBe(true);
+    expect(isSensitiveEnvName("VENDOR_APIKEY")).toBe(true);
+    expect(isSensitiveEnvName("NPM_PAT")).toBe(true);
+    expect(isSensitiveEnvName("PROXY_AUTH")).toBe(true);
+  });
+
+  it("flags credential-bearing URLs and bare single-word secret names", () => {
+    // userinfo component carries the password
+    expect(isSensitiveEnvName("DATABASE_URL")).toBe(true);
+    expect(isSensitiveEnvName("PG_CONNECTION_STRING")).toBe(true);
+    expect(isSensitiveEnvName("SENTRY_DSN")).toBe(true);
+    expect(isSensitiveEnvName("PGPASSWORD")).toBe(true);
+    expect(isSensitiveEnvName("TOKEN")).toBe(true);
+    // the runner metadata URLs the allowlist depends on must NOT be swept up
+    expect(isSensitiveEnvName("GITHUB_API_URL")).toBe(false);
+    expect(isSensitiveEnvName("GITHUB_SERVER_URL")).toBe(false);
+    expect(isSensitiveEnvName("GITHUB_GRAPHQL_URL")).toBe(false);
+  });
 });
 
 describe("filterEnv GITHUB_* exact allowlist (fail-closed)", () => {

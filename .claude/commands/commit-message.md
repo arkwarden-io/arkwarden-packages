@@ -1,19 +1,25 @@
 ---
-description: Write a Conventional Commit message for the staged diff — commit types cut per-package releases here
+description: Write a Conventional Commit message for the staged diff, following this repo's COMMIT_CONVENTION.md
+allowed-tools: Bash(git status *), Bash(git diff *), Bash(git log *), Read
 ---
 
-Write a commit message for the currently STAGED changes.
+Write a commit message for the currently STAGED changes in **infraweaver-packages**.
 
-1. Style: Conventional Commits 1.0.0. Subject `type(scope): description` — imperative mood,
-   lowercase first word, max 72 chars, no trailing period. The scope is the package name (`core`,
-   `sandbox`, `ci`, `attest`, `models`); omit it for cross-cutting changes.
-2. THE TYPE CUTS RELEASES: release-please derives each package's version from the commit type
-   (`feat` = minor, `fix` = patch, `BREAKING CHANGE` footer or `!` = minor pre-1.0). Pick the type
-   from the EFFECT of the change, never from diff size. `refactor` for structure-only, `test` for
-   test-only, `build` for deps/tooling, `ci` for workflows.
-3. Run `git diff --cached --stat` and `git diff --cached` to see what is actually staged. If nothing
-   is staged, say so and stop.
-4. Body: explain why, wrap at 72 columns, never narrate the diff file by file. Describe only what
-   the staged diff actually changes.
-5. Output the finished message in a single fenced code block, ready to paste. No commentary, no
-   emoji, no mention of AI assistance.
+1. Read `.github/COMMIT_CONVENTION.md` and follow it exactly — type semantics,
+   the scope list, body rules, accuracy rules, house style, and the
+   "This repository" section at the end. It is the source of truth; do not
+   substitute your own defaults for it.
+2. Run `git diff --cached --stat` and `git diff --cached` to see what is
+   actually staged. If nothing is staged, say so and stop — do not invent a
+   message for unstaged work, and do not stage anything yourself.
+3. Describe only what the staged diff changes. Pick the type from the EFFECT of
+   the change, not from the size of the diff.
+4. Output the finished message in a single fenced code block, ready to paste.
+   No commentary before or after the block.
+5. Under the block, note in one line anything the convention told you to flag
+   that you could not confirm from the diff alone — an unsynced counterpart
+   file, a regenerated file, an unapplied migration, an invalidated i18n stamp.
+   Say it is unconfirmed rather than asserting it either way.
+
+Never mention Claude, Copilot or AI assistance in the message, and never add a
+`Co-Authored-By` trailer for an assistant.
