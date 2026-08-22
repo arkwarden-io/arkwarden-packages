@@ -1,0 +1,23 @@
+{
+  "$comment": "Cross-repo contract for `errorMessage` — the one definition of turning an unknown thrown value into a string. The reference implementation is `@infraweaver-io/core/errors`; infraweaver-ui carries a deliberate MIRROR in `src/utils/errors.ts` because it does not consume the restricted @infraweaver-io registry (the same trade-off as globToRegex). Both sides run these cases against their own implementation.",
+  "version": 1,
+  "$fallback_comment": "`unknown error` is the sentinel `errorMessageOr` swaps for a caller-supplied string. A case expecting it is asserting that nothing usable was extractable.",
+  "cases": [
+    { "name": "Error message", "input": { "kind": "error", "message": "boom" }, "expected": "boom" },
+    { "name": "empty Error falls back to the name", "input": { "kind": "error", "message": "" }, "expected": "Error" },
+    { "name": "TypeError with no message falls back to the name", "input": { "kind": "typeError", "message": "" }, "expected": "TypeError" },
+    { "name": "cause is appended when it adds information", "input": { "kind": "errorWithCause", "message": "request failed", "cause": "ECONNREFUSED 10.0.0.1:443" }, "expected": "request failed (cause: ECONNREFUSED 10.0.0.1:443)" },
+    { "name": "cause already quoted is not appended twice", "input": { "kind": "errorWithCause", "message": "fetch failed: ECONNRESET", "cause": "ECONNRESET" }, "expected": "fetch failed: ECONNRESET" },
+    { "name": "AggregateError names the real causes", "input": { "kind": "aggregate", "message": "All promises were rejected", "errors": ["ENETUNREACH 2606:50c0::1", "ECONNREFUSED 185.199.108.153"] }, "expected": "All promises were rejected: ENETUNREACH 2606:50c0::1; ECONNREFUSED 185.199.108.153" },
+    { "name": "object with a message field", "input": { "kind": "value", "value": { "message": "duplicate key value", "code": "23505" } }, "expected": "duplicate key value" },
+    { "name": "message-less payload is serialised, not [object Object]", "input": { "kind": "value", "value": { "code": "23505", "details": "Key (id)=(7) already exists." } }, "expected": "{\"code\":\"23505\",\"details\":\"Key (id)=(7) already exists.\"}" },
+    { "name": "empty object yields the fallback sentinel", "input": { "kind": "value", "value": {} }, "expected": "unknown error" },
+    { "name": "string throw", "input": { "kind": "value", "value": "plain string throw" }, "expected": "plain string throw" },
+    { "name": "number throw", "input": { "kind": "value", "value": 404 }, "expected": "404" },
+    { "name": "null", "input": { "kind": "value", "value": null }, "expected": "null" },
+    { "name": "undefined", "input": { "kind": "undefined" }, "expected": "undefined" },
+    { "name": "whitespace-only string yields the fallback sentinel", "input": { "kind": "value", "value": "   " }, "expected": "unknown error" },
+    { "name": "hostile toString yields the fallback sentinel", "input": { "kind": "hostileToString" }, "expected": "unknown error" },
+    { "name": "self-referential cause terminates", "input": { "kind": "cyclicCause", "message": "outer" }, "expectedContains": "outer" }
+  ]
+}

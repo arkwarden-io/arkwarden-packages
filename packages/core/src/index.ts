@@ -1,5 +1,6 @@
 export type { GitHubContext } from "./env.ts";
 export { githubContext, hasEnvVar, readEnv, readEnvDir, requireEnvDir } from "./env.ts";
+export { errorMessage, errorMessageOr } from "./errors.ts";
 export type { Logger } from "./logger.ts";
 export { getLogger, log, setLogger, silentLogger } from "./logger.ts";
 export type { MaskSecret } from "./normalizeEnv.ts";
