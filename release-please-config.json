@@ -10,11 +10,24 @@
     }
   ],
   "packages": {
-    "packages/core": { "package-name": "@infraweaver-io/core" },
-    "packages/sandbox": { "package-name": "@infraweaver-io/sandbox" },
-    "packages/ci": { "package-name": "@infraweaver-io/ci" },
-    "packages/attest": { "package-name": "@infraweaver-io/attest" },
-    "packages/models": { "package-name": "@infraweaver-io/models" }
+    "packages/core": {
+      "package-name": "@infraweaver-io/core"
+    },
+    "packages/sandbox": {
+      "package-name": "@infraweaver-io/sandbox"
+    },
+    "packages/ci": {
+      "package-name": "@infraweaver-io/ci"
+    },
+    "packages/attest": {
+      "package-name": "@infraweaver-io/attest"
+    },
+    "packages/models": {
+      "package-name": "@infraweaver-io/models"
+    },
+    "packages/report-contract": {
+      "package-name": "@infraweaver-io/report-contract"
+    }
   },
   "release-type": "node",
   "changelog-path": "CHANGELOG.md",
@@ -25,16 +38,53 @@
   "draft": false,
   "prerelease": false,
   "changelog-sections": [
-    { "type": "feat", "section": "Features" },
-    { "type": "fix", "section": "Bug Fixes" },
-    { "type": "perf", "section": "Performance" },
-    { "type": "refactor", "section": "Refactoring" },
-    { "type": "docs", "section": "Documentation" },
-    { "type": "build", "section": "Build & Dependencies" },
-    { "type": "revert", "section": "Reverts" },
-    { "type": "test", "section": "Tests", "hidden": true },
-    { "type": "ci", "section": "CI", "hidden": true },
-    { "type": "chore", "section": "Chores", "hidden": true },
-    { "type": "style", "section": "Styling", "hidden": true }
+    {
+      "type": "feat",
+      "section": "Features"
+    },
+    {
+      "type": "fix",
+      "section": "Bug Fixes"
+    },
+    {
+      "type": "perf",
+      "section": "Performance"
+    },
+    {
+      "type": "refactor",
+      "section": "Refactoring"
+    },
+    {
+      "type": "docs",
+      "section": "Documentation"
+    },
+    {
+      "type": "build",
+      "section": "Build & Dependencies"
+    },
+    {
+      "type": "revert",
+      "section": "Reverts"
+    },
+    {
+      "type": "test",
+      "section": "Tests",
+      "hidden": true
+    },
+    {
+      "type": "ci",
+      "section": "CI",
+      "hidden": true
+    },
+    {
+      "type": "chore",
+      "section": "Chores",
+      "hidden": true
+    },
+    {
+      "type": "style",
+      "section": "Styling",
+      "hidden": true
+    }
   ]
 }

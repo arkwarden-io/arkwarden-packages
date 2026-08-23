@@ -3,5 +3,6 @@
   "packages/ci": "0.1.3",
   "packages/core": "0.1.0",
   "packages/models": "0.1.2",
+  "packages/report-contract": "0.1.0",
   "packages/sandbox": "0.1.3"
 }

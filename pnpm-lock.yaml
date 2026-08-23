@@ -58,6 +58,8 @@ importers:
 
   packages/models: {}
 
+  packages/report-contract: {}
+
   packages/sandbox:
     dependencies:
       '@infraweaver-io/core':

@@ -1,3 +1,9 @@
+export {
+  canonicalDigest,
+  canonicalize,
+  contentHash,
+  withContentHash,
+} from "./contentHash.ts";
 export type { EidasSeal, EidasSealLevel } from "./eidas.ts";
 export { eidasSealFor, grantsEuPresumption } from "./eidas.ts";
 export type {

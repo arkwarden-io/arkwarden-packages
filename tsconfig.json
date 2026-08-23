@@ -26,6 +26,8 @@
       "@infraweaver-io/core/*": ["./packages/core/src/*.ts"],
       "@infraweaver-io/models": ["./packages/models/src/index.ts"],
       "@infraweaver-io/models/*": ["./packages/models/src/*.ts"],
+      "@infraweaver-io/report-contract": ["./packages/report-contract/src/index.ts"],
+      "@infraweaver-io/report-contract/*": ["./packages/report-contract/src/*.ts"],
       "@infraweaver-io/sandbox": ["./packages/sandbox/src/index.ts"],
       "@infraweaver-io/sandbox/*": ["./packages/sandbox/src/*.ts"]
     }
