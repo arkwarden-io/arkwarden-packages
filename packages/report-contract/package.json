@@ -1,6 +1,6 @@
 {
   "name": "@infraweaver-io/report-contract",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "The engine ⇄ Cloud report wire contract: enums, field names, caps, the control-id vocabulary, and the posture and control-verdict derivations every consumer must agree on.",
   "license": "UNLICENSED",
   "author": "Gabriel Ignat",

@@ -1,6 +1,6 @@
 {
   "name": "@infraweaver-io/core",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Shared utilities: injectable logger, secret redaction, env filtering, retry, timers, time parsing.",
   "license": "UNLICENSED",
   "author": "Gabriel Ignat",
@@ -31,7 +31,10 @@
       "default": "./dist/*.js"
     }
   },
-  "files": ["dist/", "README.md"],
+  "files": [
+    "dist/",
+    "README.md"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json"
   },

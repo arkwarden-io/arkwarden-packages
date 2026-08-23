@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.4](https://github.com/infraweaver-io/infraweaver-packages/compare/sandbox-v0.1.3...sandbox-v0.1.4) (2026-08-23)
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @infraweaver-io/core bumped to 0.1.1
+
 ## [0.1.3](https://github.com/infraweaver-io/infraweaver-packages/compare/sandbox-v0.1.2...sandbox-v0.1.3) (2026-08-19)
 
 
