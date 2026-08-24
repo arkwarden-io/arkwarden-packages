@@ -25,8 +25,14 @@ plan, a mode verb, or a compliance framework stays in the product. Where a modul
 | [`@infraweaver-io/ci`](packages/ci) | **live** | `diffCoverage` · incremental `rangeDiff` · ASKPASS git auth server · `$git` · progress-comment lifecycle |
 | [`@infraweaver-io/attest`](packages/attest) | **live** | Ed25519 signing · Sigstore keyless · toolchain-integrity gate · verifier core · evidence envelope (provenance / subject / always-present suppressions) · eIDAS seal declaration |
 | [`@infraweaver-io/models`](packages/models) | **live** | model catalog (providers · aliases · slug/env resolution) · cost & token quotas · usage record |
+| [`@infraweaver-io/crosswalk`](packages/crosswalk) | **live** | the compliance-crosswalk vocabulary — framework registry with machine-enforced licence, the 12 themes, the NIST 800-53 hub layer |
+| [`@infraweaver-io/policy-spec`](packages/policy-spec) | **live** | the authored-policy rule spec — validate, evaluate against planned values, self-test |
+| [`@infraweaver-io/report-contract`](packages/report-contract) | **live** | the engine ⇄ Cloud ⇄ MCP report wire — contract types, enums, limits |
 
-`core → sandbox → ci` is the dependency chain; `attest` and `models` depend on neither. The one
+`core → sandbox → ci` is the dependency chain; `attest`, `models`, `crosswalk`, `policy-spec`
+and `report-contract` depend on none of them — the last three are pure declarations (a
+vocabulary, a spec, a wire contract), which is why they went to 1.0 while the extracted
+runtime packages are still 0.x. The one
 inversion worth knowing: `core`'s `ensurePackageManager` takes a subprocess runner as a parameter
 rather than importing `sandbox`, because `sandbox` already depends on `core` for its logger.
 
