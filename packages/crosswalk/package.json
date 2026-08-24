@@ -1,6 +1,6 @@
 {
   "name": "@infraweaver-io/crosswalk",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "The compliance crosswalk vocabulary shared by the engine and the Cloud: the framework registry (id, authority, revision, licence, tier) and the reviewed theme set an authored policy rule may cite.",
   "license": "UNLICENSED",
   "author": "Gabriel Ignat",
