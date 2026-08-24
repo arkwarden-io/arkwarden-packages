@@ -11,6 +11,14 @@
  */
 
 export {
+  CONTRACT_VERSION,
+  contractJson,
+  reportWireContract,
+  WIRE_FIELDS,
+} from "./contract.ts";
+
+export { CONTROL_ID_SET, CONTROL_IDS } from "./controls.ts";
+export {
   ASSESSABILITIES,
   type Assessability,
   CATEGORIES,
@@ -29,11 +37,7 @@ export {
   SUPPRESSION_SOURCES,
   type SuppressionSource,
 } from "./enums.ts";
-
-export { CONTROL_ID_SET, CONTROL_IDS } from "./controls.ts";
-
 export { capWire, WIRE_LIMITS, type WireLimit } from "./limits.ts";
-
 export {
   coerceAssessability,
   derivePosture,
@@ -41,10 +45,3 @@ export {
   type ScorableFinding,
   VERDICT_PRIORITY,
 } from "./posture.ts";
-
-export {
-  CONTRACT_VERSION,
-  contractJson,
-  reportWireContract,
-  WIRE_FIELDS,
-} from "./contract.ts";

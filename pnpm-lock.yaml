@@ -56,7 +56,18 @@ importers:
         specifier: ^7.8.0
         version: 7.8.0
 
+  packages/crosswalk: {}
+
   packages/models: {}
+
+  packages/policy-spec:
+    dependencies:
+      '@infraweaver-io/crosswalk':
+        specifier: workspace:^
+        version: link:../crosswalk
+      '@infraweaver-io/report-contract':
+        specifier: workspace:^
+        version: link:../report-contract
 
   packages/report-contract: {}
 

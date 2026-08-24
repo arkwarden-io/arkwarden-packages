@@ -1,15 +1,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { CONTROL_IDS } from "./controls.ts";
 import { contractJson, reportWireContract, WIRE_FIELDS } from "./contract.ts";
-import {
-  ASSESSABILITIES,
-  POSTURES,
-  RUN_MODES,
-  SEVERITIES,
-  SEVERITY_RANK,
-} from "./enums.ts";
+import { CONTROL_IDS } from "./controls.ts";
+import { ASSESSABILITIES, POSTURES, RUN_MODES, SEVERITIES, SEVERITY_RANK } from "./enums.ts";
 import { WIRE_LIMITS } from "./limits.ts";
 import { coerceAssessability, derivePosture, rollupVerdict } from "./posture.ts";
 

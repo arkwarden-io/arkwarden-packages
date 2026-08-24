@@ -16,12 +16,7 @@
  * is the only thing that actually settles it.
  */
 
-import {
-  type Assessability,
-  ASSESSABILITIES,
-  type Posture,
-  type Severity,
-} from "./enums.ts";
+import { ASSESSABILITIES, type Assessability, type Posture, type Severity } from "./enums.ts";
 
 /** The minimum a finding must carry to be scored. Deliberately structural rather
  *  than the full wire type: the engine scores its own concerns before they are

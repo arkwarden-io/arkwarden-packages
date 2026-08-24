@@ -1,0 +1,346 @@
+import { existsSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { CROSSWALK_THEMES } from "@infraweaver-io/crosswalk/themes";
+import { SEVERITIES } from "@infraweaver-io/report-contract/enums";
+import { describe, expect, it } from "vitest";
+import {
+  authoredRuleId,
+  buildFixtures,
+  evaluateSpec,
+  MAX_MATCH_SUBJECT,
+  nestValue,
+  POLICY_OPERATORS,
+  type PolicyRuleSpec,
+  rejectUnsafePattern,
+  resolvePath,
+  selfTestSpec,
+  validateSpec,
+  valueSatisfies,
+} from "./spec.ts";
+
+/**
+ * This package replaces the only cross-repo pair that mirrored LOGIC, so the
+ * first thing it must prove is that it satisfies the specification both
+ * implementations were pinned by. `contracts/policy-rule-selftest.json` is
+ * hand-authored and IS the spec, not an emitted artifact — so it is the right
+ * thing to assert against.
+ */
+const SIBLING_FIXTURES = [
+  "../../../../infraweaver-action/contracts/policy-rule-selftest.json",
+  "../../../../infraweaver-ui/contracts/policy-rule-selftest.json",
+].map((p) => fileURLToPath(new URL(p, import.meta.url)));
+
+type Contract = {
+  version: number;
+  cases: Array<{
+    name: string;
+    spec: PolicyRuleSpec;
+    valid: boolean;
+    errorContains?: string;
+    selfTest?: { passed: boolean; deniesSomething: boolean };
+    evaluate?: Array<{ values: unknown; violates: boolean }>;
+  }>;
+};
+
+const contracts = SIBLING_FIXTURES.filter(existsSync).map(
+  (p) => [p, JSON.parse(readFileSync(p, "utf8")) as Contract] as const,
+);
+
+describe("the cross-repo specification", () => {
+  // Skipped rather than failed when neither sibling is checked out — this package
+  // builds standalone in its own CI. The case-count assertion stops a truncated
+  // fixture from passing everything vacuously, which would be a poor joke in a
+  // module about vacuous rules.
+  it.skipIf(contracts.length === 0)("reads a contract with cases", () => {
+    for (const [path, c] of contracts) {
+      expect(c.version, path).toBe(1);
+      expect(c.cases.length, path).toBeGreaterThanOrEqual(12);
+    }
+  });
+
+  it.skipIf(contracts.length === 0)("agrees on validity for every pinned case", () => {
+    for (const [path, c] of contracts) {
+      for (const k of c.cases) {
+        const errs = validateSpec(k.spec);
+        expect(errs.length === 0, `${path}: ${k.name} — ${errs.join("; ")}`).toBe(k.valid);
+        if (k.errorContains) {
+          expect(errs.join(" | "), `${path}: ${k.name}`).toContain(k.errorContains);
+        }
+      }
+    }
+  });
+
+  it.skipIf(contracts.length === 0)("agrees on every self-test verdict", () => {
+    for (const [path, c] of contracts) {
+      for (const k of c.cases) {
+        if (!k.selfTest) continue;
+        const report = selfTestSpec(k.spec);
+        expect(report.passed, `${path}: ${k.name} passed`).toBe(k.selfTest.passed);
+        expect(report.denies_something, `${path}: ${k.name} denies_something`).toBe(
+          k.selfTest.deniesSomething,
+        );
+      }
+    }
+  });
+
+  it.skipIf(contracts.length === 0)("agrees on every pinned evaluation", () => {
+    for (const [path, c] of contracts) {
+      for (const k of c.cases) {
+        for (const [i, ev] of (k.evaluate ?? []).entries()) {
+          expect(
+            evaluateSpec(k.spec, ev.values).violates,
+            `${path}: ${k.name} evaluate[${i}]`,
+          ).toBe(ev.violates);
+        }
+      }
+    }
+  });
+});
+
+const base: PolicyRuleSpec = {
+  id: "s3-sse-aes256",
+  title: "S3 buckets must use AES256",
+  source_requirement: "All object storage shall be encrypted at rest.",
+  resource_type: "aws_s3_bucket",
+  attribute: "sse.algorithm",
+  operator: "equals",
+  value: "AES256",
+  when_absent: "violation",
+  severity: "high",
+  theme: "encryption-at-rest",
+  message: "Set the algorithm to AES256.",
+};
+
+describe("vocabularies come from the shared packages", () => {
+  it("accepts every crosswalk theme", () => {
+    for (const theme of CROSSWALK_THEMES) {
+      expect(validateSpec({ ...base, theme }), theme).toEqual([]);
+    }
+  });
+
+  it("names the valid themes when one is wrong, so the author can pick", () => {
+    const errs = validateSpec({ ...base, theme: "encryption" }).join(" ");
+    expect(errs).toContain("is not a crosswalk theme");
+    for (const theme of CROSSWALK_THEMES) expect(errs).toContain(theme);
+  });
+
+  it("accepts every report-wire severity", () => {
+    for (const severity of SEVERITIES) {
+      expect(validateSpec({ ...base, severity }), severity).toEqual([]);
+    }
+  });
+
+  it("refuses a severity outside the wire vocabulary", () => {
+    expect(validateSpec({ ...base, severity: "urgent" as never }).join(" ")).toContain(
+      "is not a severity",
+    );
+  });
+});
+
+describe("the vacuity refusal — the reason this module exists", () => {
+  it("passes a rule that denies at least one of its own fixtures", () => {
+    const report = selfTestSpec(base);
+    expect(report.passed).toBe(true);
+    expect(report.denies_something).toBe(true);
+  });
+
+  it("fails a rule that can never fire", () => {
+    // `present` with when_absent=compliant is satisfied both ways: the attribute
+    // is either there (present → satisfied) or missing (compliant). Nothing
+    // denies, so the rule reads as enforced and enforces nothing.
+    const report = selfTestSpec({
+      ...base,
+      operator: "present",
+      when_absent: "compliant",
+    });
+    expect(report.denies_something).toBe(false);
+    expect(report.passed).toBe(false);
+  });
+});
+
+describe("ReDoS refusal on `matches`", () => {
+  it("refuses a quantifier nested in a repeated group", () => {
+    for (const p of ["(a+)+$", "(a*)*", "(a|aa)+", "(\\w+\\s?)+"]) {
+      expect(rejectUnsafePattern(p), p).not.toBeNull();
+    }
+  });
+
+  it("accepts ordinary patterns", () => {
+    for (const p of ["^AES256$", "^arn:aws:[a-z0-9-]+", "\\d{3}"]) {
+      expect(rejectUnsafePattern(p), p).toBeNull();
+    }
+  });
+
+  it("refuses a pattern that does not compile", () => {
+    expect(rejectUnsafePattern("([")).toContain("does not compile");
+  });
+
+  it("treats an unsafe pattern as NOT satisfied, so the rule fires", () => {
+    // Satisfying it would let an unsafe pattern pass everything — the vacuous
+    // rule this module refuses on principle.
+    const spec: PolicyRuleSpec = { ...base, operator: "matches", value: "(a+)+$" };
+    expect(valueSatisfies(spec, "aaaa")).toBe(false);
+  });
+
+  it("caps the subject a matches rule is run against", () => {
+    const spec: PolicyRuleSpec = { ...base, operator: "matches", value: "^a+$" };
+    expect(valueSatisfies(spec, "a".repeat(MAX_MATCH_SUBJECT))).toBe(true);
+    // Past the cap the tail is not seen, so a trailing mismatch cannot be caught.
+    // Recorded deliberately: the cap bounds fuel, it does not make matching total.
+    expect(valueSatisfies(spec, `${"a".repeat(MAX_MATCH_SUBJECT)}!`)).toBe(true);
+  });
+});
+
+describe("path resolution is universal over lists", () => {
+  it("flattens a list segment and requires every element to hold", () => {
+    const spec: PolicyRuleSpec = { ...base, attribute: "rules.algo" };
+    expect(evaluateSpec(spec, { rules: [{ algo: "AES256" }, { algo: "AES256" }] }).violates).toBe(
+      false,
+    );
+    expect(evaluateSpec(spec, { rules: [{ algo: "AES256" }, { algo: "none" }] }).violates).toBe(
+      true,
+    );
+  });
+
+  it("returns nothing for a path that resolves to nothing", () => {
+    expect(resolvePath({ a: 1 }, "b.c")).toEqual([]);
+  });
+
+  it("drops nulls, so `present` means a real value", () => {
+    expect(resolvePath({ a: null }, "a")).toEqual([]);
+  });
+
+  it("decides an absent attribute with when_absent, never a guess", () => {
+    expect(evaluateSpec({ ...base, when_absent: "violation" }, {}).violates).toBe(true);
+    expect(evaluateSpec({ ...base, when_absent: "compliant" }, {}).violates).toBe(false);
+  });
+});
+
+describe("comparison operators are type-guarded", () => {
+  it("does not order across types the way unguarded Rego would", () => {
+    // `"5" >= 1` is true in Rego unguarded; the emitted policy mirrors this
+    // function, so this must be false on both sides.
+    const spec: PolicyRuleSpec = { ...base, operator: "gte", value: 1 };
+    expect(valueSatisfies(spec, "5")).toBe(false);
+    expect(valueSatisfies(spec, 5)).toBe(true);
+  });
+
+  it("non_empty understands strings, arrays and objects", () => {
+    const spec: PolicyRuleSpec = { ...base, operator: "non_empty" };
+    expect(valueSatisfies(spec, "x")).toBe(true);
+    expect(valueSatisfies(spec, "")).toBe(false);
+    expect(valueSatisfies(spec, [1])).toBe(true);
+    expect(valueSatisfies(spec, [])).toBe(false);
+    expect(valueSatisfies(spec, { a: 1 })).toBe(true);
+    expect(valueSatisfies(spec, {})).toBe(false);
+    expect(valueSatisfies(spec, 3)).toBe(false);
+  });
+
+  it("has a branch for every declared operator", () => {
+    // A new operator with no branch would fall through and return undefined;
+    // this fails first, before either consumer ships the gap.
+    for (const operator of POLICY_OPERATORS) {
+      expect(typeof valueSatisfies({ ...base, operator, value: "x" }, "x"), operator).toBe(
+        "boolean",
+      );
+    }
+  });
+});
+
+/**
+ * Every operator must be able to produce a WORKING fixture pair — one the rule
+ * accepts and one it denies. This is not a coverage exercise: `selfTestSpec` is
+ * what stands between an org and a vacuous rule, and it can only refuse a rule
+ * that never fires if it can first build something for that rule to fire on. An
+ * operator whose fixture generator falls through to the sentinel would make
+ * every rule using it self-test as "denies nothing" and be refused — or worse,
+ * as passing on a fixture that proves nothing.
+ */
+describe("self-test builds a usable fixture pair for every operator", () => {
+  /**
+   * A spec per operator that a real author could plausibly write. `matches` is
+   * the one that cannot have its fixtures derived — a value satisfying an
+   * arbitrary regex is not something you can synthesise — so the spec is
+   * required to carry explicit examples, and `validateSpec` says so.
+   *
+   * `present` / `absent` are the pair whose whole meaning is the ABSENT case, so
+   * they take `when_absent` from the opposite side: a `present` rule that treated
+   * absence as compliant would deny nothing at all, which is the vacuity this
+   * module exists to refuse (asserted separately above).
+   */
+  const { value: _unused, ...noOperand } = base;
+
+  const specFor = (operator: (typeof POLICY_OPERATORS)[number]): PolicyRuleSpec => {
+    switch (operator) {
+      case "in":
+      case "not_in":
+        return { ...base, operator, value: ["AES256", "aws:kms"] };
+      case "gte":
+      case "lte":
+        return { ...base, operator, value: 10 };
+      case "matches":
+        return {
+          ...base,
+          operator,
+          value: "^AES",
+          example_compliant: "AES256",
+          example_violating: "none",
+        };
+      // `value` is OMITTED, not set to undefined: `exactOptionalPropertyTypes`
+      // is on, and these operators take no operand at all.
+      case "present":
+      case "non_empty":
+      case "is_true":
+      case "is_false":
+        return { ...noOperand, operator, when_absent: "violation" };
+      case "absent":
+        return { ...noOperand, operator, when_absent: "compliant" };
+      default:
+        return { ...base, operator, value: "AES256" };
+    }
+  };
+
+  for (const operator of POLICY_OPERATORS) {
+    it(operator, () => {
+      const spec = specFor(operator);
+      expect(validateSpec(spec), `${operator} spec is not even valid`).toEqual([]);
+
+      // Always the absent case, plus whichever value fixtures the operator can
+      // have synthesised — `absent`/`present` have nothing meaningful on one side.
+      const fixtures = buildFixtures(spec);
+      expect(
+        fixtures.map((f) => f.kind),
+        operator,
+      ).toContain("absent");
+
+      // Each generated fixture must behave exactly as it is labelled. That is
+      // the entire claim a passing self-test makes, so assert it directly rather
+      // than trusting the report.
+      for (const f of fixtures) {
+        expect(evaluateSpec(spec, f.values).violates, `${operator}/${f.kind}`).toBe(
+          f.expect_violation,
+        );
+      }
+
+      const report = selfTestSpec(spec);
+      expect(report.denies_something, `${operator} denies nothing`).toBe(true);
+      expect(report.passed, `${operator}: ${JSON.stringify(report.cases)}`).toBe(true);
+    });
+  }
+});
+
+describe("fixtures and ids", () => {
+  it("nests a dotted path around its leaf", () => {
+    expect(nestValue("a.b.c", 1)).toEqual({ a: { b: { c: 1 } } });
+  });
+
+  it("builds a compliant and a violating fixture for a rule", () => {
+    const kinds = buildFixtures(base).map((f) => f.kind);
+    expect(kinds).toContain("compliant");
+    expect(kinds).toContain("violating");
+  });
+
+  it("qualifies an id the same way the engine does", () => {
+    expect(authoredRuleId("s3-sse-aes256")).toBe("policy:s3-sse-aes256");
+  });
+});

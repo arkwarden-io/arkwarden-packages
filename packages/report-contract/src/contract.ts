@@ -21,6 +21,7 @@
  * than "we lost the wire". Listing them makes the rename fail loudly instead.
  */
 
+import { CONTROL_IDS } from "./controls.ts";
 import {
   ASSESSABILITIES,
   CATEGORIES,
@@ -31,7 +32,6 @@ import {
   SEVERITIES,
   SUPPRESSION_SOURCES,
 } from "./enums.ts";
-import { CONTROL_IDS } from "./controls.ts";
 import { WIRE_LIMITS } from "./limits.ts";
 
 /** Every key each object on the wire may carry, sorted the way it is emitted. */
@@ -143,9 +143,7 @@ export function reportWireContract(): Record<string, unknown> {
     },
     $control_ids_comment: CONTROL_IDS_COMMENT,
     control_ids: [...CONTROL_IDS],
-    fields: Object.fromEntries(
-      Object.entries(WIRE_FIELDS).map(([k, v]) => [k, [...v]]),
-    ),
+    fields: Object.fromEntries(Object.entries(WIRE_FIELDS).map(([k, v]) => [k, [...v]])),
     limits: { $comment: LIMITS_COMMENT, ...WIRE_LIMITS },
   };
 }

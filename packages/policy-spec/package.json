@@ -1,0 +1,48 @@
+{
+  "name": "@infraweaver-io/policy-spec",
+  "version": "0.0.0",
+  "description": "The authored-policy rule spec shared by the engine and the Cloud: validate, evaluate against planned values, and self-test a rule so a vacuously-satisfied policy cannot be saved or emitted.",
+  "license": "UNLICENSED",
+  "author": "Gabriel Ignat",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/infraweaver-io/infraweaver-packages.git",
+    "directory": "packages/policy-spec"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "@infraweaver-io/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json",
+    "./*": {
+      "@infraweaver-io/source": "./src/*.ts",
+      "types": "./dist/*.d.ts",
+      "import": "./dist/*.js",
+      "default": "./dist/*.js"
+    }
+  },
+  "files": [
+    "dist/",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "@infraweaver-io/crosswalk": "workspace:^",
+    "@infraweaver-io/report-contract": "workspace:^"
+  }
+}

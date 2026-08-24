@@ -17,10 +17,17 @@ export default defineConfig({
      * externalizes workspace-linked dependencies and hands them to Node's own
      * resolver, which never sees `resolve.conditions` — so a condition alone
      * silently falls through to `dist/` and fails before the first build.
+     *
+     * The character class MUST include the hyphen. It did not until
+     * `policy-spec` became the first package to import a hyphenated sibling
+     * (`@infraweaver-io/report-contract/enums`) — before that every
+     * cross-package import happened to name a single-word package, so the gap
+     * was invisible. Without it the alias does not match, the specifier falls
+     * through to Node, and the test fails against a `dist/` that may not exist.
      */
     alias: [
-      { find: /^@infraweaver-io\/([a-z]+)\/(.+)$/, replacement: `${root}packages/$1/src/$2.ts` },
-      { find: /^@infraweaver-io\/([a-z]+)$/, replacement: `${root}packages/$1/src/index.ts` },
+      { find: /^@infraweaver-io\/([a-z-]+)\/(.+)$/, replacement: `${root}packages/$1/src/$2.ts` },
+      { find: /^@infraweaver-io\/([a-z-]+)$/, replacement: `${root}packages/$1/src/index.ts` },
     ],
   },
   test: {

@@ -27,6 +27,12 @@
     },
     "packages/report-contract": {
       "package-name": "@infraweaver-io/report-contract"
+    },
+    "packages/crosswalk": {
+      "package-name": "@infraweaver-io/crosswalk"
+    },
+    "packages/policy-spec": {
+      "package-name": "@infraweaver-io/policy-spec"
     }
   },
   "release-type": "node",
