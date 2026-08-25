@@ -35,15 +35,28 @@ export const WIRE_LIMITS = Object.freeze({
 
 export type WireLimit = keyof typeof WIRE_LIMITS;
 
+/** The character a truncated field ends with, so a reader can tell. */
+export const TRUNCATION_MARKER = "…";
+
 /**
- * Truncate `text` to a cap. Returns the input untouched when it already fits, so
- * the common path allocates nothing.
+ * Truncate `text` to a cap, LEAVING A MARKER that truncation happened. Returns
+ * the input untouched when it already fits, so the common path allocates
+ * nothing, and the result is never longer than `max`.
  *
- * Truncation is SILENT by design at this layer — the caller decides whether a
- * clipped field is worth telling anyone about. What is never acceptable is
- * letting an over-long field fail the whole snapshot, which is what happens
- * without this. Pure.
+ * The marker is the point, and this function used to omit it. Clipping silently
+ * makes a truncated evidence string read as the whole finding — the same class
+ * of quiet wrongness the caps exist to prevent, since nothing downstream can
+ * tell a 2000-character finding that fit from one that lost its tail. The engine
+ * noticed on adoption and kept its own marked copy rather than take this one; the
+ * marker moved here so there is one truncation semantic again.
+ *
+ * What is never acceptable is letting an over-long field fail the whole snapshot,
+ * which is what happens without any truncation at all. Pure.
  */
 export function capWire(text: string, max: number): string {
-  return text.length > max ? text.slice(0, max) : text;
+  if (text.length <= max) return text;
+  // A cap with no room for the marker cannot carry one; clipping bare still
+  // beats returning something longer than the server will accept.
+  if (max < TRUNCATION_MARKER.length) return text.slice(0, Math.max(0, max));
+  return text.slice(0, max - TRUNCATION_MARKER.length) + TRUNCATION_MARKER;
 }

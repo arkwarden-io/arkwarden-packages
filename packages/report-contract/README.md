@@ -7,7 +7,7 @@ The engine ⇄ Cloud ⇄ MCP report wire, declared once.
 | `enums` | `POSTURES`, `RUN_MODES`, `RUN_STATUSES`, `SEVERITIES`, `CATEGORIES`, `ASSESSABILITIES`, `SUPPRESSION_SOURCES`, `EQUIVALENCE_VERDICTS`, `SEVERITY_RANK` |
 | `posture` | `derivePosture` and the control-verdict rollup (`rollupVerdict`, `coerceAssessability`, `VERDICT_PRIORITY`) |
 | `controls` | `CONTROL_IDS` — the `compliance[]` join-key vocabulary |
-| `limits` | `WIRE_LIMITS` and `capWire` |
+| `limits` | `WIRE_LIMITS`, and `capWire` — which truncates to a cap AND leaves a `…`, so a clipped field cannot read as a whole one |
 | `contract` | `WIRE_FIELDS`, `reportWireContract()`, `contractJson()` |
 
 Import by subpath:

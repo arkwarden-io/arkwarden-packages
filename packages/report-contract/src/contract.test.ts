@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { contractJson, reportWireContract, WIRE_FIELDS } from "./contract.ts";
 import { CONTROL_IDS } from "./controls.ts";
 import { ASSESSABILITIES, POSTURES, RUN_MODES, SEVERITIES, SEVERITY_RANK } from "./enums.ts";
-import { WIRE_LIMITS } from "./limits.ts";
+import { capWire, TRUNCATION_MARKER, WIRE_LIMITS } from "./limits.ts";
 import { coerceAssessability, derivePosture, rollupVerdict } from "./posture.ts";
 
 /**
@@ -148,5 +148,40 @@ describe("rollupVerdict", () => {
     expect(coerceAssessability("")).toBe("inconclusive");
     expect(coerceAssessability("fail")).toBe("fail");
     expect(rollupVerdict(["pass", "something-new"])).toBe("inconclusive");
+  });
+});
+
+describe("capWire", () => {
+  it("returns a string that already fits untouched", () => {
+    const fits = "x".repeat(WIRE_LIMITS.evidence);
+    expect(capWire(fits, WIRE_LIMITS.evidence)).toBe(fits);
+    expect(capWire("", 10)).toBe("");
+  });
+
+  it("marks a truncated string, so a clipped field cannot read as a whole one", () => {
+    // The point of the marker. Without it nothing downstream can tell a finding
+    // that fit from one that lost its tail — and an evidence string is read as
+    // the complete account of what the scanner saw.
+    const over = "x".repeat(WIRE_LIMITS.evidence + 500);
+    const capped = capWire(over, WIRE_LIMITS.evidence);
+    expect(capped.endsWith(TRUNCATION_MARKER)).toBe(true);
+    expect(capped).not.toBe(over.slice(0, WIRE_LIMITS.evidence));
+  });
+
+  it("never returns more than the cap — the server rejects above it", () => {
+    // An engine cap ABOVE the Cloud's does not clip one field, it fails the whole
+    // snapshot, so overshooting by even the marker's width is not acceptable.
+    for (const max of [3, 32, 256, WIRE_LIMITS.evidence]) {
+      expect(capWire("y".repeat(max * 2), max).length).toBe(max);
+    }
+  });
+
+  it("still marks at tiny caps, and clips bare only when there is no room at all", () => {
+    // The marker is one code unit, so it fits everywhere except a zero cap.
+    // Degenerate either way, but a shared helper must never return something
+    // LONGER than the cap just to fit its own marker in.
+    expect(capWire("abcdef", 2)).toBe(`a${TRUNCATION_MARKER}`);
+    expect(capWire("abcdef", 1)).toBe(TRUNCATION_MARKER);
+    expect(capWire("abcdef", 0)).toBe("");
   });
 });
