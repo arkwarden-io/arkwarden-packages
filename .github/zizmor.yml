@@ -1,0 +1,53 @@
+# zizmor config for this repo's workflows.
+#
+# No workflow here runs zizmor yet — the engine and Cloud repos gate on it, this
+# one is scanned by hand. The file exists anyway so a manual run reports only
+# findings that are actually actionable, and so the two ACCEPTED deviations
+# below carry their reasoning next to the rule rather than in a chat log.
+#
+# Suppressions are per-rule and justified, never a blanket `disable: true`.
+# Mirrors the policy in infraweaver-action/.github/zizmor.yml.
+
+rules:
+  # ACCEPTED — cannot be fixed on this registry.
+  #
+  # `release.yml` publishes to GitHub Packages (npm.pkg.github.com) with
+  # `NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}`. npm trusted publishing (OIDC)
+  # is an npmjs.com feature; GitHub Packages has no trusted-publisher exchange to
+  # target, so there is no configuration that satisfies this audit here.
+  #
+  # What the rule is protecting against is a long-lived publish token in repo
+  # secrets. That is not what this is: GITHUB_TOKEN is minted per job, scoped by
+  # the job's `permissions: packages: write`, and expires when the job ends —
+  # the same short-lived property trusted publishing exists to provide. Swapping
+  # it for a PAT to look conventional would be a real downgrade.
+  #
+  # Revisit if GitHub Packages gains trusted publishing, or if any package here
+  # is ever published to npmjs.com — infraweaver-mcp already uses OIDC there and
+  # is the reference for how that job should look.
+  use-trusted-publishing:
+    ignore:
+      - release.yml
+
+  # ACCEPTED — the deviation is deliberate, and 7 days is not the bar here.
+  #
+  # zizmor requires `cooldown.default-days` >= 7. `dependabot.yml` sets 1, for
+  # both ecosystems, because the binding gate is elsewhere: pnpm-workspace.yaml
+  # relies on pnpm 11's 24h `minimumReleaseAge` with an EMPTY
+  # `minimumReleaseAgeExclude`, so no version younger than a day resolves at
+  # install time — for the bot, for a human running `pnpm add`, and for
+  # transitive dependencies the cooldown cannot see at all. That is a strictly
+  # wider net than a PR-scheduling delay, and it carries no exemptions (the
+  # engine's soak config carries several).
+  #
+  # A 7-day cooldown on top would delay only the PR, behind a gate that has
+  # already passed by the time it opens, at the cost of bumps landing a week
+  # later. Dependabot SECURITY updates ignore the cooldown either way, so
+  # advisory patch latency is identical under both settings.
+  #
+  # The residual risk being accepted is the detection tail: a malicious publish
+  # caught on day three is inside a 7-day window and outside a 1-day one. The
+  # trade was made knowingly.
+  dependabot-cooldown:
+    ignore:
+      - dependabot.yml
