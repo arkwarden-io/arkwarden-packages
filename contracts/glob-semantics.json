@@ -1,7 +1,7 @@
 {
   "$comment": "Cross-repo contract. Committed in BOTH infraweaver-packages and infraweaver-ui; each side's test reads its OWN copy and byte-compares the sibling's when checked out. Hand-authored SPECIFICATION — do not regenerate. Add a case when the glob dialect changes, and update both sides in the same change.",
   "version": 1,
-  "purpose": "Pin the path-glob SEMANTICS that @infraweaver-io/sandbox/glob (which the engine's guardrails and suppression scoping compile) and the Cloud UI's org-suppression matcher (suppression-match.ts, a deliberate mirror — see SHARED-PACKAGES.md for why it is not a dependency) must agree on. If the two diverge, a suppression path scope hides different findings in the Cloud than in the PR the engine writes — silently.",
+  "purpose": "Pin the path-glob SEMANTICS of @infraweaver-io/sandbox/glob, which the engine's guardrails and suppression scoping compile and which the Cloud UI's org-suppression matcher (suppression-match.ts) now imports rather than mirrors. One implementation, so the cases are no longer holding two copies together — they are a regression set here and a consumer acceptance check in the UI, proving the INSTALLED package still reaches these verdicts. What is at stake if it ever stops: a suppression path scope hides different findings in the Cloud than in the PR the engine writes — silently.",
   "cases": [
     { "name": "**/ matches zero leading dirs", "glob": "**/*.tf", "path": "main.tf", "matches": true },
     { "name": "**/ matches nested dirs", "glob": "**/*.tf", "path": "modules/vpc/main.tf", "matches": true },

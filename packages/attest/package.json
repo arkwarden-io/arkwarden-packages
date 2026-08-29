@@ -31,11 +31,9 @@
     "build": "tsc -p tsconfig.build.json"
   },
   "dependencies": {
+    "@infraweaver-io/core": "workspace:^",
     "@sigstore/bundle": "^5.0.0",
     "@sigstore/sign": "^5.0.0"
-  },
-  "devDependencies": {
-    "@infraweaver-io/core": "workspace:^"
   },
   "engines": {
     "node": ">=24"

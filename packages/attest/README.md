@@ -14,6 +14,7 @@ PACKAGE-EXTRACTION-PLAN.md §5.
 | `keylessOidc` | `setOidcTokenFetcher`, `keylessOidcAvailable`, `fetchSigstoreOidcToken`, `SIGSTORE_OIDC_AUDIENCE`, `OidcTokenFetcher` |
 | `toolchainIntegrity` | `createToolchainIntegrity`, `parseToolVersion`, `compromisedRelease`, `compromisedToolMessage`, `CompromisedRelease`, `ToolVersionProbe` |
 | `verifyEvidence` | `runVerifyEvidenceCli` |
+| `contentHash` | **deprecated** — re-exports `canonicalize`, `canonicalDigest`, `contentHash`, `withContentHash` from [`@infraweaver-io/core/contentHash`](../core/README.md) |
 
 `signing.ts` and `keyless.ts` lived under `mcp/terraform/` in the action for historical reasons
 only — they sign bytes and know nothing about Terraform. Moving them here corrects the location as
@@ -25,6 +26,12 @@ much as it shares the code.
 consumer that only wanted to stamp a bundle. `signing.verifyBytes` covers the DETACHED case
 (signature over an artefact's exact bytes, no canonicalisation needed); the EMBEDDED case, where
 signer and verifier reach the hashed bytes by different routes, is `core`'s.
+
+`attest/contentHash` still resolves — as a **deprecated re-export** of `core`'s, nothing more.
+Consumers pin `^0.1.x` and no release here is breaking, so every release is a patch every consumer
+auto-adopts; dropping the subpath would break them on their next install rather than at a version
+they chose. Import from `@infraweaver-io/core/contentHash` in new code. The shim goes when a
+breaking release is actually cut and no consumer imports the old subpath.
 
 ## The two evidence tiers
 

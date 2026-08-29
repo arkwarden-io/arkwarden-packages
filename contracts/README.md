@@ -25,6 +25,8 @@ lockstep with the UI's copy, adding a case in the same change.
 `error-message.json` works the same way for `packages/core/src/errors.ts` and
 `infraweaver-ui/tests/errors.test.ts`.
 
-> Both files' own `$comment`/`purpose` strings still describe the UI side as a
-> mirror. They are stale, and correcting them means editing the UI's byte-identical
-> copies in the same change — a coordinated cross-repo edit, not a local one.
+Both files' own `$comment`/`purpose` strings describe this arrangement, and both
+were corrected on 2026-08-29 — they had outlived the mirror they described. Note
+what that cost: the UI byte-compares its copies against this repo's, so a prose
+fix in one repo is a red suite in the other until the sibling edit lands. Any
+edit to a `$comment` here is a two-repo change, exactly like an edit to the cases.
