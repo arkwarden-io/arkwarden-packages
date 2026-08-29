@@ -69,6 +69,8 @@ PowerShell, pipe JSON via stdin to `gh workflow run --json` instead.
   //npm.pkg.github.com/:_authToken=<classic PAT>
   ```
 
-- **`infraweaver-ui`** is deliberately NOT a consumer — it mirrors the one
-  shared function it needs, pinned by `contracts/glob-semantics.json` (see
-  `contracts/README.md`).
+- **`infraweaver-ui`** IS a consumer. It used to mirror the shared functions it
+  needed rather than depend on the restricted registry; it now declares `core`,
+  `sandbox`, `attest`, `crosswalk`, `policy-spec` and `report-contract` as
+  ordinary dependencies, so a release here reaches it the same way it reaches
+  the action — on its own range bump (see `contracts/README.md`).

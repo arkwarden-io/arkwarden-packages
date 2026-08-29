@@ -10,7 +10,6 @@ PACKAGE-EXTRACTION-PLAN.md §5.
 | Module | Exports |
 |---|---|
 | `signing` | `loadSigningKey`, `signBytes`, `verifyBytes`, `publicKeyFingerprint`, `signatureMetadata`, `SIGNATURE_ALGORITHM`, `SigningKey`, `SignatureMetadata` |
-| `contentHash` | `canonicalize`, `canonicalDigest`, `contentHash`, `withContentHash` |
 | `keyless` | `buildInTotoStatement`, `keylessSignStatement`, `keylessSigningEnabled`, `keylessSigningPossible`, `keylessBundlePath`, `InTotoStatement` |
 | `keylessOidc` | `setOidcTokenFetcher`, `keylessOidcAvailable`, `fetchSigstoreOidcToken`, `SIGSTORE_OIDC_AUDIENCE`, `OidcTokenFetcher` |
 | `toolchainIntegrity` | `createToolchainIntegrity`, `parseToolVersion`, `compromisedRelease`, `compromisedToolMessage`, `CompromisedRelease`, `ToolVersionProbe` |
@@ -20,15 +19,12 @@ PACKAGE-EXTRACTION-PLAN.md §5.
 only — they sign bytes and know nothing about Terraform. Moving them here corrects the location as
 much as it shares the code.
 
-`contentHash.ts` arrived for a different reason: it had two independent implementations sitting on
-opposite sides of a signature — the Cloud signer (`infraweaver-ui`) and the offline verifier
-(`infraweaver-mcp`) — each carrying a comment saying it must match the other exactly. Byte-for-byte
-ports held together by a comment are a seam that eventually parts, and this one parts badly in both
-directions: drift makes every genuine bundle fail to verify, so an auditor holding a real artefact
-is told it is not real. `signing.verifyBytes` covers the DETACHED case (signature over an
-artefact's exact bytes, no canonicalisation needed); this is the EMBEDDED case, where signer and
-verifier reach the hashed bytes by different routes — an object just built vs. one just parsed from
-JSON — and must land on the same sequence anyway.
+`contentHash` used to live here and now lives in
+[`@infraweaver-io/core/contentHash`](../core/README.md). It is a canonicaliser whose only import is
+`node:crypto`, and behind this package it forced the four `@sigstore/*` packages into every
+consumer that only wanted to stamp a bundle. `signing.verifyBytes` covers the DETACHED case
+(signature over an artefact's exact bytes, no canonicalisation needed); the EMBEDDED case, where
+signer and verifier reach the hashed bytes by different routes, is `core`'s.
 
 ## The two evidence tiers
 

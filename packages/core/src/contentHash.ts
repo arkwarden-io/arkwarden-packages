@@ -10,8 +10,16 @@
  * one parts badly in both directions: drift makes every genuine bundle fail to
  * verify, and an auditor holding a real artefact is told it is not real.
  *
- * `signing.verifyBytes` covers the DETACHED case, where the signature is over an
- * artefact's exact bytes and no canonicalisation is needed. This is the EMBEDDED
+ * WHY IT LIVES IN `core` AND NOT IN `attest`. It is a ~40-line canonicaliser whose
+ * only import is `node:crypto`; nothing about it needs a signing stack. Behind
+ * `attest` it dragged four `@sigstore/*` packages into the Cloud app, which signs
+ * bundles but never runs a signing ceremony in that process. The hash is a
+ * serialisation rule, and it is depended on by code that has no business
+ * installing a signer.
+ *
+ * `@infraweaver-io/attest`'s `signing.verifyBytes` covers the DETACHED case, where
+ * the signature is over an artefact's exact bytes and no canonicalisation is
+ * needed. This is the EMBEDDED
  * case: the hash is over the bundle's own body, so the body must be reduced to
  * one agreed byte sequence before hashing — the signer and the verifier reach
  * that sequence by different routes (an object it just built vs. an object it

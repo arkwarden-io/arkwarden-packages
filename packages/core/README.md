@@ -19,6 +19,16 @@ Shared utilities. Everything else in this workspace depends on it, which is why 
 | `env` | `hasEnvVar`, `readEnv`, `readEnvDir`, `requireEnvDir`, `githubContext` |
 | `version` | `getDevDependencyVersion` |
 | `packageManager` | `resolvePackageManagerSpec`, `ensurePackageManager`, `packageManagerBinDir` |
+| `contentHash` | `canonicalize`, `canonicalDigest`, `contentHash`, `withContentHash` |
+
+`contentHash` is the canonical serialisation a signed bundle's `content_hash` is taken over. It
+had two independent implementations sitting on opposite sides of a signature — the Cloud signer
+(`infraweaver-ui`) and the offline verifier (`infraweaver-mcp`) — each carrying a comment saying it
+must match the other exactly, and drift there makes every genuine bundle fail to verify. It lives
+in `core` rather than in `@infraweaver-io/attest` because it imports only `node:crypto`: behind the
+signing package it dragged four `@sigstore/*` packages into a Cloud app that never runs a signing
+ceremony. The module's own docblock carries the three canonicalisation rules and why each is
+load-bearing; read it before changing a byte of the output.
 
 `redactSecrets` and `secrets` are **correctness-critical**: secret redaction in logs and agent
 output must not diverge between two products that both run LLM agents over customer repositories.

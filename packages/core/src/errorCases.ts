@@ -2,9 +2,11 @@
  * Build the thrown value a `contracts/error-message.json` case describes.
  *
  * Lives in `src/` rather than in the test so BOTH repos' suites can construct
- * identical inputs from the shared fixture — a case that built a subtly different
- * value on each side would let the two implementations drift while both tests
- * stayed green, which is the exact failure the contract exists to prevent.
+ * identical inputs from the shared fixture. `infraweaver-ui/tests/errors.test.ts`
+ * imports it as `@infraweaver-io/core/errorCases` to check the INSTALLED build
+ * against its own copy of the fixture; a case that built a subtly different value
+ * on each side would let the consumer's expectation and this module's behaviour
+ * disagree while both suites stayed green.
  */
 export type ErrorCaseInput =
   | { kind: "error"; message: string }

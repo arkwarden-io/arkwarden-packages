@@ -1,12 +1,18 @@
 /**
- * Cross-repo glob-semantics contract (contracts/glob-semantics.json).
+ * Glob-semantics contract (contracts/glob-semantics.json).
  *
- * The Cloud UI mirrors this dialect in its org-suppression matcher instead of
- * depending on this package (see the workspace's SHARED-PACKAGES.md for why).
- * A mirror can drift silently, and here drift means a suppression path scope
- * hides different findings in the Cloud than in the PR the engine writes. Both
- * sides therefore run the same hand-authored case set; this side asserts the
- * shipped compiler, the UI side asserts its mirror through `matchOrgPolicy`.
+ * The Cloud UI used to MIRROR this dialect in its org-suppression matcher,
+ * because it could not depend on this package. It depends on it now —
+ * `infraweaver-ui/src/features/app/suppression-match.ts` imports `isPathAllowed`
+ * from `@infraweaver-io/sandbox/glob` — so there is no second implementation
+ * left to drift, and nothing here to hold in step with one.
+ *
+ * The hand-authored case set stays, as this package's own regression set. What
+ * it protects is not cosmetic: a path scope that compiled differently would hide
+ * different findings in the Cloud than in the PR the engine writes. The UI runs
+ * the same cases through `matchOrgPolicy` against the INSTALLED package, which
+ * is a consumer's expectation of a dependency rather than a second source of
+ * truth.
  */
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -36,26 +42,4 @@ describe("glob-semantics contract", () => {
       expect(isPathAllowed(c.path, [c.glob]), `${c.glob} vs ${c.path}`).toBe(c.matches);
     });
   }
-
-  it("matches the sibling repo's copy byte-for-byte", (ctx) => {
-    // Skips when ../infraweaver-ui isn't checked out (isolated CI) — the same
-    // honest-limit pattern the cloud-suppressions contract uses.
-    const siblingPath = join(
-      here,
-      "..",
-      "..",
-      "..",
-      "..",
-      "infraweaver-ui",
-      "contracts",
-      "glob-semantics.json",
-    );
-    let sibling: string;
-    try {
-      sibling = readFileSync(siblingPath, "utf8");
-    } catch {
-      return ctx.skip();
-    }
-    expect(sibling).toBe(own);
-  });
 });
