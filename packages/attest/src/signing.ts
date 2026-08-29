@@ -34,6 +34,7 @@ import {
   verify as cryptoVerify,
   type KeyObject,
 } from "node:crypto";
+import { errorMessage } from "@infraweaver-io/core/errors";
 
 export const SIGNATURE_ALGORITHM = "Ed25519" as const;
 
@@ -87,7 +88,7 @@ export function loadSigningKey(
     privateKey = createPrivateKey(pem);
   } catch (e) {
     throw new Error(
-      `${label} decodes to a PEM node:crypto cannot parse as a private key: ${e instanceof Error ? e.message : String(e)}`,
+      `${label} decodes to a PEM node:crypto cannot parse as a private key: ${errorMessage(e)}`,
     );
   }
   if (privateKey.asymmetricKeyType !== "ed25519") {

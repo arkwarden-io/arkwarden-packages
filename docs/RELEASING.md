@@ -19,6 +19,41 @@ how to recover a partial release.
    POSTs to the Action repo's "Catalog drift" workflow so the moved model
    catalog still gets its live-alias validation immediately.
 
+## Before merging the release PR: run `pnpm test:run` from the full workspace
+
+CI runs the suite on a standalone checkout, where the sibling repos are absent —
+so every cross-repo contract test **skips**, visibly but harmlessly. Three tests
+read a sibling checkout, and they are the strongest pins the packages have:
+
+| Test | Reads | Asserts |
+|---|---|---|
+| `core/adoption.contract.test.ts` | the source dirs of all five siblings | every public module has an importer somewhere — a module published to every consumer and imported by none is the duplication extraction rule 3 exists to prevent |
+| `crosswalk/frameworks.test.ts` | each sibling's `contracts/frameworks.json` | the registry still carries every pinned framework, field for field |
+| `policy-spec/spec.test.ts` | each sibling's `contracts/policy-rule-selftest.json` | validity and self-test verdicts still agree with both consumers |
+
+All three gate on `existsSync` and skip via `describe.skipIf` / `it.skipIf`, so
+they report as skipped rather than failing in standalone CI.
+
+**The adoption guard is stricter than the other two.** Its positive directions
+run against whatever subset is present, but the orphan check — the one that
+catches an unadopted module — needs ALL FIVE of `infraweaver-action`,
+`infraweaver-ui`, `infraweaver-mcp`, `infraweaver-proxy` and `mutamend-action`
+checked out, and names the missing ones in its own skip message. One of those
+(`mutamend-action`) is local-only with no remote, so that check can run nowhere
+except a full workspace machine.
+
+(`core/errors.contract.test.ts` and `sandbox/glob.contract.test.ts` are contract
+tests too, but they read only THIS repo's `contracts/` copies — the byte-compare
+against the sibling copy is on the consumer side, in `infraweaver-ui`. They run
+everywhere and need no workspace.)
+
+The skip is deliberate — a contract test that fails for want of a checkout
+would make standalone CI useless. The cost is that green CI on the release PR
+does not mean the consumers were checked. On a workspace machine (siblings
+checked out beside this repo) the same command runs them for real, and that is
+the only place it ever happens. Do it before merging, not after: a published
+version cannot be unpublished, only superseded.
+
 ## Secrets this repo uses
 
 | Secret | What it is | Used by | If missing/expired |

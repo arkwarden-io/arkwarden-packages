@@ -14,6 +14,7 @@
 import { execSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, realpathSync, unlinkSync } from "node:fs";
+import { errorMessage } from "@infraweaver-io/core/errors";
 import { log } from "@infraweaver-io/core/logger";
 import { filterEnv } from "@infraweaver-io/core/secrets";
 import { $ } from "@infraweaver-io/sandbox/shell";
@@ -251,7 +252,7 @@ export async function $gitFetchWithDeepen(
   try {
     return await $git("fetch", args, options);
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
+    const msg = errorMessage(err);
     const isShallowUnreachable = SHALLOW_UNREACHABLE_PATTERNS.some((p) => p.test(msg));
     if (!isShallowUnreachable) throw err;
     const isShallow =

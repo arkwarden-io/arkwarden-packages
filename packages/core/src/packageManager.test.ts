@@ -78,6 +78,23 @@ describe("resolvePackageManagerSpec", () => {
     expect(warningMock).toHaveBeenCalledWith(expect.stringContaining("failed to parse"));
   });
 
+  it("describes a non-Error rejection instead of logging [object Object]", async () => {
+    // Why this site now uses `errorMessage` rather than the inline
+    // `err instanceof Error ? err.message : String(err)` it carried: `String()`
+    // on a thrown object yields "[object Object]", which tells the reader of a
+    // warning nothing at all. Node rejects fs calls with Error objects, but
+    // this is the failure path — the one place a caller cannot be sure what it
+    // is handed, and the only reason the ternary existed.
+    existsSyncMock.mockReturnValue(true);
+    readFileMock.mockRejectedValue({ code: "EACCES", path: "/repo/package.json" });
+
+    await expect(resolvePackageManagerSpec("/repo")).resolves.toBeNull();
+
+    const warned = warningMock.mock.calls.at(-1)?.[0] as string;
+    expect(warned).not.toContain("[object Object]");
+    expect(warned).toContain("EACCES");
+  });
+
   it("returns null when neither field is declared", async () => {
     mockPackageJson({});
     await expect(resolvePackageManagerSpec("/repo")).resolves.toBeNull();

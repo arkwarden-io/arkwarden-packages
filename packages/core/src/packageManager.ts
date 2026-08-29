@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile } from "node:fs/promises";
 import { delimiter, join } from "node:path";
 import semver from "semver";
+import { errorMessage } from "./errors.ts";
 import { log } from "./logger.ts";
 
 /**
@@ -109,7 +110,7 @@ export async function resolvePackageManagerSpec(cwd: string): Promise<PackageMan
     pkg = JSON.parse(await readFile(pkgPath, "utf-8")) as PackageJson;
   } catch (err) {
     log.warning(
-      `» failed to parse package.json for package manager resolution: ${err instanceof Error ? err.message : String(err)}`,
+      `» failed to parse package.json for package manager resolution: ${errorMessage(err)}`,
     );
     return null;
   }

@@ -16,6 +16,7 @@
 
 import { renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { errorMessage } from "@infraweaver-io/core/errors";
 import { log } from "@infraweaver-io/core/logger";
 
 /**
@@ -97,7 +98,7 @@ export function publishWritePolicy(params: PublishWritePolicyParams): void {
   } catch (err) {
     log.warning(
       `could not publish the write policy — write-time path enforcement is disabled for this run ` +
-        `(push-time guardrails still apply): ${err instanceof Error ? err.message : String(err)}`,
+        `(push-time guardrails still apply): ${errorMessage(err)}`,
     );
   }
 }

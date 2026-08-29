@@ -1,6 +1,7 @@
 import { type ChildProcess, spawn as nodeSpawn } from "node:child_process";
 import { performance } from "node:perf_hooks";
 import { StringDecoder } from "node:string_decoder";
+import { errorMessage } from "@infraweaver-io/core/errors";
 import { log } from "@infraweaver-io/core/logger";
 import { DEFAULT_ACTIVITY_CHECK_INTERVAL_MS, DEFAULT_ACTIVITY_TIMEOUT_MS } from "./activity.ts";
 import { onExitSignal } from "./exitHandler.ts";
@@ -293,9 +294,7 @@ export async function spawn(options: SpawnOptions): Promise<SpawnResult> {
           try {
             options.onActivityTimeout?.();
           } catch (err) {
-            log.debug(
-              `spawn onActivityTimeout handler threw: ${err instanceof Error ? err.message : String(err)}`,
-            );
+            log.debug(`spawn onActivityTimeout handler threw: ${errorMessage(err)}`);
           }
         }
       }, DEFAULT_ACTIVITY_CHECK_INTERVAL_MS);
@@ -345,9 +344,7 @@ export async function spawn(options: SpawnOptions): Promise<SpawnResult> {
           stdoutBuffer?.append(chunk);
           options.onStdout?.(chunk);
         } catch (err) {
-          log.debug(
-            `spawn stdout handler threw: ${err instanceof Error ? err.message : String(err)}`,
-          );
+          log.debug(`spawn stdout handler threw: ${errorMessage(err)}`);
         }
       });
     }
@@ -360,9 +357,7 @@ export async function spawn(options: SpawnOptions): Promise<SpawnResult> {
           stderrBuffer?.append(chunk);
           options.onStderr?.(chunk);
         } catch (err) {
-          log.debug(
-            `spawn stderr handler threw: ${err instanceof Error ? err.message : String(err)}`,
-          );
+          log.debug(`spawn stderr handler threw: ${errorMessage(err)}`);
         }
       });
     }

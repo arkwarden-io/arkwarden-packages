@@ -14,6 +14,7 @@
  * parameters here rather than constants.
  */
 import { readFileSync } from "node:fs";
+import { errorMessage } from "@infraweaver-io/core/errors";
 import { publicKeyFingerprint, verifyBytes } from "./signing.ts";
 
 export interface VerifyEvidenceCliParams {
@@ -49,9 +50,7 @@ function readFileOrExit(path: string, what: string): Buffer {
   try {
     return readFileSync(path);
   } catch (e) {
-    console.error(
-      `could not read the ${what} at ${path}: ${e instanceof Error ? e.message : String(e)}`,
-    );
+    console.error(`could not read the ${what} at ${path}: ${errorMessage(e)}`);
     process.exit(1);
   }
 }

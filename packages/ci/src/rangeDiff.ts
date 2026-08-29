@@ -1,3 +1,4 @@
+import { errorMessage } from "@infraweaver-io/core/errors";
 import { log } from "@infraweaver-io/core/logger";
 import { $ } from "@infraweaver-io/sandbox/shell";
 
@@ -72,7 +73,7 @@ export function computeIncrementalDiff(params: ComputeIncrementalDiffParams): st
 
     return postProcessRangeDiff(raw);
   } catch (e) {
-    log.debug(`» range-diff failed: ${e instanceof Error ? e.message : String(e)}`);
+    log.debug(`» range-diff failed: ${errorMessage(e)}`);
     return null;
   }
 }
