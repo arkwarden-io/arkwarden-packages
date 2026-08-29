@@ -69,7 +69,7 @@ export function derivePosture(findings: readonly ScorableFinding[]): Posture {
  * five values instead of a boolean, and putting `pass` anywhere but last would
  * throw it away.
  */
-export const VERDICT_PRIORITY: readonly Assessability[] = [
+const VERDICT_PRIORITY: readonly Assessability[] = [
   "fail",
   "inconclusive",
   "not-code-verifiable",

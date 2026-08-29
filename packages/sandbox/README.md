@@ -9,10 +9,15 @@ PACKAGE-EXTRACTION-PLAN.md §5: the subprocess trio only.
 
 | Module | Exports |
 |---|---|
-| `subprocess` | `spawn`, `SpawnOptions`, `SpawnResult`, `RetainMode`, `TailBuffer`, `SpawnTimeoutError`, `SPAWN_TIMEOUT_CODE`, `SPAWN_ACTIVITY_TIMEOUT_CODE`, `DEFAULT_MAX_RETAINED_BYTES`, `trackChild`, `untrackChild`, `killTrackedChildren`, `setSignalHandler` |
+| `subprocess` | `spawn`, `SpawnOptions`, `TailBuffer`, `SpawnTimeoutError`, `SPAWN_TIMEOUT_CODE`, `SPAWN_ACTIVITY_TIMEOUT_CODE`, `DEFAULT_MAX_RETAINED_BYTES`, `trackChild`, `untrackChild`, `killTrackedChildren` |
 | `shell` | `$`, `DEFAULT_TIMEOUT_MS`, `DEFAULT_MAX_BUFFER` |
 | `exitHandler` | `onExitSignal`, `exitWithSignal` |
 | `activity` | `DEFAULT_ACTIVITY_TIMEOUT_MS`, `DEFAULT_ACTIVITY_CHECK_INTERVAL_MS` |
+| `glob` | `globToRegex`, `isPathAllowed` |
+| `writePolicy` | `WritePolicy`, `writePolicyPath`, `publishWritePolicy` |
+| `nativeFsDenies` | the per-agent native read/write deny tables + `harnessTmpdirWriteDenyClaude`, `runnerHomeWriteDenyClaude` |
+| `pathSafety` | `resolveWithinCwd` |
+| `writeGateSource` | `WRITE_GATE_HELPERS_SOURCE` |
 
 The load-bearing behaviours, all covered by tests that moved with the code:
 
@@ -37,16 +42,16 @@ The load-bearing behaviours, all covered by tests that moved with the code:
 Logging goes through `@infraweaver-io/core`'s injectable `log`. Install your logger with
 `setLogger` before spawning anything, or this package stays quiet.
 
-## Not yet extracted — the guardrails (step 6)
+## Step 6 status — the guardrails EXTRACTED, except the harness-bound pair
 
-`writePolicy` · `gateServer` · `claudePretoolGate` · `nativeFsDenies` · `writeGateSource` ·
-`pathSafety` still live in `infraweaver-action`.
+`writePolicy` · `nativeFsDenies` · `writeGateSource` · `pathSafety` · `glob` landed here (the
+table above), each behaviour-preserving with its tests moved alongside. `gateServer` and
+`claudePretoolGate` stay in `infraweaver-action` **deliberately** — they are harness-bound
+(they speak the agent CLIs' own hook protocols), which is the per-product half of the cut.
 
-**This is deliberate, and it is the one step in the plan that must not be compressed.** An LLM
-writes and executes code inside that boundary, in customer CI. The plan schedules it as its own
-step, behaviour-preserving, with its tests moving alongside the code and reviewed as if
-hand-built — never bundled with scaffolding or feature work. Landing it here as a by-product of
-setting up a monorepo is exactly the failure mode PACKAGE-EXTRACTION-PLAN.md §7 names.
+The security posture that governed the move still governs changes: an LLM writes and executes
+code inside this boundary, in customer CI. Review edits here as if hand-built — never bundle
+them into scaffolding or feature work.
 
 When it lands, the cut line is already decided: the policy **mechanism** (allowed paths, refresh,
 gate server, pre-tool interception, filesystem denies) moves; the policy **content** — which

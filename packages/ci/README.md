@@ -10,8 +10,11 @@ anything with a wider blast radius moves.
 
 | Module | Exports |
 |---|---|
-| `diffCoverage` | `DiffLineRange`, `DiffTocEntry`, `DiffCoverageState`, `DiffCoverageBreakdown`, `DiffCoverageFileBreakdown`, `parseDiffTocEntries`, `createDiffCoverageState`, `recordDiffReadFromToolUse`, `getDiffCoverageBreakdown`, `renderDiffCoverageBreakdown`, `countLines`, `countLinesInRanges` |
+| `diffCoverage` | `DiffLineRange`, `DiffCoverageState`, `parseDiffTocEntries`, `createDiffCoverageState`, `recordDiffReadFromToolUse`, `getDiffCoverageBreakdown`, `renderDiffCoverageBreakdown`, `countLines`, `countLinesInRanges` |
 | `rangeDiff` | `computeIncrementalDiff`, `postProcessRangeDiff` |
+| `gitAuth` | `resolveGit`, `setGitAuthServer`, `$git`, `$gitFetchWithDeepen` |
+| `gitAuthServer` | `GitAuthServer`, `startGitAuthServer` |
+| `progressComment` | `ProgressCommentType`, `ProgressComment`, `parseProgressComment`, `getProgressComment`, `updateProgressComment`, `deleteProgressCommentApi`, `CreateProgressCommentTarget`, `createLeapingProgressComment` |
 
 `diffCoverage` moved **verbatim** — it had zero internal imports in the action (only `node:path`),
 which is what made it the cheapest extraction in the plan and the right thing to move first.
@@ -33,13 +36,10 @@ of what a consumer does with them — feed a reviewer, scope a scan, or drive a 
 a mutation-testing engine. That is the general shape; nothing in this module knows about any of
 those uses.
 
-## Not yet extracted — GitHub auth and comment lifecycle (step 5)
+## Step 5 status — auth and comment lifecycle EXTRACTED; composition stays put
 
-`github.ts` · `gitAuth.ts` · `gitAuthServer.ts` · `token.ts` · `ghaCore.ts` ·
-`progressComment.ts` · `prSummary.ts` · `body.ts` · `leapingComment.ts` · `annotations.ts`
-still live in `infraweaver-action`.
-
-They have a wider blast radius inside the Action than the diff primitives do, and the plan orders
-them AFTER the workflow this package is proving. When they land, the cut line is already decided:
-comment **lifecycle and auth** move; comment **composition** — what the comment actually says —
-stays per-product.
+`gitAuth.ts`, `gitAuthServer.ts` and `progressComment.ts` landed here (the table above).
+`github.ts` · `token.ts` · `ghaCore.ts` · `prSummary.ts` · `body.ts` · `leapingComment.ts` ·
+`annotations.ts` remain in `infraweaver-action` **deliberately**, on the cut line decided up
+front: comment **lifecycle and auth** move; comment **composition** — what the comment actually
+says — stays per-product.

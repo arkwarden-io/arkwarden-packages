@@ -32,10 +32,6 @@ export class SpawnTimeoutError extends Error {
 // track all spawned child processes for cleanup on Ctrl+C
 const activeChildren = new Map<ChildProcess, boolean>();
 
-// signal handler override (used by test runners for graceful shutdown)
-type SignalHandler = (signal: NodeJS.Signals) => void;
-let externalSignalHandler: SignalHandler | null = null;
-
 // track a child process for cleanup on Ctrl+C
 export function trackChild(options: TrackChildOptions): void {
   // the signal handler cleans up all tracked children
@@ -47,11 +43,6 @@ export function trackChild(options: TrackChildOptions): void {
 // untrack a child process
 export function untrackChild(child: ChildProcess): void {
   activeChildren.delete(child);
-}
-
-// allow callers to override default signal handling
-export function setSignalHandler(handler: SignalHandler | null): void {
-  externalSignalHandler = handler;
 }
 
 // kill all tracked children without exiting
@@ -77,10 +68,6 @@ function installSignalHandler(): void {
   if (handlersInstalled) return;
   handlersInstalled = true;
   onExitSignal((signal) => {
-    if (externalSignalHandler) {
-      externalSignalHandler(signal);
-      return;
-    }
     const count = activeChildren.size;
     if (count > 0) {
       log.info(`» received ${signal}, killing ${count} subprocess(es)...`);

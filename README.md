@@ -173,10 +173,12 @@ import { $ } from "@infraweaver-io/sandbox/shell";
 import { spawn } from "@infraweaver-io/sandbox/subprocess";
 ```
 
-The `.` barrel exists and works, but `vi.mock` names one module: a test file mocking two sandbox
-modules through the barrel collides on a single specifier and the second factory silently wins, and
-a partial factory over the barrel blanks out every other export for the graph under test. Subpaths
-keep mocking as precise as it is against local files. Each package maps `"./*"` to `dist/*.js`
+There is **no `.` barrel** — the eight `src/index.ts` barrels and their `"."` export entries were
+deleted (they had zero importers and had already drifted), so a bare-specifier import now fails at
+resolution, which enforces the rule. The original reason stands too: `vi.mock` names one module —
+a test file mocking two sandbox modules through a barrel collides on a single specifier and the
+second factory silently wins, and a partial factory over a barrel blanks out every other export
+for the graph under test. Subpaths keep mocking as precise as it is against local files. Each package maps `"./*"` to `dist/*.js`
 (source under the `@infraweaver-io/source` condition), so any module in `src/` is importable.
 
 **Do not re-export a package module from a local file just to rename it.** A file whose only content

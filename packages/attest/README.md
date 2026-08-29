@@ -14,6 +14,8 @@ PACKAGE-EXTRACTION-PLAN.md §5.
 | `keylessOidc` | `setOidcTokenFetcher`, `keylessOidcAvailable`, `fetchSigstoreOidcToken`, `SIGSTORE_OIDC_AUDIENCE`, `OidcTokenFetcher` |
 | `toolchainIntegrity` | `createToolchainIntegrity`, `parseToolVersion`, `compromisedRelease`, `compromisedToolMessage`, `CompromisedRelease`, `ToolVersionProbe` |
 | `verifyEvidence` | `runVerifyEvidenceCli` |
+| `eidas` | `EidasSealLevel`, `EidasSeal`, `eidasSealFor`, `grantsEuPresumption` |
+| `envelope` | `EvidenceProvenance`, `EvidenceSubject`, `EvidenceEnvelope`, `EvidenceSuppressionRecord`, `EvidenceSuppressionSummary`, `SuppressionWaiver`, `buildSuppressionSummary` |
 | `contentHash` | **deprecated** — re-exports `canonicalize`, `canonicalDigest`, `contentHash`, `withContentHash` from [`@infraweaver-io/core/contentHash`](../core/README.md) |
 
 `signing.ts` and `keyless.ts` lived under `mcp/terraform/` in the action for historical reasons
@@ -80,9 +82,10 @@ every subprocess env.
 The toolchain gate's probe cache is now **per instance** rather than module-global, so two gates
 with different denylists cannot poison each other's cache.
 
-## Not yet extracted — the evidence envelope (step 7)
+## Step 7 status — the envelope's generic half EXTRACTED (`envelope`, above)
 
-`mcp/terraform/evidence.ts` does **not** move wholesale. The cut line is already drawn:
+`mcp/terraform/evidence.ts` did **not** move wholesale, on the cut line drawn up front — the
+generic column below landed here, the product column stays in the action:
 
 | Moves here | Stays in the product |
 |---|---|

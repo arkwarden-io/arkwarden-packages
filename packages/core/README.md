@@ -9,10 +9,10 @@ Shared utilities. Everything else in this workspace depends on it, which is why 
 
 | Module | Exports |
 |---|---|
-| `logger` | `Logger`, `setLogger`, `getLogger`, `log`, `silentLogger` |
+| `logger` | `setLogger`, `log`, `silentLogger` |
 | `redact` | `redactSecrets`, `registerSecret`, `registerTokenPrefix`, `_resetRegisteredSecrets` |
-| `secrets` | `isSensitiveEnvName`, `filterEnv`, `inheritEnv`, `resolveEnv`, `setEnvAllowlist`, `EnvMode`, `SENSITIVE_PATTERNS` |
-| `normalizeEnv` | `normalizeEnv`, `sanitizeSecret`, `MaskSecret` |
+| `secrets` | `isSensitiveEnvName`, `filterEnv`, `resolveEnv`, `setEnvAllowlist`, `EnvMode` |
+| `normalizeEnv` | `normalizeEnv`, `sanitizeSecret` |
 | `retry` | `retry`, `isTransientServerError`, `parseRetryAfter`, `DEFAULT_RETRY_AFTER_CAP_MS` |
 | `time` | `parseTimeString`, `isValidTimeString`, `resolveTimeoutMs`, `TIMEOUT_DISABLED` |
 | `timer` | `Timer`, `ThinkingTimer` |
