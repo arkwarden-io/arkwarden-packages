@@ -31,6 +31,8 @@
  * same call TC-0.2 made for `tools_network`).
  */
 
+import { createMonotonicQuota } from "./monotonicQuota.ts";
+
 /**
  * Thrown (as an abort reason) when a run reaches its token ceiling.
  *
@@ -47,11 +49,6 @@ export class TokenQuotaExceededError extends Error {
   }
 }
 
-/** True when an unknown error is (or wraps) a token-quota abort. */
-export function isTokenQuotaError(err: unknown): boolean {
-  return err instanceof TokenQuotaExceededError;
-}
-
 /**
  * Default ceiling on billable tokens for one run.
  *
@@ -61,7 +58,7 @@ export function isTokenQuotaError(err: unknown): boolean {
  * expect. A limit tuned close to normal usage would turn a control into an
  * outage, which is how safety limits get switched off for good.
  */
-export const DEFAULT_RUN_TOKEN_QUOTA = 10_000_000;
+const DEFAULT_RUN_TOKEN_QUOTA = 10_000_000;
 
 /** The workflow input that overrides {@link DEFAULT_RUN_TOKEN_QUOTA}. */
 export const RUN_TOKEN_QUOTA_INPUT = "max_run_tokens";
@@ -70,7 +67,7 @@ export const RUN_TOKEN_QUOTA_INPUT = "max_run_tokens";
  *  token but they are still work performed on the model's behalf, and a
  *  runaway loop is visible mostly in cache reads — excluding them would leave
  *  the loudest signal of the very failure this bounds outside the count. */
-export interface TokenComponents {
+interface TokenComponents {
   input?: number | undefined;
   output?: number | undefined;
   cacheRead?: number | undefined;
@@ -80,7 +77,7 @@ export interface TokenComponents {
 /** Sum the components that count against the quota. Negative and non-finite
  *  values are dropped rather than trusted — the numbers come from a provider
  *  response, which is not ours. */
-export function billableTokens(t: TokenComponents): number {
+function billableTokens(t: TokenComponents): number {
   let total = 0;
   for (const v of [t.input, t.output, t.cacheRead, t.cacheWrite]) {
     if (typeof v === "number" && Number.isFinite(v) && v > 0) total += v;
@@ -107,29 +104,38 @@ export interface RunTokenQuota {
   gap(): string;
 }
 
+/** A source's running total, as either a component breakdown or a pre-summed
+ *  figure. Whole tokens only — a fractional or negative total is not ours. */
+function normalizeTotal(total: TokenComponents | number): number {
+  return typeof total === "number" ? Math.max(0, Math.floor(total)) : billableTokens(total);
+}
+
+/** The operator-facing sentence. Stable text — the error renderer and the tests
+ *  both key on it. */
+function tokenGap(used: number, ceiling: number): string {
+  return (
+    `run token quota exhausted: ${used.toLocaleString("en-GB")} of ${ceiling.toLocaleString("en-GB")} ` +
+    "billable tokens consumed, so the run was stopped before it finished. Its results are INCOMPLETE " +
+    "and must not be read as a clean assessment — a finding that would have been raised after this " +
+    `point was never looked for. Raise \`${RUN_TOKEN_QUOTA_INPUT}\` if the run legitimately needs more ` +
+    `budget, or set \`${RUN_TOKEN_QUOTA_INPUT}: 0\` to remove the bound entirely. A run that reaches ` +
+    "this limit without finishing is more often a remediation loop that cannot converge (a fix that " +
+    "re-breaks its own check) than a genuinely large repository."
+  );
+}
+
 /**
- * A quota that never trips. Returned when the operator sets the input to `0`,
- * and used by call sites that have no quota to enforce (subagent harnesses,
- * tests) so they need no null checks.
+ * A quota that never trips. Reached through `createTokenQuota(0)` — the operator
+ * setting the input to `0`, and the call sites that have no quota to enforce
+ * (subagent harnesses, tests) so they need no null checks.
  */
-export function unlimitedTokenQuota(): RunTokenQuota {
-  let used = 0;
-  const seen = new Map<string, number>();
-  return {
+function unlimitedTokenQuota(): RunTokenQuota {
+  return createMonotonicQuota({
     limit: 0,
-    used: () => used,
-    observe(source, total) {
-      const t = typeof total === "number" ? Math.max(0, Math.floor(total)) : billableTokens(total);
-      const prev = seen.get(source) ?? 0;
-      if (t > prev) {
-        used += t - prev;
-        seen.set(source, t);
-      }
-      return false;
-    },
-    exhausted: () => false,
-    gap: () => "",
-  };
+    unlimited: true,
+    normalize: normalizeTotal,
+    gap: tokenGap,
+  });
 }
 
 /**
@@ -140,33 +146,12 @@ export function unlimitedTokenQuota(): RunTokenQuota {
  */
 export function createTokenQuota(limit: number): RunTokenQuota {
   if (!Number.isFinite(limit) || limit <= 0) return unlimitedTokenQuota();
-  const ceiling = Math.floor(limit);
-  let used = 0;
-  let latched = false;
-  const seen = new Map<string, number>();
-  return {
-    limit: ceiling,
-    used: () => used,
-    observe(source, total) {
-      const t = typeof total === "number" ? Math.max(0, Math.floor(total)) : billableTokens(total);
-      const prev = seen.get(source) ?? 0;
-      if (t > prev) {
-        used += t - prev;
-        seen.set(source, t);
-      }
-      if (used >= ceiling) latched = true;
-      return latched;
-    },
-    exhausted: () => latched,
-    gap: () =>
-      `run token quota exhausted: ${used.toLocaleString("en-GB")} of ${ceiling.toLocaleString("en-GB")} ` +
-      "billable tokens consumed, so the run was stopped before it finished. Its results are INCOMPLETE " +
-      "and must not be read as a clean assessment — a finding that would have been raised after this " +
-      `point was never looked for. Raise \`${RUN_TOKEN_QUOTA_INPUT}\` if the run legitimately needs more ` +
-      `budget, or set \`${RUN_TOKEN_QUOTA_INPUT}: 0\` to remove the bound entirely. A run that reaches ` +
-      "this limit without finishing is more often a remediation loop that cannot converge (a fix that " +
-      "re-breaks its own check) than a genuinely large repository.",
-  };
+  return createMonotonicQuota({
+    limit: Math.floor(limit),
+    unlimited: false,
+    normalize: normalizeTotal,
+    gap: tokenGap,
+  });
 }
 
 /**

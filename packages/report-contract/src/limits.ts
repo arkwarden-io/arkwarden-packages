@@ -33,8 +33,6 @@ export const WIRE_LIMITS = Object.freeze({
   suppression_expires: 32,
 } as const);
 
-export type WireLimit = keyof typeof WIRE_LIMITS;
-
 /** The character a truncated field ends with, so a reader can tell. */
 export const TRUNCATION_MARKER = "…";
 

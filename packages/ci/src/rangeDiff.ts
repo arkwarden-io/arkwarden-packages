@@ -10,9 +10,9 @@ import { $ } from "@infraweaver-io/sandbox/shell";
  * policy, or to intercept it in a test) must be able to hand that wrapper in.
  * Hard-wiring the import would silently bypass every such wrapper.
  */
-export type ShellExec = (cmd: string, args: string[], options?: { log?: boolean }) => string;
+type ShellExec = (cmd: string, args: string[], options?: { log?: boolean }) => string;
 
-export type ComputeIncrementalDiffParams = {
+type ComputeIncrementalDiffParams = {
   baseBranch: string;
   beforeSha: string;
   headSha: string;

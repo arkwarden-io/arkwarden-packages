@@ -19,7 +19,7 @@
  * the framing. Warnings and errors go to stderr, which is always safe.
  */
 
-export interface Logger {
+interface Logger {
   info(...args: unknown[]): void;
   warning(...args: unknown[]): void;
   error(...args: unknown[]): void;
@@ -58,12 +58,6 @@ let current: Logger = silentLogger;
  */
 export function setLogger(logger: Logger | undefined): void {
   current = logger ?? silentLogger;
-}
-
-/** The logger currently installed. Prefer {@link log} unless you need to hold
- *  a reference across an async boundary. */
-export function getLogger(): Logger {
-  return current;
 }
 
 /**

@@ -52,7 +52,9 @@ plus the optional `.sig`.
 | `PRODUCT_NAME` / `EVIDENCE_FILE` in verifier + gate text | `productName`, `exampleArtifact` params |
 
 ```ts
-import { createToolchainIntegrity, loadSigningKey, setOidcTokenFetcher } from "@infraweaver-io/attest";
+import { setOidcTokenFetcher } from "@infraweaver-io/attest/keylessOidc";
+import { loadSigningKey } from "@infraweaver-io/attest/signing";
+import { createToolchainIntegrity } from "@infraweaver-io/attest/toolchainIntegrity";
 import { EVIDENCE_FILE, PRODUCT_NAME } from "#app/brand";
 
 const key = loadSigningKey(process.env[SIGNING_KEY_ENV], { envName: SIGNING_KEY_ENV });

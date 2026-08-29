@@ -22,7 +22,7 @@ import { ASSESSABILITIES, type Assessability, type Posture, type Severity } from
  *  than the full wire type: the engine scores its own concerns before they are
  *  ever mapped onto findings, and requiring the whole shape would have forced it
  *  to build one just to ask this question. */
-export interface ScorableFinding {
+interface ScorableFinding {
   severity: Severity;
   assessability: Assessability;
   suppressed?: boolean | undefined;

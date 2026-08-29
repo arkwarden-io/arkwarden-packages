@@ -1,19 +1,15 @@
 /**
  * The whole contract as one value, and the exact bytes each repo commits.
  *
- * WHY A SERIALISER AND NOT JUST TYPES. The two repos already carry a byte-copied
- * `contracts/report-wire.json` with a test on each side that compares its own
- * copy to the sibling's when checked out. That mechanism is genuinely good — it
- * fails in an isolated CI run rather than only when both trees are present — and
- * it works for a repo that cannot take a dependency on this package. The Cloud
- * is exactly that repo today: it consumes no `@infraweaver-io/*` package at all,
- * and giving it one is a registry-auth change, not a code change.
+ * WHY A RUNTIME DOCUMENT AND NOT JUST TYPES. Both repos' contract tests ITERATE
+ * this document — over the enums, the field groups and the caps — so a value
+ * added on one side is probed on the other without either test being edited. A
+ * type cannot be enumerated at run time, and a test that names each enum by hand
+ * goes quietly stale the moment one is added.
  *
- * So this package does not replace the fixture, it BECOMES ITS SOURCE. The
- * declarations here are the truth; {@link contractJson} regenerates the file;
- * the existing byte-compare tests keep working unchanged. A repo that has
- * adopted the package asserts against the exported values directly, and a repo
- * that has not still gets a fixture nobody hand-edits.
+ * `contracts/report-wire.json` is gone from both repos: a committed copy beside
+ * the package that produces it is exactly the second source of truth the fixture
+ * existed to prevent.
  *
  * FIELD NAMES ARE PART OF THE CONTRACT, and the quietest part. A renamed field
  * does not fail anything: the value simply stops arriving, and the dashboard
@@ -34,8 +30,10 @@ import {
 } from "./enums.ts";
 import { WIRE_LIMITS } from "./limits.ts";
 
-/** Every key each object on the wire may carry, sorted the way it is emitted. */
-export const WIRE_FIELDS = Object.freeze({
+/** Every key each object on the wire may carry, sorted the way it is emitted.
+ *  Reached by consumers through {@link reportWireContract}'s `fields`, which is
+ *  what their contract tests iterate. */
+const WIRE_FIELDS = Object.freeze({
   report: [
     "commit_sha",
     "posture",
@@ -105,14 +103,13 @@ export const WIRE_FIELDS = Object.freeze({
 
 /** The contract version. Bumped only when the SHAPE changes — adding a value to
  *  an existing enum is not a version event, restructuring the document is. */
-export const CONTRACT_VERSION = 1;
+const CONTRACT_VERSION = 1;
 
 const CONTRACT_COMMENT =
-  "Cross-repo contract for POST /api/repo/{owner}/{repo}/report. GENERATED from " +
-  "@infraweaver-io/report-contract (`contractJson()`) — do not hand-edit; change the package and " +
-  "regenerate both repos' copies. Committed in BOTH infraweaver-action and infraweaver-ui; each " +
-  "side's test reads its own copy and byte-compares with the sibling when it is checked out. " +
-  "Apply the Cloud side FIRST — the server rejects a value its enum does not carry.";
+  "Cross-repo contract for POST /api/repo/{owner}/{repo}/report, built at run time from " +
+  "@infraweaver-io/report-contract. Both infraweaver-action and infraweaver-ui read it from the " +
+  "installed package — there is no committed copy to hand-edit. Apply the Cloud side FIRST — the " +
+  "server rejects a value its enum does not carry.";
 
 const CONTROL_IDS_COMMENT =
   "Every control id the engine can put in a finding's `compliance[]`, and therefore every id the " +
@@ -146,15 +143,4 @@ export function reportWireContract(): Record<string, unknown> {
     fields: Object.fromEntries(Object.entries(WIRE_FIELDS).map(([k, v]) => [k, [...v]])),
     limits: { $comment: LIMITS_COMMENT, ...WIRE_LIMITS },
   };
-}
-
-/**
- * The exact file contents each repo commits as `contracts/report-wire.json`.
- *
- * Two-space indent and a trailing newline, matching what is already checked in —
- * the byte-compare tests are literal, so the formatting IS the contract as much
- * as the values are.
- */
-export function contractJson(): string {
-  return `${JSON.stringify(reportWireContract(), null, 2)}\n`;
 }

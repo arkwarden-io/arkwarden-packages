@@ -5,7 +5,7 @@ import { log } from "@infraweaver-io/core/logger";
 import { DEFAULT_ACTIVITY_CHECK_INTERVAL_MS, DEFAULT_ACTIVITY_TIMEOUT_MS } from "./activity.ts";
 import { onExitSignal } from "./exitHandler.ts";
 
-export type TrackChildOptions = {
+type TrackChildOptions = {
   child: ChildProcess;
   // if true, kill the entire process group (requires detached spawn)
   killGroup?: boolean;
@@ -33,7 +33,7 @@ export class SpawnTimeoutError extends Error {
 const activeChildren = new Map<ChildProcess, boolean>();
 
 // signal handler override (used by test runners for graceful shutdown)
-export type SignalHandler = (signal: NodeJS.Signals) => void;
+type SignalHandler = (signal: NodeJS.Signals) => void;
 let externalSignalHandler: SignalHandler | null = null;
 
 // track a child process for cleanup on Ctrl+C
@@ -108,7 +108,7 @@ function installSignalHandler(): void {
  * Default cap is 8 MiB — well below V8's ~1 GiB `kMaxLength` so `+= chunk`
  * can never throw `RangeError: Invalid string length`.
  */
-export type RetainMode = "tail" | "none";
+type RetainMode = "tail" | "none";
 
 export const DEFAULT_MAX_RETAINED_BYTES = 8 * 1024 * 1024;
 
@@ -188,7 +188,7 @@ export class TailBuffer {
   }
 }
 
-export interface SpawnResult {
+interface SpawnResult {
   stdout: string;
   stderr: string;
   exitCode: number;

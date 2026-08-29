@@ -2,12 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   CostQuotaExceededError,
   createCostQuota,
-  DEFAULT_RUN_COST_QUOTA_USD,
-  isCostQuotaError,
   parseRunCostQuota,
   RUN_COST_QUOTA_INPUT,
   resolveRunCostQuota,
-  unlimitedCostQuota,
 } from "./costQuota.ts";
 
 describe("createCostQuota", () => {
@@ -95,9 +92,9 @@ describe("createCostQuota", () => {
   });
 });
 
-describe("unlimitedCostQuota", () => {
+describe("the unlimited quota, reached through createCostQuota(0)", () => {
   it("still counts, but never trips", () => {
-    const quota = unlimitedCostQuota();
+    const quota = createCostQuota(0);
     expect(quota.observe("a", 1_000_000)).toBe(false);
     expect(quota.used()).toBe(1_000_000);
     expect(quota.exhausted()).toBe(false);
@@ -127,8 +124,9 @@ describe("parseRunCostQuota / resolveRunCostQuota", () => {
   });
 
   it("defaults to a bound that is on, not off", () => {
-    expect(resolveRunCostQuota(undefined)).toBe(DEFAULT_RUN_COST_QUOTA_USD);
-    expect(DEFAULT_RUN_COST_QUOTA_USD).toBeGreaterThan(0);
+    // The default is internal to the module, so the number is pinned here.
+    expect(resolveRunCostQuota(undefined)).toBe(200);
+    expect(resolveRunCostQuota(undefined)).toBeGreaterThan(0);
     expect(resolveRunCostQuota(0)).toBe(0); // the explicit opt-out survives
     expect(resolveRunCostQuota(50)).toBe(50);
   });
@@ -137,8 +135,8 @@ describe("parseRunCostQuota / resolveRunCostQuota", () => {
 describe("CostQuotaExceededError", () => {
   it("is recognisable to retry paths, which must never retry a spend stop", () => {
     const err = new CostQuotaExceededError("stopped");
-    expect(isCostQuotaError(err)).toBe(true);
+    expect(err).toBeInstanceOf(CostQuotaExceededError);
     expect(err.code).toBe("COST_QUOTA_EXCEEDED");
-    expect(isCostQuotaError(new Error("stopped"))).toBe(false);
+    expect(new Error("stopped")).not.toBeInstanceOf(CostQuotaExceededError);
   });
 });

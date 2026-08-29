@@ -30,7 +30,7 @@
  * opencode's custom-provider block (the AI SDK's `@ai-sdk/openai-compatible`
  * adapter); claude-code is never involved.
  */
-export type ModelRouting = "bedrock" | "vertex" | "openai-compatible";
+type ModelRouting = "bedrock" | "vertex" | "openai-compatible";
 
 export interface ModelAlias {
   /** stable alias stored in DB, e.g. "anthropic/claude-opus" */

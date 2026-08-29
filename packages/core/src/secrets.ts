@@ -11,7 +11,7 @@
 // --- log redaction (unchanged, independent of subprocess filtering) ---
 
 // patterns for sensitive env var names (used by normalizeEnv)
-export const SENSITIVE_PATTERNS = [
+const SENSITIVE_PATTERNS = [
   /_KEY$/i,
   /_SECRET$/i,
   /_TOKEN$/i,
@@ -222,7 +222,7 @@ export function filterEnv(): Record<string, string> {
  * Without this, `shell: "enabled"` would let the agent read INPUT_*_TOKEN, a BYO
  * model key, or the OIDC minting creds straight out of `env`.
  */
-export function inheritEnv(): Record<string, string> {
+function inheritEnv(): Record<string, string> {
   const inherited: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (value === undefined) continue;

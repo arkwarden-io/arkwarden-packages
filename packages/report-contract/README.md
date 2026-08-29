@@ -4,13 +4,13 @@ The engine ⇄ Cloud ⇄ MCP report wire, declared once.
 
 | Module | What it is |
 |---|---|
-| `enums` | `POSTURES`, `RUN_MODES`, `RUN_STATUSES`, `SEVERITIES`, `CATEGORIES`, `ASSESSABILITIES`, `SUPPRESSION_SOURCES`, `EQUIVALENCE_VERDICTS`, `SEVERITY_RANK` |
+| `enums` | `POSTURES`, `RUN_MODES`, `RUN_STATUSES`, `SEVERITIES`, `CATEGORIES`, `ASSESSABILITIES`, `SUPPRESSION_SOURCES`, `EQUIVALENCE_VERDICTS` |
 | `posture` | `derivePosture` and the control-verdict rollup (`rollupVerdict`, `coerceAssessability`, `VERDICT_PRIORITY`) |
 | `controls` | `CONTROL_IDS` — the `compliance[]` join-key vocabulary |
-| `limits` | `WIRE_LIMITS`, and `capWire` — which truncates to a cap AND leaves a `…`, so a clipped field cannot read as a whole one |
-| `contract` | `WIRE_FIELDS`, `reportWireContract()`, `contractJson()` |
+| `limits` | `WIRE_LIMITS`, `TRUNCATION_MARKER`, and `capWire` — which truncates to a cap AND leaves a `…`, so a clipped field cannot read as a whole one |
+| `contract` | `reportWireContract()` — the whole contract as one iterable document |
 
-Import by subpath:
+Import by subpath. There is no barrel: every consumer names a module.
 
 ```ts
 import { derivePosture, rollupVerdict } from "@infraweaver-io/report-contract/posture";
@@ -52,25 +52,15 @@ mapping from a defect to a crosswalk theme; the Cloud owns the control text and
 framework structure. This package owns only the agreed intersection — which is
 what a contract is.
 
-## The fixture is generated, not replaced
+## The fixture is gone, not regenerated
 
-Both repos keep `contracts/report-wire.json` and their byte-compare tests. That
-mechanism is good — it fails in an isolated CI run rather than only when both
-trees are checked out — and the Cloud repo needs it, because it consumes no
-`@infraweaver-io/*` package today (adopting one is a registry-auth change, not a
-code change).
+`contracts/report-wire.json` no longer exists in either repo. A committed copy
+beside the package that produces it is the second source of truth the fixture
+existed to prevent, and both repos now consume this package directly.
 
-So this package became the fixture's **source** rather than its replacement.
-Regenerate both copies with `contractJson()`:
-
-```ts
-import { contractJson } from "@infraweaver-io/report-contract/contract";
-writeFileSync("contracts/report-wire.json", contractJson());
-```
-
-Two-space indent and a trailing newline, matching what is checked in — the
-byte-compare tests are literal, so the formatting is as much a part of the
-contract as the values.
+What replaced it is `reportWireContract()`. Both sides' contract tests ITERATE
+that document — over the enums, the field groups and the caps — so a value added
+here is probed on both sides without either test being edited.
 
 ## Changing it
 

@@ -7,7 +7,7 @@ import { log } from "./logger.ts";
  *  octokit's throttling-plugin ceiling. */
 export const DEFAULT_RETRY_AFTER_CAP_MS = 20_000;
 
-export type RetryOptions = {
+type RetryOptions = {
   maxAttempts?: number;
   delayMs?: number;
   /**

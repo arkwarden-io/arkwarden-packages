@@ -1,29 +1,34 @@
 import { describe, expect, it } from "vitest";
 import {
-  billableTokens,
   createTokenQuota,
-  DEFAULT_RUN_TOKEN_QUOTA,
   parseRunTokenQuota,
   RUN_TOKEN_QUOTA_INPUT,
   resolveRunTokenQuota,
-  unlimitedTokenQuota,
 } from "./tokenQuota.ts";
 
-describe("billableTokens", () => {
+/** What a component breakdown is charged as. The summing is module-private, so
+ *  it is asserted through the quota that consumes it. */
+function charged(components: Record<string, number>): number {
+  const quota = createTokenQuota(Number.MAX_SAFE_INTEGER);
+  quota.observe("a", components);
+  return quota.used();
+}
+
+describe("charging a component breakdown", () => {
   it("sums every component — cache reads are work too", () => {
-    expect(billableTokens({ input: 10, output: 5, cacheRead: 100, cacheWrite: 20 })).toBe(135);
+    expect(charged({ input: 10, output: 5, cacheRead: 100, cacheWrite: 20 })).toBe(135);
   });
 
   it("treats missing components as zero", () => {
-    expect(billableTokens({})).toBe(0);
-    expect(billableTokens({ output: 7 })).toBe(7);
+    expect(charged({})).toBe(0);
+    expect(charged({ output: 7 })).toBe(7);
   });
 
   /** The numbers come from a provider response, not from us. */
   it("drops values a provider should never have sent", () => {
-    expect(billableTokens({ input: -5, output: 10 })).toBe(10);
-    expect(billableTokens({ input: Number.NaN, output: 10 })).toBe(10);
-    expect(billableTokens({ input: Number.POSITIVE_INFINITY, output: 10 })).toBe(10);
+    expect(charged({ input: -5, output: 10 })).toBe(10);
+    expect(charged({ input: Number.NaN, output: 10 })).toBe(10);
+    expect(charged({ input: Number.POSITIVE_INFINITY, output: 10 })).toBe(10);
   });
 });
 
@@ -109,9 +114,9 @@ describe("createTokenQuota", () => {
   });
 });
 
-describe("unlimitedTokenQuota", () => {
+describe("the unlimited quota, reached through createTokenQuota(0)", () => {
   it("still counts, but never trips", () => {
-    const q = unlimitedTokenQuota();
+    const q = createTokenQuota(0);
     expect(q.observe("a", { output: 10_000_000_000 })).toBe(false);
     expect(q.exhausted()).toBe(false);
     expect(q.used()).toBe(10_000_000_000);
@@ -138,7 +143,7 @@ describe("parseRunTokenQuota / resolveRunTokenQuota", () => {
     expect(parseRunTokenQuota("1e6")).toBeUndefined();
     expect(parseRunTokenQuota("5.5")).toBeUndefined();
     expect(parseRunTokenQuota("10 million")).toBeUndefined();
-    expect(resolveRunTokenQuota(parseRunTokenQuota("1e6"))).toBe(DEFAULT_RUN_TOKEN_QUOTA);
+    expect(resolveRunTokenQuota(parseRunTokenQuota("1e6"))).toBe(10_000_000);
   });
 
   /**
@@ -150,14 +155,15 @@ describe("parseRunTokenQuota / resolveRunTokenQuota", () => {
     for (const raw of [undefined, "", "   ", "lots", "-5", "1e6", "5.5"]) {
       expect(parseRunTokenQuota(raw), `raw=${JSON.stringify(raw)}`).toBeUndefined();
     }
-    expect(resolveRunTokenQuota(parseRunTokenQuota("lots"))).toBe(DEFAULT_RUN_TOKEN_QUOTA);
-    expect(resolveRunTokenQuota(parseRunTokenQuota(undefined))).toBe(DEFAULT_RUN_TOKEN_QUOTA);
+    expect(resolveRunTokenQuota(parseRunTokenQuota("lots"))).toBe(10_000_000);
+    expect(resolveRunTokenQuota(parseRunTokenQuota(undefined))).toBe(10_000_000);
     // …while an explicit 0 survives resolution as the opt-out.
     expect(resolveRunTokenQuota(parseRunTokenQuota("0"))).toBe(0);
   });
 
   it("defaults to a bound that is on, not off", () => {
-    expect(DEFAULT_RUN_TOKEN_QUOTA).toBeGreaterThan(0);
-    expect(createTokenQuota(resolveRunTokenQuota(undefined)).limit).toBe(DEFAULT_RUN_TOKEN_QUOTA);
+    // The default is internal to the module, so the number is pinned here.
+    expect(resolveRunTokenQuota(undefined)).toBeGreaterThan(0);
+    expect(createTokenQuota(resolveRunTokenQuota(undefined)).limit).toBe(10_000_000);
   });
 });

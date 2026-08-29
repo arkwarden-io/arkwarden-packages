@@ -47,7 +47,7 @@ export function writePolicyPath(tmpdir: string, filename: string): string {
   return join(tmpdir, filename);
 }
 
-export type PublishWritePolicyParams = {
+type PublishWritePolicyParams = {
   tmpdir: string;
   filename: string;
   /**

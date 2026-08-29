@@ -33,7 +33,7 @@ must not decide where a host's output goes.
 host installed. Install once, early:
 
 ```ts
-import { setLogger } from "@infraweaver-io/core";
+import { setLogger } from "@infraweaver-io/core/logger";
 import { log as actionLog } from "#app/utils/cli";
 
 setLogger(actionLog);
@@ -48,7 +48,7 @@ consumer sees (`gh*_`, `github_pat_`, `sk-ant-`, `tmpx_`, AWS key ids, bearer he
 own minted-token prefix is its own:
 
 ```ts
-import { registerTokenPrefix } from "@infraweaver-io/core";
+import { registerTokenPrefix } from "@infraweaver-io/core/redact";
 import { TOKEN_PREFIX } from "#app/brand";
 
 registerTokenPrefix(TOKEN_PREFIX); // "iwvr_"
@@ -63,7 +63,8 @@ the env-var name and message hint rather than knowing `INFRAWEAVER_TEMP_DIR`:
 
 ```ts
 import * as ghaCore from "@actions/core";
-import { normalizeEnv, requireEnvDir } from "@infraweaver-io/core";
+import { requireEnvDir } from "@infraweaver-io/core/env";
+import { normalizeEnv } from "@infraweaver-io/core/normalizeEnv";
 
 normalizeEnv({ maskSecret: (v) => ghaCore.setSecret(v) });
 

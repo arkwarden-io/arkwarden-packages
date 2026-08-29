@@ -220,7 +220,7 @@ export async function $git(
  * retry recover before the error reaches the agent — see issue #564 for the
  * original `git_fetch` precedent and #656 for the `checkout_pr` follow-up.
  */
-export const SHALLOW_UNREACHABLE_PATTERNS: RegExp[] = [
+const SHALLOW_UNREACHABLE_PATTERNS: RegExp[] = [
   /Could not read [a-f0-9]{40,64}/,
   /remote did not send all necessary objects/,
 ];
@@ -230,7 +230,7 @@ export const SHALLOW_UNREACHABLE_PATTERNS: RegExp[] = [
  * downloading the full history; matches the fallback used by
  * `checkoutPrBranch` when the GitHub compare API is unavailable.
  */
-export const DEEPEN_RETRY_DEPTH = 1000;
+const DEEPEN_RETRY_DEPTH = 1000;
 
 /**
  * authenticated `git fetch` that recovers from shallow-unreachable errors

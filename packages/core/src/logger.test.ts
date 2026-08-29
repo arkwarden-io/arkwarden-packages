@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getLogger, log, setLogger, silentLogger } from "./logger.ts";
+import { log, setLogger, silentLogger } from "./logger.ts";
 
 afterEach(() => {
   setLogger(undefined);
@@ -50,9 +50,15 @@ describe("log façade", () => {
   });
 
   it("restores the silent default when unset", () => {
-    setLogger(fakeLogger());
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const logger = fakeLogger();
+    setLogger(logger);
     setLogger(undefined);
-    expect(getLogger()).toBe(silentLogger);
+
+    log.warning("careful");
+
+    expect(logger.warning).not.toHaveBeenCalled();
+    expect(stderr).toHaveBeenCalledWith("warning: careful\n");
   });
 });
 

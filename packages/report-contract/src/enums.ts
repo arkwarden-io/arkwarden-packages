@@ -30,7 +30,6 @@ export type Posture = (typeof POSTURES)[number];
 
 /** Lifecycle of one recorded run. */
 export const RUN_STATUSES = ["queued", "running", "success", "failed"] as const;
-export type RunStatus = (typeof RUN_STATUSES)[number];
 
 /**
  * The verbs a run can report itself as, lower-cased.
@@ -60,15 +59,13 @@ export const RUN_MODES = [
   "addressreviews",
   "resolveconflicts",
 ] as const;
-export type RunMode = (typeof RUN_MODES)[number];
 
-/** Finding severity, worst-first — the order `SEVERITY_RANK` indexes. */
+/** Finding severity, worst-first — the order the array itself declares. */
 export const SEVERITIES = ["critical", "high", "medium", "low", "info"] as const;
 export type Severity = (typeof SEVERITIES)[number];
 
 /** What KIND of defect a finding is, independent of how bad it is. */
 export const CATEGORIES = ["security", "style", "correctness", "cost"] as const;
-export type Category = (typeof CATEGORIES)[number];
 
 /**
  * How far a check actually got — the five-status honesty taxonomy.
@@ -97,7 +94,6 @@ export type Assessability = (typeof ASSESSABILITIES)[number];
 /** Where a suppression came from — the repo's own source, a repo policy file, or
  *  an org-level policy applied at ingest. */
 export const SUPPRESSION_SOURCES = ["inline", "policy", "org"] as const;
-export type SuppressionSource = (typeof SUPPRESSION_SOURCES)[number];
 
 /**
  * The verdict a behaviour-preserving refactor ships with.
@@ -113,8 +109,3 @@ export const EQUIVALENCE_VERDICTS = [
   "proposed-unproven",
 ] as const;
 export type EquivalenceVerdict = (typeof EQUIVALENCE_VERDICTS)[number];
-
-/** Worst-first index of a severity — lower is worse. */
-export const SEVERITY_RANK: Readonly<Record<Severity, number>> = Object.freeze(
-  Object.fromEntries(SEVERITIES.map((s, i) => [s, i])) as Record<Severity, number>,
-);

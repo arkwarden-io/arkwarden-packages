@@ -52,8 +52,8 @@ export const POLICY_OPERATORS = [
 ] as const;
 
 export type PolicyOperator = (typeof POLICY_OPERATORS)[number];
-export type PolicyScalar = string | number | boolean;
-export type WhenAbsent = "violation" | "compliant";
+type PolicyScalar = string | number | boolean;
+type WhenAbsent = "violation" | "compliant";
 
 const SCALAR_OPERAND: ReadonlySet<string> = new Set([
   "equals",
@@ -291,7 +291,7 @@ export function valueSatisfies(spec: PolicyRuleSpec, value: unknown): boolean {
   }
 }
 
-export type SpecVerdict = { violates: boolean; reason: string };
+type SpecVerdict = { violates: boolean; reason: string };
 
 /** Evaluate a spec against ONE resource's planned values. Universal over the
  *  resolved values: a list where one element is wrong is a violation. */
@@ -392,7 +392,7 @@ export function nestValue(path: string, leaf: unknown): Record<string, unknown> 
   return node as Record<string, unknown>;
 }
 
-export type PolicyFixture = {
+type PolicyFixture = {
   kind: "compliant" | "violating" | "absent";
   values: Record<string, unknown>;
   expect_violation: boolean;
@@ -431,7 +431,7 @@ export function buildFixtures(spec: PolicyRuleSpec): PolicyFixture[] {
   return fixtures;
 }
 
-export type SelfTestCase = {
+type SelfTestCase = {
   kind: PolicyFixture["kind"];
   expected: boolean;
   actual: boolean;

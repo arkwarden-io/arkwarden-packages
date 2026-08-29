@@ -36,7 +36,7 @@ export const CROSSWALK_THEMES = [
   "secrets-management",
 ] as const;
 
-export type CrosswalkTheme = (typeof CROSSWALK_THEMES)[number];
+type CrosswalkTheme = (typeof CROSSWALK_THEMES)[number];
 
 const THEME_SET: ReadonlySet<string> = new Set(CROSSWALK_THEMES);
 

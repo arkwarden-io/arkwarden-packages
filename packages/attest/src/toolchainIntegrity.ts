@@ -93,7 +93,7 @@ export function compromisedToolMessage(
   );
 }
 
-export interface ToolchainIntegrityOptions {
+interface ToolchainIntegrityOptions {
   /** Executes `<tool> --version`. Pass the host's own subprocess runner. */
   probe: ToolVersionProbe;
   /** The per-product denylist. An empty table makes the gate a no-op. */
@@ -102,7 +102,7 @@ export interface ToolchainIntegrityOptions {
   productName: string;
 }
 
-export interface ToolchainIntegrity {
+interface ToolchainIntegrity {
   /**
    * Detect a tool's version by running `<tool> --version`. Returns null when the
    * binary is absent or prints nothing recognisable (both are non-events — the

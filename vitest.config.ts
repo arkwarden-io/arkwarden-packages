@@ -7,9 +7,9 @@ export default defineConfig({
   resolve: {
     /**
      * Cross-package imports resolve to each package's source, so tests exercise
-     * the working tree rather than a `dist/` that may not exist yet. The first
-     * entry covers per-module subpaths (`@infraweaver-io/core/retry`), the
-     * second the barrel.
+     * the working tree rather than a `dist/` that may not exist yet. Every
+     * package is subpath-only (`@infraweaver-io/core/retry`), so one entry
+     * covers the whole scope.
      *
      * This is an ALIAS rather than the `@infraweaver-io/source` export condition
      * the package manifests declare. The condition is real and works for
@@ -27,7 +27,6 @@ export default defineConfig({
      */
     alias: [
       { find: /^@infraweaver-io\/([a-z-]+)\/(.+)$/, replacement: `${root}packages/$1/src/$2.ts` },
-      { find: /^@infraweaver-io\/([a-z-]+)$/, replacement: `${root}packages/$1/src/index.ts` },
     ],
   },
   test: {

@@ -12,7 +12,7 @@ import { isSensitiveEnvName } from "./secrets.ts";
  * redaction registry, and a GitHub Actions host passes a function that ALSO
  * calls `core.setSecret` (call both — they mask different sinks).
  */
-export type MaskSecret = (value: string) => void;
+type MaskSecret = (value: string) => void;
 
 const defaultMask: MaskSecret = (value) => registerSecret(value);
 

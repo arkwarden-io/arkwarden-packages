@@ -5,13 +5,13 @@ export type DiffLineRange = {
   endLine: number;
 };
 
-export type DiffTocEntry = {
+type DiffTocEntry = {
   filename: string;
   startLine: number;
   endLine: number;
 };
 
-export type DiffCoverageFileBreakdown = {
+type DiffCoverageFileBreakdown = {
   filename: string;
   startLine: number;
   endLine: number;
@@ -21,7 +21,7 @@ export type DiffCoverageFileBreakdown = {
   unreadRanges: DiffLineRange[];
 };
 
-export type DiffCoverageBreakdown = {
+type DiffCoverageBreakdown = {
   totalLines: number;
   coveredLines: number;
   unreadLines: number;

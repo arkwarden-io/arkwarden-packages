@@ -144,6 +144,3 @@ export const CONTROL_IDS: readonly string[] = Object.freeze([
   "SI-2",
   "SI-4",
 ]);
-
-/** Set form, for the resolve check each side runs. */
-export const CONTROL_ID_SET: ReadonlySet<string> = new Set(CONTROL_IDS);

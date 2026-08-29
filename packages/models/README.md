@@ -9,7 +9,7 @@ The model catalog and the client-side accounting that goes with it.
 | `tokenQuota` | Per-run token ceiling |
 | `usage` | The `AgentUsage` record and its cost formatter |
 
-Import by subpath:
+Import by subpath. There is no barrel: every consumer names a module.
 
 ```ts
 import { resolveModelSlug, providers } from "@infraweaver-io/models/catalog";

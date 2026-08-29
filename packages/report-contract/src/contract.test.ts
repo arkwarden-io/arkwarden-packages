@@ -1,9 +1,7 @@
-import { existsSync, readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { contractJson, reportWireContract, WIRE_FIELDS } from "./contract.ts";
+import { reportWireContract } from "./contract.ts";
 import { CONTROL_IDS } from "./controls.ts";
-import { ASSESSABILITIES, POSTURES, RUN_MODES, SEVERITIES, SEVERITY_RANK } from "./enums.ts";
+import { ASSESSABILITIES, POSTURES, RUN_MODES, SEVERITIES } from "./enums.ts";
 import { capWire, TRUNCATION_MARKER, WIRE_LIMITS } from "./limits.ts";
 import { coerceAssessability, derivePosture, rollupVerdict } from "./posture.ts";
 
@@ -13,26 +11,7 @@ import { coerceAssessability, derivePosture, rollupVerdict } from "./posture.ts"
  * settle.
  */
 
-const SIBLING_FIXTURES = [
-  "../../../../infraweaver-action/contracts/report-wire.json",
-  "../../../../infraweaver-ui/contracts/report-wire.json",
-].map((p) => fileURLToPath(new URL(p, import.meta.url)));
-
 describe("contract document", () => {
-  it("regenerates every committed fixture byte-for-byte", () => {
-    const present = SIBLING_FIXTURES.filter(existsSync);
-    // Skipped rather than failed when neither sibling is checked out — this
-    // package builds standalone in its own CI. The assertion below keeps the
-    // test from passing vacuously in the case that matters (a dev machine or a
-    // combined checkout, where both ARE present).
-    if (present.length === 0) return;
-    for (const path of present) {
-      expect(readFileSync(path, "utf8"), `${path} differs from contractJson()`).toBe(
-        contractJson(),
-      );
-    }
-  });
-
   it("names every enum, field group and limit the wire carries", () => {
     const doc = reportWireContract() as {
       enums: Record<string, string[]>;
@@ -48,9 +27,11 @@ describe("contract document", () => {
   it("carries assessability on the finding — the field whose absence was a claim", () => {
     // It was computed and dropped, and the Cloud's `.default("fail")` turned the
     // omission into "code-verified violation" for every finding. Listing it here
-    // is what makes a future drop fail rather than lie.
-    expect(WIRE_FIELDS.finding).toContain("assessability");
-    expect(WIRE_FIELDS.finding).toContain("compliance");
+    // is what makes a future drop fail rather than lie. Asserted through the
+    // document, which is the only way a consumer can reach the field list.
+    const { fields } = reportWireContract() as { fields: Record<string, string[]> };
+    expect(fields.finding).toContain("assessability");
+    expect(fields.finding).toContain("compliance");
   });
 
   it("keeps control ids sorted and unique — both sides join on this list", () => {
@@ -60,9 +41,9 @@ describe("contract document", () => {
 });
 
 describe("enums", () => {
-  it("ranks severity worst-first", () => {
-    expect(SEVERITY_RANK.critical).toBe(0);
-    expect(SEVERITY_RANK.info).toBe(SEVERITIES.length - 1);
+  it("orders severity worst-first", () => {
+    expect(SEVERITIES[0]).toBe("critical");
+    expect(SEVERITIES.at(-1)).toBe("info");
   });
 
   it("keeps run_mode ORDER, not just its membership", () => {

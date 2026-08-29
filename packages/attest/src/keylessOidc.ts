@@ -20,7 +20,7 @@
 export const SIGSTORE_OIDC_AUDIENCE = "sigstore" as const;
 
 /** Mints an OIDC JWT for the given audience. */
-export type OidcTokenFetcher = (audience: string) => Promise<string>;
+type OidcTokenFetcher = (audience: string) => Promise<string>;
 
 let fetcher: OidcTokenFetcher | undefined;
 

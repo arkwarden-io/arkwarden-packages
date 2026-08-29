@@ -65,7 +65,7 @@ function revokeGitHubToken(token: string, userAgent: string): void {
   );
 }
 
-export type GitAuthServerOptions = {
+type GitAuthServerOptions = {
   /**
    * `User-Agent` for the tamper-trap token revocation call.
    *

@@ -43,7 +43,7 @@ interface CommentResponse {
     node_id?: string;
   };
 }
-export interface ProgressCommentOctokit {
+interface ProgressCommentOctokit {
   rest: {
     issues: {
       createComment: (params: {
@@ -197,7 +197,7 @@ export type CreateProgressCommentTarget =
   | { kind: "issue"; issueNumber: number }
   | { kind: "reviewReply"; pullNumber: number; replyToCommentId: number };
 
-export interface CreatedProgressComment {
+interface CreatedProgressComment {
   comment: ProgressComment;
   body: string | undefined;
   html_url: string;

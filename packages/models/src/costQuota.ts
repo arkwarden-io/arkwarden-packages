@@ -31,6 +31,8 @@
  * raise in the run that reviews it would not be a limit.
  */
 
+import { createMonotonicQuota } from "./monotonicQuota.ts";
+
 /**
  * Thrown (as an abort reason) when a run reaches its cost ceiling.
  *
@@ -46,11 +48,6 @@ export class CostQuotaExceededError extends Error {
   }
 }
 
-/** True when an unknown error is (or wraps) a cost-quota abort. */
-export function isCostQuotaError(err: unknown): boolean {
-  return err instanceof CostQuotaExceededError;
-}
-
 /**
  * Default ceiling on model spend for one run, in USD.
  *
@@ -60,7 +57,7 @@ export function isCostQuotaError(err: unknown): boolean {
  * above that. The token quota alone would let the same runaway reach several
  * hundred dollars on an output-heavy premium model before tripping.
  */
-export const DEFAULT_RUN_COST_QUOTA_USD = 200;
+const DEFAULT_RUN_COST_QUOTA_USD = 200;
 
 /** The workflow input that overrides {@link DEFAULT_RUN_COST_QUOTA_USD}. */
 export const RUN_COST_QUOTA_INPUT = "max_run_cost_usd";
@@ -91,29 +88,32 @@ function sanitizeUsd(totalUsd: number): number {
   return typeof totalUsd === "number" && Number.isFinite(totalUsd) && totalUsd > 0 ? totalUsd : 0;
 }
 
+/** The operator-facing sentence. Stable text — the error renderer and the tests
+ *  both key on it. */
+function costGap(used: number, limit: number): string {
+  return (
+    `run cost quota exhausted: $${used.toFixed(2)} of $${limit.toFixed(2)} consumed, so the run was ` +
+    "stopped before it finished. Its results are INCOMPLETE and must not be read as a clean " +
+    "assessment — a finding that would have been raised after this point was never looked for. " +
+    `Raise \`${RUN_COST_QUOTA_INPUT}\` if the run legitimately needs more budget, or set ` +
+    `\`${RUN_COST_QUOTA_INPUT}: 0\` to remove the bound entirely. A run that reaches this limit ` +
+    "without finishing is more often a remediation loop that cannot converge than a genuinely " +
+    "large repository."
+  );
+}
+
 /**
- * A quota that never trips. Returned when the operator sets the input to `0`,
- * and used by call sites that have no quota to enforce (subagent harnesses,
- * tests) so they need no null checks.
+ * A quota that never trips. Reached through `createCostQuota(0)` — the operator
+ * setting the input to `0`, and the call sites that have no quota to enforce
+ * (subagent harnesses, tests) so they need no null checks.
  */
-export function unlimitedCostQuota(): RunCostQuota {
-  let used = 0;
-  const seen = new Map<string, number>();
-  return {
+function unlimitedCostQuota(): RunCostQuota {
+  return createMonotonicQuota({
     limit: 0,
-    used: () => used,
-    observe(source, totalUsd) {
-      const t = sanitizeUsd(totalUsd);
-      const prev = seen.get(source) ?? 0;
-      if (t > prev) {
-        used += t - prev;
-        seen.set(source, t);
-      }
-      return false;
-    },
-    exhausted: () => false,
-    gap: () => "",
-  };
+    unlimited: true,
+    normalize: sanitizeUsd,
+    gap: costGap,
+  });
 }
 
 /**
@@ -124,32 +124,12 @@ export function unlimitedCostQuota(): RunCostQuota {
  */
 export function createCostQuota(limit: number): RunCostQuota {
   if (!Number.isFinite(limit) || limit <= 0) return unlimitedCostQuota();
-  let used = 0;
-  let latched = false;
-  const seen = new Map<string, number>();
-  return {
+  return createMonotonicQuota({
     limit,
-    used: () => used,
-    observe(source, totalUsd) {
-      const t = sanitizeUsd(totalUsd);
-      const prev = seen.get(source) ?? 0;
-      if (t > prev) {
-        used += t - prev;
-        seen.set(source, t);
-      }
-      if (used >= limit) latched = true;
-      return latched;
-    },
-    exhausted: () => latched,
-    gap: () =>
-      `run cost quota exhausted: $${used.toFixed(2)} of $${limit.toFixed(2)} consumed, so the run was ` +
-      "stopped before it finished. Its results are INCOMPLETE and must not be read as a clean " +
-      "assessment — a finding that would have been raised after this point was never looked for. " +
-      `Raise \`${RUN_COST_QUOTA_INPUT}\` if the run legitimately needs more budget, or set ` +
-      `\`${RUN_COST_QUOTA_INPUT}: 0\` to remove the bound entirely. A run that reaches this limit ` +
-      "without finishing is more often a remediation loop that cannot converge than a genuinely " +
-      "large repository.",
-  };
+    unlimited: false,
+    normalize: sanitizeUsd,
+    gap: costGap,
+  });
 }
 
 /**
