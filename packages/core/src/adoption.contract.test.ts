@@ -60,18 +60,6 @@ const SKIP_DIRS = new Set(["node_modules", "dist", "build", "coverage", ".next",
  */
 const NOT_YET_ADOPTED: readonly { module: string; reason: string }[] = [
   {
-    module: "core/contentHash",
-    reason:
-      "Moved here from `attest`, where it forced four `@sigstore/*` packages into the Cloud app " +
-      "for a canonicaliser that imports only `node:crypto`. The old subpath survives as a " +
-      "re-export shim (`packages/attest/src/contentHash.ts`) because consumers pin `^0.1.x` and " +
-      "nothing here ships as breaking, so removing it would break them on their next install. " +
-      "infraweaver-ui therefore still reaches this code as `@infraweaver-io/attest/contentHash` " +
-      "and the scan — which only walks siblings, not this repo's own shim — sees no direct " +
-      "importer. Remove this entry, and the shim, in the change that flips the UI's two imports " +
-      "(`features/api/evidence.ts`, `features/api/assessor-package.ts`) to `core`.",
-  },
-  {
     module: "models/monotonicQuota",
     reason:
       "Internal to `models`: the monotonic-by-source charging core that `costQuota` and " +
