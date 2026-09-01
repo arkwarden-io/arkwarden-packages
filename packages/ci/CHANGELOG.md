@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.1.5](https://github.com/infraweaver-io/infraweaver-packages/compare/ci-v0.1.4...ci-v0.1.5) (2026-09-01)
+
+
+### Bug Fixes
+
+* remove barrel exports from models, policy-spec, report-contract, and sandbox packages ([e0e0dad](https://github.com/infraweaver-io/infraweaver-packages/commit/e0e0dadef17340ad49cdc298524ece7b10695291))
+
+
+### Refactoring
+
+* replace inline error handling with errorMessage utility across multiple files ([ed0a7aa](https://github.com/infraweaver-io/infraweaver-packages/commit/ed0a7aa67a5ed7ab445c7a686f70f94aae0c9836))
+* update README files to reflect module exports and extraction status; clean up subprocess signal handling ([ee63fcd](https://github.com/infraweaver-io/infraweaver-packages/commit/ee63fcdbae02217146f212456e634c49932bd9ee))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @infraweaver-io/core bumped to 0.1.2
+    * @infraweaver-io/sandbox bumped to 0.1.5
+
 ## [0.1.4](https://github.com/infraweaver-io/infraweaver-packages/compare/ci-v0.1.3...ci-v0.1.4) (2026-08-23)
 
 

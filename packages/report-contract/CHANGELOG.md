@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.1.3](https://github.com/infraweaver-io/infraweaver-packages/compare/report-contract-v0.1.2...report-contract-v0.1.3) (2026-09-01)
+
+
+### Features
+
+* **report-contract:** enhance capWire function to include truncation marker and update documentation ([a92c892](https://github.com/infraweaver-io/infraweaver-packages/commit/a92c892d659f2e6f31bb07f4f0c7bacba3d75a66))
+
+
+### Bug Fixes
+
+* remove barrel exports from models, policy-spec, report-contract, and sandbox packages ([e0e0dad](https://github.com/infraweaver-io/infraweaver-packages/commit/e0e0dadef17340ad49cdc298524ece7b10695291))
+
+
+### Refactoring
+
+* update README files to reflect module exports and extraction status; clean up subprocess signal handling ([ee63fcd](https://github.com/infraweaver-io/infraweaver-packages/commit/ee63fcdbae02217146f212456e634c49932bd9ee))
+
 ## [0.1.2](https://github.com/infraweaver-io/infraweaver-packages/compare/report-contract-v0.1.1...report-contract-v0.1.2) (2026-08-24)
 
 

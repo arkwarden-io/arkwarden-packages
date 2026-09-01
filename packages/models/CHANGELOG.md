@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.3](https://github.com/infraweaver-io/infraweaver-packages/compare/models-v0.1.2...models-v0.1.3) (2026-09-01)
+
+
+### Bug Fixes
+
+* remove barrel exports from models, policy-spec, report-contract, and sandbox packages ([e0e0dad](https://github.com/infraweaver-io/infraweaver-packages/commit/e0e0dadef17340ad49cdc298524ece7b10695291))
+
 ## [0.1.2](https://github.com/infraweaver-io/infraweaver-packages/compare/models-v0.1.1...models-v0.1.2) (2026-08-19)
 
 

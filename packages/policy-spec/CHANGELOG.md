@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.0.1](https://github.com/infraweaver-io/infraweaver-packages/compare/policy-spec-v1.0.0...policy-spec-v1.0.1) (2026-09-01)
+
+
+### Bug Fixes
+
+* remove barrel exports from models, policy-spec, report-contract, and sandbox packages ([e0e0dad](https://github.com/infraweaver-io/infraweaver-packages/commit/e0e0dadef17340ad49cdc298524ece7b10695291))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @infraweaver-io/crosswalk bumped to 1.0.1
+    * @infraweaver-io/report-contract bumped to 0.1.3
+
 ## 1.0.0 (2026-08-24)
 
 
