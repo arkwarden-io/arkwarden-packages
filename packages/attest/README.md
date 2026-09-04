@@ -29,11 +29,12 @@ consumer that only wanted to stamp a bundle. `signing.verifyBytes` covers the DE
 (signature over an artefact's exact bytes, no canonicalisation needed); the EMBEDDED case, where
 signer and verifier reach the hashed bytes by different routes, is `core`'s.
 
-`attest/contentHash` still resolves — as a **deprecated re-export** of `core`'s, nothing more.
-Consumers pin `^0.1.x` and no release here is breaking, so every release is a patch every consumer
-auto-adopts; dropping the subpath would break them on their next install rather than at a version
-they chose. Import from `@infraweaver-io/core/contentHash` in new code. The shim goes when a
-breaking release is actually cut and no consumer imports the old subpath.
+`attest/contentHash` is **gone** (2026-09-02). It stayed as a deprecated re-export of `core`'s
+until no consumer imported the old subpath — `packages/core/src/adoption.contract.test.ts` is what
+checks that across the sibling checkouts, and it is what failed the moment the last importer moved.
+Removing a published subpath is breaking for anyone still on it, so the commit that drops it
+carries a `BREAKING CHANGE` footer and release-please cuts the next minor rather than a patch.
+Import from `@infraweaver-io/core/contentHash`.
 
 ## The two evidence tiers
 

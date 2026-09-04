@@ -3,7 +3,7 @@
  *
  * The Cloud UI used to MIRROR this dialect in its org-suppression matcher,
  * because it could not depend on this package. It depends on it now —
- * `infraweaver-ui/src/features/app/suppression-match.ts` imports `isPathAllowed`
+ * `infraweaver-ui/src/domain/suppressions/suppression-match.ts` imports `isPathAllowed`
  * from `@infraweaver-io/sandbox/glob` — so there is no second implementation
  * left to drift, and nothing here to hold in step with one.
  *

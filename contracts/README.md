@@ -30,3 +30,20 @@ were corrected on 2026-08-29 — they had outlived the mirror they described. No
 what that cost: the UI byte-compares its copies against this repo's, so a prose
 fix in one repo is a red suite in the other until the sibling edit lands. Any
 edit to a `$comment` here is a two-repo change, exactly like an edit to the cases.
+
+## `content-hash.json`
+
+Pins the evidence bundle's `content_hash` canonicalisation from both sides of a **deliberate
+fork**: `packages/core/src/contentHash.ts` (the Cloud signer's route) and
+`infraweaver-mcp/src/evidence/verify.ts` (the offline verifier, which publishes publicly to npm
+and cannot depend on this package). Drift makes every genuine bundle fail to verify.
+
+| Side | Test |
+|------|------|
+| This repo | `packages/core/src/contentHash.contract.test.ts` |
+| MCP server | `infraweaver-mcp/test/content-hash-contract.test.ts` |
+
+Both reduce the fixture `bundle` (minus `content_hash` + `signature`) to exactly `canonical`
+and digest it to exactly `content_hash`; both byte-compare the sibling's copy when it is checked
+out. **This side is authoritative** — regenerate the fixture from `canonicalize` /
+`contentHash` here and reconcile the verifier to it, never the reverse.

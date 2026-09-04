@@ -3,7 +3,7 @@
  *
  * WHY THIS IS A PACKAGE MODULE AND NOT A PRIVATE HELPER. It had two independent
  * implementations sitting on opposite sides of a signature — the Cloud SIGNER
- * (`infraweaver-ui/src/features/api/evidence.ts`) and the offline VERIFIER
+ * (`infraweaver-ui/src/domain/evidence/evidence.ts`) and the offline VERIFIER
  * (`infraweaver-mcp/src/evidence/verify.ts`) — each carrying a comment telling
  * the reader it must match the other exactly. Byte-for-byte ports held together
  * by a comment are the definition of a seam that will eventually part, and this

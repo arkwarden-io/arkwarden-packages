@@ -4,7 +4,7 @@
  * pack.
  *
  * Before this package the registry existed twice: `infraweaver-action`
- * `src/mcp/frameworks.ts` and `infraweaver-ui` `src/features/crosswalk/pack.ts`,
+ * `src/mcp/frameworks.ts` and `infraweaver-ui` `src/domain/crosswalk/pack.ts`,
  * pinned from both sides by a committed `contracts/frameworks.json`. That fixture
  * DETECTED drift; one declaration prevents it. `revision` is the field that made
  * it worth doing — it is the auditor-facing provenance string naming the
@@ -133,7 +133,7 @@ export const FRAMEWORKS: readonly FrameworkRegistryEntry[] = [
     // emits Arts. 6-14, 20-21; the pack additionally authors 18-19, 22 and 25 as
     // org-band honesty rows. Stating the emitted subset here made the same
     // auditor-facing provenance field read differently on the two sides, so it
-    // now mirrors infraweaver-ui/src/features/crosswalk/pack.ts verbatim. The
+    // now mirrors infraweaver-ui/src/domain/crosswalk/pack.ts verbatim. The
     // hand-synced revision strings are pinned by that repo's crosswalk-pack test.
     revision: "Delegated Reg. (EU) 2024/1774, Arts. 6-14, 18-22, 25",
     // EUR-Lex text is reusable commercially under Commission Decision 2011/833/EU.

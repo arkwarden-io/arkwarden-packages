@@ -15,7 +15,7 @@ import { isCrosswalkTheme } from "@infraweaver-io/crosswalk/themes";
 ## Why this exists
 
 The registry lived twice — `infraweaver-action/src/mcp/frameworks.ts` and
-`infraweaver-ui/src/features/crosswalk/pack.ts` — pinned from both sides by a
+`infraweaver-ui/src/domain/crosswalk/pack.ts` — pinned from both sides by a
 committed `contracts/frameworks.json`. That fixture *detected* drift; one
 declaration prevents it.
 
