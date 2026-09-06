@@ -58,6 +58,12 @@ and easy to lose in a refactor:
 - **`publishWritePolicy` takes its policy as a THUNK**, so the caller's derivation runs inside
   the same try/catch as the write. It is best-effort by design and degrades to "no policy
   published", which is only safe because the caller's push-time gates still fail closed.
+- **`WRITE_GATE_HELPERS_SOURCE` is source text, and `writeGateSource.test.ts` executes it** by
+  materialising the emitted helpers as a real module. Nothing else runs that code in this repo,
+  so a change to the template that only reads right is untested until that suite runs — and a
+  throw inside the emitted gate is the one outcome that is neither a refusal nor an allow (a
+  string-typed `allowed` used to do exactly that, in the refusal message). `nativeFsDenies.test.ts`
+  likewise asserts every `.git` exec surface by name for both agent dialects.
 
 The policy *mechanism* is generic and lives here; the policy *content* (`buildWritePolicy`,
 `gateServer`, `claudePretoolGate`) is product-bound and stays in the engine. Don't compress that

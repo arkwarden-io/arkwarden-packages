@@ -1,0 +1,202 @@
+import { describe, expect, it } from "vitest";
+import {
+  GIT_NATIVE_READ_DENY_CLAUDE,
+  GIT_NATIVE_READ_DENY_OPENCODE,
+  GIT_NATIVE_WRITE_DENY_CLAUDE,
+  GIT_NATIVE_WRITE_DENY_OPENCODE,
+  harnessTmpdirWriteDenyClaude,
+  runnerHomeWriteDenyClaude,
+} from "./nativeFsDenies.ts";
+
+/**
+ * The native-FS deny set is the ONLY thing standing between a prompt-injected
+ * agent's Read/Write/Edit tools and `.git/config` (`core.hooksPath`, clean/smudge
+ * filters, credential.helper — every one an exec vector). It had no test: the
+ * engine's harness tests assert the settings file they emit, not that the set
+ * itself still covers every surface its comment enumerates. A pattern dropped
+ * here would pass every consumer test and reopen the hole. So each surface the
+ * module claims to seal is asserted by name.
+ */
+
+/** Interpret the OpenCode Wildcard dialect the way its evaluator does: `*` is
+ *  regex `.*` (crosses `/`), everything else literal. */
+function opencodeMatches(pattern: string, path: string): boolean {
+  const re = new RegExp(`^${pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`);
+  return re.test(path);
+}
+function opencodeDenies(rules: Record<string, "deny">, path: string): boolean {
+  return Object.keys(rules).some((p) => opencodeMatches(p, path));
+}
+
+/** Interpret Claude's gitignore-style globs: `**` recursive, `*` within a segment. */
+function claudeGlobMatches(glob: string, path: string): boolean {
+  const re = new RegExp(
+    `^${glob
+      .replace(/[.+?^${}()|[\]\\]/g, "\\$&")
+      .replace(/\*\*\//g, "(?:.*/)?")
+      .replace(/\/\*\*/g, "(?:/.*)?")
+      .replace(/\*\*/g, ".*")
+      .replace(/(?<![.*])\*(?!\*)/g, "[^/]*")}$`,
+  );
+  return re.test(path);
+}
+/** `Tool(pattern)` entries → does any entry for `tool` match `path`? */
+function claudeDenies(entries: string[], tool: string, path: string): boolean {
+  return entries.some((e) => {
+    const m = e.match(/^([A-Za-z]+)\((.*)\)$/);
+    return m !== null && m[1] === tool && claudeGlobMatches(m[2]!, path);
+  });
+}
+
+const EXEC_SURFACES = [
+  ".git/config",
+  ".git/config.worktree",
+  ".git/hooks/pre-push",
+  ".git/hooks/pre-commit",
+  ".git/info/attributes",
+  ".git/modules/vendor/config",
+  // the gitfile pointer itself, root and nested
+  ".git",
+  "modules/net/.git",
+  "modules/net/.git/config",
+  "modules/net/.git/hooks/post-checkout",
+];
+
+const LEGITIMATE_WRITES = [
+  "main.tf",
+  "modules/net/vpc.tf",
+  ".github/workflows/ci.yml",
+  ".gitignore",
+  "src/.gitkeep",
+];
+
+describe("OpenCode blanket .git write deny", () => {
+  it.each(EXEC_SURFACES)("denies a write to %s", (path) => {
+    expect(opencodeDenies(GIT_NATIVE_WRITE_DENY_OPENCODE, path)).toBe(true);
+  });
+
+  it.each(LEGITIMATE_WRITES)("still allows a write to %s", (path) => {
+    expect(opencodeDenies(GIT_NATIVE_WRITE_DENY_OPENCODE, path)).toBe(false);
+  });
+
+  it("is a pure deny map — every value is 'deny', so spreading it after a '*: allow' baseline cannot re-allow", () => {
+    expect(Object.values(GIT_NATIVE_WRITE_DENY_OPENCODE).every((v) => v === "deny")).toBe(true);
+    expect(Object.keys(GIT_NATIVE_WRITE_DENY_OPENCODE).length).toBeGreaterThanOrEqual(4);
+  });
+});
+
+describe("OpenCode narrow .git read deny", () => {
+  it("denies reading .git/config and NOTHING else under .git — orientation reads must keep working", () => {
+    expect(opencodeDenies(GIT_NATIVE_READ_DENY_OPENCODE, ".git/config")).toBe(true);
+    for (const legit of [
+      ".git/HEAD",
+      ".git/refs/heads/main",
+      ".git/hooks/pre-push",
+      ".git/info/attributes",
+    ]) {
+      expect(opencodeDenies(GIT_NATIVE_READ_DENY_OPENCODE, legit)).toBe(false);
+    }
+  });
+});
+
+describe("Claude blanket .git write deny", () => {
+  it("covers BOTH write-capable tools — a Write-only deny lets Edit plant a hook, and vice versa", () => {
+    const tools = new Set(GIT_NATIVE_WRITE_DENY_CLAUDE.map((e) => e.slice(0, e.indexOf("("))));
+    expect([...tools].sort()).toEqual(["Edit", "Write"]);
+  });
+
+  it.each(EXEC_SURFACES)("denies Edit and Write to %s", (path) => {
+    expect(claudeDenies(GIT_NATIVE_WRITE_DENY_CLAUDE, "Edit", path)).toBe(true);
+    expect(claudeDenies(GIT_NATIVE_WRITE_DENY_CLAUDE, "Write", path)).toBe(true);
+  });
+
+  it.each(LEGITIMATE_WRITES)("still allows Edit and Write to %s", (path) => {
+    expect(claudeDenies(GIT_NATIVE_WRITE_DENY_CLAUDE, "Edit", path)).toBe(false);
+    expect(claudeDenies(GIT_NATIVE_WRITE_DENY_CLAUDE, "Write", path)).toBe(false);
+  });
+
+  it("mirrors the OpenCode set surface-for-surface", () => {
+    for (const path of EXEC_SURFACES) {
+      expect(claudeDenies(GIT_NATIVE_WRITE_DENY_CLAUDE, "Write", path)).toBe(
+        opencodeDenies(GIT_NATIVE_WRITE_DENY_OPENCODE, path),
+      );
+    }
+  });
+});
+
+describe("Claude narrow .git/config read deny", () => {
+  it("names every read/enumerate tool, and only .git/config", () => {
+    expect(GIT_NATIVE_READ_DENY_CLAUDE.sort()).toEqual([
+      "Glob(.git/config)",
+      "Grep(.git/config)",
+      "Read(.git/config)",
+    ]);
+  });
+});
+
+describe("harnessTmpdirWriteDenyClaude", () => {
+  it("returns nothing when the tmpdir is unknown", () => {
+    expect(harnessTmpdirWriteDenyClaude(undefined)).toEqual([]);
+    expect(harnessTmpdirWriteDenyClaude("")).toEqual([]);
+  });
+
+  it("protects the harness-owned infraweaver-* files under EVERY write-capable tool, incl. the MultiEdit/NotebookEdit variants", () => {
+    const entries = harnessTmpdirWriteDenyClaude("/tmp/run-abc");
+    const tools = new Set(entries.map((e) => e.slice(0, e.indexOf("("))));
+    expect([...tools].sort()).toEqual(["Edit", "MultiEdit", "NotebookEdit", "Write"]);
+    for (const tool of tools) {
+      expect(claudeDenies(entries, tool, "/tmp/run-abc/infraweaver-pretool-gate.mjs")).toBe(true);
+      expect(claudeDenies(entries, tool, "/tmp/run-abc/infraweaver-write-policy.json")).toBe(true);
+      // the agent's OWN scratch files in the same tmpdir stay writable
+      expect(claudeDenies(entries, tool, "/tmp/run-abc/screenshot.png")).toBe(false);
+    }
+  });
+
+  it("emits both the single- and double-slash forms, and normalises Windows separators + a trailing slash", () => {
+    const entries = harnessTmpdirWriteDenyClaude("C:\\Temp\\run-abc\\");
+    expect(entries).toContain("Edit(C:/Temp/run-abc/infraweaver-*)");
+    expect(entries).toContain("Edit(/C:/Temp/run-abc/infraweaver-*)");
+    expect(entries.some((e) => e.includes("\\"))).toBe(false);
+    expect(entries.some((e) => e.includes("//infraweaver"))).toBe(false);
+  });
+});
+
+describe("runnerHomeWriteDenyClaude", () => {
+  it("returns nothing when the runner $HOME is unknown", () => {
+    expect(runnerHomeWriteDenyClaude(undefined)).toEqual([]);
+    expect(runnerHomeWriteDenyClaude("")).toEqual([]);
+  });
+
+  it("keeps native writes out of every file a later workflow step trusts", () => {
+    const entries = runnerHomeWriteDenyClaude("/home/runner/");
+    const trusted = [
+      "/home/runner/.bashrc",
+      "/home/runner/.profile",
+      "/home/runner/.gitconfig",
+      "/home/runner/.config/git/attributes",
+      "/home/runner/.ssh/authorized_keys",
+      "/home/runner/.aws/credentials",
+      "/home/runner/.config/gcloud/application_default_credentials.json",
+      "/home/runner/.azure/accessTokens.json",
+      "/home/runner/.docker/config.json",
+      "/home/runner/.npmrc",
+      "/home/runner/.terraformrc",
+      "/home/runner/.terraform.d/credentials.tfrc.json",
+    ];
+    for (const path of trusted) {
+      expect(claudeDenies(entries, "Edit", path), path).toBe(true);
+      expect(claudeDenies(entries, "Write", path), path).toBe(true);
+    }
+  });
+
+  it("is enumerated, not deny-all: an ordinary file under $HOME stays writable (Claude has no allow carve-out under a broad deny)", () => {
+    const entries = runnerHomeWriteDenyClaude("/home/runner");
+    expect(claudeDenies(entries, "Write", "/home/runner/work/repo/main.tf")).toBe(false);
+    expect(claudeDenies(entries, "Write", "/home/runner/notes.txt")).toBe(false);
+  });
+
+  it("does not double up the separator when $HOME already ends in one", () => {
+    const entries = runnerHomeWriteDenyClaude("/home/runner/");
+    expect(entries.some((e) => e.includes("//"))).toBe(false);
+  });
+});

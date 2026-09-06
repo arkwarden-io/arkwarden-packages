@@ -122,8 +122,12 @@ function refuseWrite(policy, rawPath, root) {
       "Fix a module-internal concern at the CALL SITE via the module's inputs, never by editing the vendored copy.";
   }
   if (!Array.isArray(policy.allowed) || !matchesAny(rel, policy.allowed)) {
+    // The refusal message must be buildable from a MALFORMED allow-list too: a
+    // string here (\`"allowed": "**/*.tf"\`) has no .join, and a throw inside the
+    // hook is the one outcome that is neither a refusal nor an allow.
+    const allowed = Array.isArray(policy.allowed) ? policy.allowed : [];
     return "write blocked (Terraform-only guardrail): '" + rel +
-      "' is outside the allowed paths [" + (policy.allowed || []).join(", ") +
+      "' is outside the allowed paths [" + allowed.join(", ") +
       "]. " + policy.mode + " must only touch Terraform files — keep the change to those.";
   }
   return null;
