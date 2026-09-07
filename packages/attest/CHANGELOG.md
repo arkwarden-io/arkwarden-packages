@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.1.5](https://github.com/infraweaver-io/infraweaver-packages/compare/attest-v0.1.4...attest-v0.1.5) (2026-09-07)
+
+
+### Features
+
+* add content-hash.json for evidence bundle canonicalisation and update README; remove deprecated attest/contentHash re-export ([fbcc003](https://github.com/infraweaver-io/infraweaver-packages/commit/fbcc00300c63ea0fdcad5c81e052b5da243b5f0b))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @infraweaver-io/core bumped to 0.1.3
+
 ## [0.1.4](https://github.com/infraweaver-io/infraweaver-packages/compare/attest-v0.1.3...attest-v0.1.4) (2026-09-01)
 
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.3](https://github.com/infraweaver-io/infraweaver-packages/compare/core-v0.1.2...core-v0.1.3) (2026-09-07)
+
+
+### Features
+
+* add content-hash.json for evidence bundle canonicalisation and update README; remove deprecated attest/contentHash re-export ([fbcc003](https://github.com/infraweaver-io/infraweaver-packages/commit/fbcc00300c63ea0fdcad5c81e052b5da243b5f0b))
+* add tests for normalizeEnv and nativeFsDenies; implement write gate source tests and enhance refusal message handling ([a25cbf8](https://github.com/infraweaver-io/infraweaver-packages/commit/a25cbf8d7561a0ef50fe2af430dd82ccb30ee0e0))
+
 ## [0.1.2](https://github.com/infraweaver-io/infraweaver-packages/compare/core-v0.1.1...core-v0.1.2) (2026-09-01)
 
 

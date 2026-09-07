@@ -1,6 +1,6 @@
 {
   "name": "@infraweaver-io/core",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Shared utilities: injectable logger, secret redaction, env filtering, retry, timers, time parsing.",
   "license": "UNLICENSED",
   "author": "Gabriel Ignat",

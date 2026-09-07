@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/infraweaver-io/infraweaver-packages/compare/crosswalk-v1.0.1...crosswalk-v1.1.0) (2026-09-07)
+
+
+### Features
+
+* add content-hash.json for evidence bundle canonicalisation and update README; remove deprecated attest/contentHash re-export ([fbcc003](https://github.com/infraweaver-io/infraweaver-packages/commit/fbcc00300c63ea0fdcad5c81e052b5da243b5f0b))
+
 ## [1.0.1](https://github.com/infraweaver-io/infraweaver-packages/compare/crosswalk-v1.0.0...crosswalk-v1.0.1) (2026-09-01)
 
 

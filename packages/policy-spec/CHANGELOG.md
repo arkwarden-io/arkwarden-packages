@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.0.2](https://github.com/infraweaver-io/infraweaver-packages/compare/policy-spec-v1.0.1...policy-spec-v1.0.2) (2026-09-07)
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @infraweaver-io/crosswalk bumped to 1.1.0
+
 ## [1.0.1](https://github.com/infraweaver-io/infraweaver-packages/compare/policy-spec-v1.0.0...policy-spec-v1.0.1) (2026-09-01)
 
 
