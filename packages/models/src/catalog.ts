@@ -102,23 +102,27 @@ export const providers = {
     displayName: "Anthropic",
     envVars: ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"],
     models: {
-      // Claude Fable 5 is access-gated on Anthropic: many BYOK keys can't invoke
+      // Claude Fable is access-gated on Anthropic: many BYOK keys can't invoke
       // it, so auto-selecting it as the Anthropic default 404s on the first model
       // call (matches the upstream pullfrog fix that demoted it). It's marked
       // deprecated via `fallback` → opus, so any fable request (auto or explicit)
-      // resolves to the universally-available Opus 4.8 instead of dead-on-arrival.
+      // resolves to the universally-available Opus 5 instead of dead-on-arrival.
       // Drop the `fallback` line to re-enable Fable once access is broad / for a
-      // deployment whose BYOK keys are known to have it.
+      // deployment whose BYOK keys are known to have it. Zen meters Fable like
+      // any other model — `opencode/claude-fable` below reaches it today.
       "claude-fable": {
         displayName: "Claude Fable",
-        resolve: "anthropic/claude-fable-5",
+        resolve: "anthropic/claude-fable-5-1",
+        // rolling alias: OpenRouter's catalog lags brand-new pinned versions
+        // (claude-fable-5-1 is not indexed), so track ~…-latest.
+        openRouterResolve: "openrouter/~anthropic/claude-fable-latest",
         fallback: "anthropic/claude-opus",
         subagentModel: "claude-sonnet",
       },
       "claude-opus": {
         displayName: "Claude Opus",
-        resolve: "anthropic/claude-opus-4-8",
-        openRouterResolve: "openrouter/anthropic/claude-opus-4.8",
+        resolve: "anthropic/claude-opus-5",
+        openRouterResolve: "openrouter/anthropic/claude-opus-5",
         preferred: true,
         subagentModel: "claude-sonnet",
       },
@@ -139,49 +143,84 @@ export const providers = {
     envVars: ["OPENAI_API_KEY"],
     managedCredentials: ["CODEX_AUTH_JSON"],
     models: {
-      gpt: {
-        displayName: "GPT",
-        resolve: "openai/gpt-5.5",
-        openRouterResolve: "openrouter/openai/gpt-5.5",
-        preferred: true,
-        subagentModel: "gpt-5.4",
+      // GPT-6's flagship tier, priced 2.5x Sol. selectable but not preferred:
+      // Sol stays the auto-select target the way opus does beside fable — an
+      // explicit Astra pick spends Astra money.
+      "gpt-astra": {
+        displayName: "GPT Astra",
+        resolve: "openai/gpt-6-astra",
+        openRouterResolve: "openrouter/openai/gpt-6-astra",
+        subagentModel: "gpt-sol",
       },
+      // Sol/Terra/Luna are OpenAI's durable capability tiers, so they ARE the
+      // brand-tier names the slug convention asks for — the pre-5.6 `gpt` /
+      // `gpt-mini` slugs are holdovers from the retired GPT / GPT Mini tiering
+      // and are carried below as deprecated aliases.
+      "gpt-sol": {
+        displayName: "GPT Sol",
+        resolve: "openai/gpt-5.6-sol",
+        openRouterResolve: "openrouter/openai/gpt-5.6-sol",
+        preferred: true,
+        subagentModel: "gpt-terra",
+      },
+      // gpt-5.6's balanced mid-tier. selectable on its own and doubles as Sol's
+      // cheaper lens-fanout subagent — replaces the old hidden gpt-5.4 target.
+      "gpt-terra": {
+        displayName: "GPT Terra",
+        resolve: "openai/gpt-5.6-terra",
+        openRouterResolve: "openrouter/openai/gpt-5.6-terra",
+      },
+      "gpt-luna": {
+        displayName: "GPT Luna",
+        resolve: "openai/gpt-5.6-luna",
+        openRouterResolve: "openrouter/openai/gpt-5.6-luna",
+      },
+      // the maximum-reasoning tier has no gpt-5.6 successor on the direct API
+      // (models.dev carries no 5.6 "-pro" id), so this stays a live alias on
+      // 5.5 Pro rather than folding a $30/$180 pick forward onto Sol.
       "gpt-pro": {
         displayName: "GPT Pro",
         resolve: "openai/gpt-5.5-pro",
         openRouterResolve: "openrouter/openai/gpt-5.5-pro",
-        subagentModel: "gpt",
+        subagentModel: "gpt-sol",
       },
-      // hidden subagent target — `gpt` lenses run against this. surfacing
-      // it in the picker would just confuse users (it's the prior-flagship,
-      // and they already have `gpt` and `gpt-mini` to choose from).
-      "gpt-5.4": {
-        displayName: "GPT 5.4",
-        resolve: "openai/gpt-5.4",
-        openRouterResolve: "openrouter/openai/gpt-5.4",
-        hidden: true,
+      // pre-5.6 tier slugs. the tiers themselves were renamed Sol/Luna, so these
+      // fold forward rather than describing anything that still runs. UI display
+      // sites resolve to the terminal alias's label (so dropdown trigger + PR
+      // footers show "GPT Sol" / "GPT Luna", not the historical name).
+      gpt: {
+        displayName: "GPT",
+        resolve: "openai/gpt-5.5",
+        openRouterResolve: "openrouter/openai/gpt-5.5",
+        fallback: "openai/gpt-sol",
       },
       "gpt-mini": {
         displayName: "GPT Mini",
         resolve: "openai/gpt-5.4-mini",
         openRouterResolve: "openrouter/openai/gpt-5.4-mini",
+        fallback: "openai/gpt-luna",
+      },
+      // dropped hidden subagent tier — folds stored pins forward to Sol.
+      "gpt-5.4": {
+        displayName: "GPT 5.4",
+        resolve: "openai/gpt-5.4",
+        openRouterResolve: "openrouter/openai/gpt-5.4",
+        fallback: "openai/gpt-sol",
       },
       // legacy aliases — openai unified the codex line into the main GPT family
       // and is shutting down every "-codex" snapshot on 2026-07-23. transparently
-      // upgrade existing users via the fallback chain. UI display sites resolve
-      // to the terminal alias's label (so dropdown trigger + PR footers show
-      // "GPT" / "GPT Mini", not the historical name).
+      // upgrade existing users via the fallback chain.
       "gpt-codex": {
         displayName: "GPT Codex",
         resolve: "openai/gpt-5.3-codex",
         openRouterResolve: "openrouter/openai/gpt-5.3-codex",
-        fallback: "openai/gpt",
+        fallback: "openai/gpt-sol",
       },
       "gpt-codex-mini": {
         displayName: "GPT Codex Mini",
         resolve: "openai/gpt-5.1-codex-mini",
         openRouterResolve: "openrouter/openai/gpt-5.1-codex-mini",
-        fallback: "openai/gpt-mini",
+        fallback: "openai/gpt-luna",
       },
       o3: {
         displayName: "O3",
@@ -207,8 +246,8 @@ export const providers = {
       },
       "gemini-flash": {
         displayName: "Gemini Flash",
-        resolve: "google/gemini-3.5-flash",
-        openRouterResolve: "openrouter/google/gemini-3.5-flash",
+        resolve: "google/gemini-3.8-flash",
+        openRouterResolve: "openrouter/google/gemini-3.8-flash",
       },
     },
   }),
@@ -218,25 +257,25 @@ export const providers = {
     models: {
       grok: {
         displayName: "Grok",
-        resolve: "xai/grok-4.3",
-        openRouterResolve: "openrouter/x-ai/grok-4.3",
+        resolve: "xai/grok-4.6",
+        openRouterResolve: "openrouter/x-ai/grok-4.6",
         preferred: true,
       },
       // legacy aliases — xAI retired the entire fast/code-fast line on
       // 2026-05-15 (https://docs.x.ai/developers/migration/may-15-deprecation)
-      // and now redirects every deprecated text-model slug to grok-4.3 at
-      // standard pricing. fall back to the live `xai/grok` so the alias
-      // chain resolves to grok-4.3 for both direct-key and OpenRouter users.
+      // and now redirects every deprecated text-model slug to the current Grok
+      // at standard pricing. fall back to the live `xai/grok` so the alias
+      // chain resolves to grok-4.6 for both direct-key and OpenRouter users.
       "grok-fast": {
         displayName: "Grok Fast",
         resolve: "xai/grok-4-1-fast",
-        openRouterResolve: "openrouter/x-ai/grok-4.3",
+        openRouterResolve: "openrouter/x-ai/grok-4.6",
         fallback: "xai/grok",
       },
       "grok-code-fast": {
         displayName: "Grok Code Fast",
         resolve: "xai/grok-code-fast-1",
-        openRouterResolve: "openrouter/x-ai/grok-4.3",
+        openRouterResolve: "openrouter/x-ai/grok-4.6",
         fallback: "xai/grok",
       },
     },
@@ -245,16 +284,26 @@ export const providers = {
     displayName: "DeepSeek",
     envVars: ["DEEPSEEK_API_KEY"],
     models: {
+      // DeepSeek upgrades the direct `deepseek-v4-pro` API model in place, so
+      // the direct resolve needs no version. OpenRouter instead forked the 0813
+      // release into its own id and left the April preview live under the
+      // unversioned one at 2.7x the input and 27x the cache-read rate — and
+      // that side is what OSS and Router runs use (`DEFAULT_PROXY_MODEL`).
+      // there is no `~deepseek/*-pro-latest` pointer to track, so this one is
+      // a dated pin; the catalog drift test catches the next release.
       "deepseek-pro": {
         displayName: "DeepSeek Pro",
         resolve: "deepseek/deepseek-v4-pro",
-        openRouterResolve: "openrouter/deepseek/deepseek-v4-pro",
+        openRouterResolve: "openrouter/deepseek/deepseek-v4-pro-0813",
         preferred: true,
       },
+      // same fork trap for Flash: the bare OpenRouter id is the pricier April
+      // preview. the rolling `~deepseek/*-latest` pointer follows each in-place
+      // upgrade on its own rather than pinning a snapshot that goes stale.
       "deepseek-flash": {
         displayName: "DeepSeek Flash",
         resolve: "deepseek/deepseek-v4-flash",
-        openRouterResolve: "openrouter/deepseek/deepseek-v4-flash",
+        openRouterResolve: "openrouter/~deepseek/deepseek-v4-flash-latest",
       },
       // legacy aliases — deepseek retires these on 2026-07-24; transparently
       // upgrade existing users to the v4 family via the fallback chain.
@@ -276,11 +325,19 @@ export const providers = {
     displayName: "Moonshot AI",
     envVars: ["MOONSHOT_API_KEY"],
     models: {
+      // Moonshot's 1M-context reasoning flagship — pricier than K2, so it is
+      // the preferred BYOK pick; K2 stays the cheaper lens-fanout subagent.
+      "kimi-k3": {
+        displayName: "Kimi K3",
+        resolve: "moonshotai/kimi-k3",
+        openRouterResolve: "openrouter/moonshotai/kimi-k3",
+        preferred: true,
+        subagentModel: "kimi-k2",
+      },
       "kimi-k2": {
         displayName: "Kimi K2",
-        resolve: "moonshotai/kimi-k2.6",
-        openRouterResolve: "openrouter/moonshotai/kimi-k2.6",
-        preferred: true,
+        resolve: "moonshotai/kimi-k2.7-code",
+        openRouterResolve: "openrouter/moonshotai/kimi-k2.7-code",
       },
     },
   }),
@@ -295,11 +352,28 @@ export const providers = {
         envVars: [],
         isFree: true,
       },
+      // Zen meters Fable like any other model, so this route reaches it without
+      // the Anthropic access grant `anthropic/claude-fable` still needs.
+      "claude-fable": {
+        displayName: "Claude Fable",
+        resolve: "opencode/claude-fable-5-1",
+        openRouterResolve: "openrouter/~anthropic/claude-fable-latest",
+        subagentModel: "claude-sonnet",
+      },
+      // TEMPORARY fallback — clear it ONLY when opus completes a run through
+      // opencode, never when the endpoint merely answers. Zen LISTS
+      // claude-opus-5 in /zen/v1/models (so the drift test passes) and the raw
+      // endpoint returns 200, but upstream measured `opencode run --model
+      // opencode/claude-opus-5` emitting nothing for 240s in CI as late as
+      // 2026-09-03: opencode retries above the AI SDK with no part.updated, so
+      // a run just produces nothing until it is killed. A raw-endpoint 200 is
+      // not runtime availability.
       "claude-opus": {
         displayName: "Claude Opus",
-        resolve: "opencode/claude-opus-4-8",
-        openRouterResolve: "openrouter/anthropic/claude-opus-4.8",
+        resolve: "opencode/claude-opus-5",
+        openRouterResolve: "openrouter/anthropic/claude-opus-5",
         subagentModel: "claude-sonnet",
+        fallback: "opencode/claude-sonnet",
       },
       "claude-sonnet": {
         displayName: "Claude Sonnet",
@@ -311,42 +385,67 @@ export const providers = {
         resolve: "opencode/claude-haiku-4-5",
         openRouterResolve: "openrouter/anthropic/claude-haiku-4.5",
       },
-      gpt: {
-        displayName: "GPT",
-        resolve: "opencode/gpt-5.5",
-        openRouterResolve: "openrouter/openai/gpt-5.5",
-        subagentModel: "gpt-5.4",
+      // GPT-6 flagship — see openai above. on Zen's served list.
+      "gpt-astra": {
+        displayName: "GPT Astra",
+        resolve: "opencode/gpt-6-astra",
+        openRouterResolve: "openrouter/openai/gpt-6-astra",
+        subagentModel: "gpt-sol",
       },
+      "gpt-sol": {
+        displayName: "GPT Sol",
+        resolve: "opencode/gpt-5.6-sol",
+        openRouterResolve: "openrouter/openai/gpt-5.6-sol",
+        subagentModel: "gpt-terra",
+      },
+      "gpt-terra": {
+        displayName: "GPT Terra",
+        resolve: "opencode/gpt-5.6-terra",
+        openRouterResolve: "openrouter/openai/gpt-5.6-terra",
+      },
+      "gpt-luna": {
+        displayName: "GPT Luna",
+        resolve: "opencode/gpt-5.6-luna",
+        openRouterResolve: "openrouter/openai/gpt-5.6-luna",
+      },
+      // see openai/gpt-pro — stays live on 5.5 Pro.
       "gpt-pro": {
         displayName: "GPT Pro",
         resolve: "opencode/gpt-5.5-pro",
         openRouterResolve: "openrouter/openai/gpt-5.5-pro",
-        subagentModel: "gpt",
+        subagentModel: "gpt-sol",
       },
-      // hidden subagent target — see openai provider above for context.
-      "gpt-5.4": {
-        displayName: "GPT 5.4",
-        resolve: "opencode/gpt-5.4",
-        openRouterResolve: "openrouter/openai/gpt-5.4",
-        hidden: true,
+      // pre-5.6 tier slugs — see openai provider above.
+      gpt: {
+        displayName: "GPT",
+        resolve: "opencode/gpt-5.5",
+        openRouterResolve: "openrouter/openai/gpt-5.5",
+        fallback: "opencode/gpt-sol",
       },
       "gpt-mini": {
         displayName: "GPT Mini",
         resolve: "opencode/gpt-5.4-mini",
         openRouterResolve: "openrouter/openai/gpt-5.4-mini",
+        fallback: "opencode/gpt-luna",
+      },
+      "gpt-5.4": {
+        displayName: "GPT 5.4",
+        resolve: "opencode/gpt-5.4",
+        openRouterResolve: "openrouter/openai/gpt-5.4",
+        fallback: "opencode/gpt-sol",
       },
       // legacy aliases — see openai provider above for context.
       "gpt-codex": {
         displayName: "GPT Codex",
         resolve: "opencode/gpt-5.3-codex",
         openRouterResolve: "openrouter/openai/gpt-5.3-codex",
-        fallback: "opencode/gpt",
+        fallback: "opencode/gpt-sol",
       },
       "gpt-codex-mini": {
         displayName: "GPT Codex Mini",
         resolve: "opencode/gpt-5.1-codex-mini",
         openRouterResolve: "openrouter/openai/gpt-5.1-codex-mini",
-        fallback: "opencode/gpt-mini",
+        fallback: "opencode/gpt-luna",
       },
       "gemini-pro": {
         displayName: "Gemini Pro",
@@ -356,13 +455,30 @@ export const providers = {
       },
       "gemini-flash": {
         displayName: "Gemini Flash",
-        resolve: "opencode/gemini-3.5-flash",
-        openRouterResolve: "openrouter/google/gemini-3.5-flash",
+        resolve: "opencode/gemini-3.8-flash",
+        openRouterResolve: "openrouter/google/gemini-3.8-flash",
       },
+      grok: {
+        displayName: "Grok",
+        resolve: "opencode/grok-4.6",
+        openRouterResolve: "openrouter/x-ai/grok-4.6",
+      },
+      "kimi-k3": {
+        displayName: "Kimi K3",
+        resolve: "opencode/kimi-k3",
+        openRouterResolve: "openrouter/moonshotai/kimi-k3",
+        subagentModel: "kimi-k2",
+      },
+      // Zen still serves the K2.6 deployment (K2.7-code is not on its list).
       "kimi-k2": {
         displayName: "Kimi K2",
         resolve: "opencode/kimi-k2.6",
         openRouterResolve: "openrouter/moonshotai/kimi-k2.6",
+      },
+      "minimax-m3": {
+        displayName: "MiniMax M3",
+        resolve: "opencode/minimax-m3",
+        openRouterResolve: "openrouter/minimax/minimax-m3",
       },
       "minimax-m2.5": {
         displayName: "MiniMax M2.5",
@@ -450,8 +566,8 @@ export const providers = {
     models: {
       "claude-opus": {
         displayName: "Claude Opus",
-        resolve: "openrouter/anthropic/claude-opus-4.8",
-        openRouterResolve: "openrouter/anthropic/claude-opus-4.8",
+        resolve: "openrouter/anthropic/claude-opus-5",
+        openRouterResolve: "openrouter/anthropic/claude-opus-5",
         preferred: true,
         subagentModel: "claude-sonnet",
       },
@@ -465,42 +581,71 @@ export const providers = {
         resolve: "openrouter/anthropic/claude-haiku-4.5",
         openRouterResolve: "openrouter/anthropic/claude-haiku-4.5",
       },
-      gpt: {
-        displayName: "GPT",
-        resolve: "openrouter/openai/gpt-5.5",
-        openRouterResolve: "openrouter/openai/gpt-5.5",
-        subagentModel: "gpt-5.4",
+      // GPT-6 flagship — see openai above.
+      "gpt-astra": {
+        displayName: "GPT Astra",
+        resolve: "openrouter/openai/gpt-6-astra",
+        openRouterResolve: "openrouter/openai/gpt-6-astra",
+        subagentModel: "gpt-sol",
       },
+      // pinned to the explicit gpt-5.6 tiers (not a `~openai/gpt-latest` rolling
+      // alias): after the Sol/Terra/Luna rename a rolling "mini" pointer no longer
+      // maps to Luna, so rolling aliases would silently diverge the chosen tiers
+      // across funding paths.
+      "gpt-sol": {
+        displayName: "GPT Sol",
+        resolve: "openrouter/openai/gpt-5.6-sol",
+        openRouterResolve: "openrouter/openai/gpt-5.6-sol",
+        subagentModel: "gpt-terra",
+      },
+      "gpt-terra": {
+        displayName: "GPT Terra",
+        resolve: "openrouter/openai/gpt-5.6-terra",
+        openRouterResolve: "openrouter/openai/gpt-5.6-terra",
+      },
+      "gpt-luna": {
+        displayName: "GPT Luna",
+        resolve: "openrouter/openai/gpt-5.6-luna",
+        openRouterResolve: "openrouter/openai/gpt-5.6-luna",
+      },
+      // see openai/gpt-pro — stays live on 5.5 Pro.
       "gpt-pro": {
         displayName: "GPT Pro",
         resolve: "openrouter/openai/gpt-5.5-pro",
         openRouterResolve: "openrouter/openai/gpt-5.5-pro",
-        subagentModel: "gpt",
+        subagentModel: "gpt-sol",
       },
-      // hidden subagent target — see openai provider above for context.
-      "gpt-5.4": {
-        displayName: "GPT 5.4",
-        resolve: "openrouter/openai/gpt-5.4",
-        openRouterResolve: "openrouter/openai/gpt-5.4",
-        hidden: true,
+      // pre-5.6 tier slugs — see openai provider above.
+      gpt: {
+        displayName: "GPT",
+        resolve: "openrouter/openai/gpt-5.5",
+        openRouterResolve: "openrouter/openai/gpt-5.5",
+        fallback: "openrouter/gpt-sol",
       },
       "gpt-mini": {
         displayName: "GPT Mini",
         resolve: "openrouter/openai/gpt-5.4-mini",
         openRouterResolve: "openrouter/openai/gpt-5.4-mini",
+        fallback: "openrouter/gpt-luna",
+      },
+      "gpt-5.4": {
+        displayName: "GPT 5.4",
+        resolve: "openrouter/openai/gpt-5.4",
+        openRouterResolve: "openrouter/openai/gpt-5.4",
+        fallback: "openrouter/gpt-sol",
       },
       // legacy aliases — see openai provider for context.
       "gpt-codex": {
         displayName: "GPT Codex",
         resolve: "openrouter/openai/gpt-5.3-codex",
         openRouterResolve: "openrouter/openai/gpt-5.3-codex",
-        fallback: "openrouter/gpt",
+        fallback: "openrouter/gpt-sol",
       },
       "gpt-codex-mini": {
         displayName: "GPT Codex Mini",
         resolve: "openrouter/openai/gpt-5.1-codex-mini",
         openRouterResolve: "openrouter/openai/gpt-5.1-codex-mini",
-        fallback: "openrouter/gpt-mini",
+        fallback: "openrouter/gpt-luna",
       },
       "o4-mini": {
         displayName: "O4 Mini",
@@ -515,23 +660,24 @@ export const providers = {
       },
       "gemini-flash": {
         displayName: "Gemini Flash",
-        resolve: "openrouter/google/gemini-3.5-flash",
-        openRouterResolve: "openrouter/google/gemini-3.5-flash",
+        resolve: "openrouter/google/gemini-3.8-flash",
+        openRouterResolve: "openrouter/google/gemini-3.8-flash",
       },
       grok: {
         displayName: "Grok",
-        resolve: "openrouter/x-ai/grok-4.3",
-        openRouterResolve: "openrouter/x-ai/grok-4.3",
+        resolve: "openrouter/x-ai/grok-4.6",
+        openRouterResolve: "openrouter/x-ai/grok-4.6",
       },
+      // dated pin + rolling pointer — see deepseek provider for the fork trap.
       "deepseek-pro": {
         displayName: "DeepSeek Pro",
-        resolve: "openrouter/deepseek/deepseek-v4-pro",
-        openRouterResolve: "openrouter/deepseek/deepseek-v4-pro",
+        resolve: "openrouter/deepseek/deepseek-v4-pro-0813",
+        openRouterResolve: "openrouter/deepseek/deepseek-v4-pro-0813",
       },
       "deepseek-flash": {
         displayName: "DeepSeek Flash",
-        resolve: "openrouter/deepseek/deepseek-v4-flash",
-        openRouterResolve: "openrouter/deepseek/deepseek-v4-flash",
+        resolve: "openrouter/~deepseek/deepseek-v4-flash-latest",
+        openRouterResolve: "openrouter/~deepseek/deepseek-v4-flash-latest",
       },
       // legacy alias — deepseek retires this on 2026-07-24; transparently
       // upgrade existing users to the v4 family via the fallback chain.
@@ -541,15 +687,92 @@ export const providers = {
         openRouterResolve: "openrouter/deepseek/deepseek-v3.2",
         fallback: "openrouter/deepseek-flash",
       },
+      "kimi-k3": {
+        displayName: "Kimi K3",
+        resolve: "openrouter/moonshotai/kimi-k3",
+        openRouterResolve: "openrouter/moonshotai/kimi-k3",
+        subagentModel: "kimi-k2",
+      },
       "kimi-k2": {
         displayName: "Kimi K2",
-        resolve: "openrouter/moonshotai/kimi-k2.6",
-        openRouterResolve: "openrouter/moonshotai/kimi-k2.6",
+        resolve: "openrouter/moonshotai/kimi-k2.7-code",
+        openRouterResolve: "openrouter/moonshotai/kimi-k2.7-code",
+      },
+      "minimax-m3": {
+        displayName: "MiniMax M3",
+        resolve: "openrouter/minimax/minimax-m3",
+        openRouterResolve: "openrouter/minimax/minimax-m3",
       },
       "minimax-m2.5": {
         displayName: "MiniMax M2.5",
         resolve: "openrouter/minimax/minimax-m2.5",
         openRouterResolve: "openrouter/minimax/minimax-m2.5",
+      },
+    },
+  }),
+  vercel: provider({
+    // Vercel AI Gateway — one key serves every model it fronts. model IDs use
+    // the models.dev `vercel` catalog's own naming (dotted versions, e.g.
+    // `anthropic/claude-opus-5`), so a `resolve` here carries a nested slash
+    // the way OpenRouter ones do. deliberately no `openRouterResolve`: a
+    // gateway pick is BYOK-only — silently rerouting it over the Router proxy
+    // would bill the wallet for traffic the user pointed at their own gateway.
+    // the gateway itself is US-operated: an EU-residency requirement is served
+    // by Bedrock / Vertex / Azure, not by this route.
+    displayName: "Vercel AI Gateway",
+    envVars: ["AI_GATEWAY_API_KEY"],
+    models: {
+      "claude-opus": {
+        displayName: "Claude Opus",
+        resolve: "vercel/anthropic/claude-opus-5",
+        preferred: true,
+        subagentModel: "claude-sonnet",
+      },
+      "claude-sonnet": {
+        displayName: "Claude Sonnet",
+        resolve: "vercel/anthropic/claude-sonnet-5",
+      },
+      "claude-haiku": {
+        displayName: "Claude Haiku",
+        resolve: "vercel/anthropic/claude-haiku-4.5",
+      },
+      "gpt-astra": {
+        displayName: "GPT Astra",
+        resolve: "vercel/openai/gpt-6-astra",
+        subagentModel: "gpt-sol",
+      },
+      "gpt-sol": {
+        displayName: "GPT Sol",
+        resolve: "vercel/openai/gpt-5.6-sol",
+        subagentModel: "gpt-terra",
+      },
+      "gpt-terra": {
+        displayName: "GPT Terra",
+        resolve: "vercel/openai/gpt-5.6-terra",
+      },
+      "gpt-luna": {
+        displayName: "GPT Luna",
+        resolve: "vercel/openai/gpt-5.6-luna",
+      },
+      "gemini-pro": {
+        displayName: "Gemini Pro",
+        resolve: "vercel/google/gemini-3.1-pro-preview",
+      },
+      "gemini-flash": {
+        displayName: "Gemini Flash",
+        resolve: "vercel/google/gemini-3.8-flash",
+      },
+      "deepseek-pro": {
+        displayName: "DeepSeek Pro",
+        resolve: "vercel/deepseek/deepseek-v4-pro-0813",
+      },
+      "deepseek-flash": {
+        displayName: "DeepSeek Flash",
+        resolve: "vercel/deepseek/deepseek-v4-flash",
+      },
+      "kimi-k3": {
+        displayName: "Kimi K3",
+        resolve: "vercel/moonshotai/kimi-k3",
       },
     },
   }),
