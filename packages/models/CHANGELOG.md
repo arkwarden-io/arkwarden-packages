@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.4](https://github.com/infraweaver-io/infraweaver-packages/compare/models-v0.1.3...models-v0.1.4) (2026-09-08)
+
+
+### Features
+
+* update model resolutions and aliases for GPT and Claude series; add Vercel AI Gateway support ([0f4b442](https://github.com/infraweaver-io/infraweaver-packages/commit/0f4b44275e190bab88f31bf8f402f19fc18d01f5))
+
 ## [0.1.3](https://github.com/infraweaver-io/infraweaver-packages/compare/models-v0.1.2...models-v0.1.3) (2026-09-01)
 
 
