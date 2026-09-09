@@ -37,9 +37,9 @@ they report as skipped rather than failing in standalone CI.
 **The adoption guard is stricter than the other two.** Its positive directions
 run against whatever subset is present, but the orphan check — the one that
 catches an unadopted module — needs ALL FIVE of `infraweaver-action`,
-`infraweaver-ui`, `infraweaver-mcp`, `infraweaver-proxy` and `mutamend-action`
+`infraweaver-ui`, `infraweaver-mcp`, `infraweaver-proxy` and `whetstone-action`
 checked out, and names the missing ones in its own skip message. One of those
-(`mutamend-action`) is local-only with no remote, so that check can run nowhere
+(`whetstone-action`) is local-only with no remote, so that check can run nowhere
 except a full workspace machine.
 
 (`core/errors.contract.test.ts` and `sandbox/glob.contract.test.ts` are contract

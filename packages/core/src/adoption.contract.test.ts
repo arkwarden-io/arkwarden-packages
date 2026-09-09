@@ -42,7 +42,7 @@ const SIBLINGS = [
   "infraweaver-ui",
   "infraweaver-mcp",
   "infraweaver-proxy",
-  "mutamend-action",
+  "whetstone-action",
 ] as const;
 
 /** Source roots inside a sibling. `test` and `tests` both occur; so does `spike`. */

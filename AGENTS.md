@@ -28,7 +28,7 @@ process boundary, and mocking it would test the mock.
 
 ## A change here is INERT in consumers until it is published and the version bumped
 
-`infraweaver-action`, `infraweaver-ui` and `mutamend-action` resolve `@infraweaver-io/*` from
+`infraweaver-action`, `infraweaver-ui` and `whetstone-action` resolve `@infraweaver-io/*` from
 GitHub Packages as ordinary semver ranges. **There is no workspace link.** Editing a file here
 changes nothing in a sibling checkout until release-please cuts a version and the consumer's
 range picks it up — budget that round trip before promising a consumer-side fix.
