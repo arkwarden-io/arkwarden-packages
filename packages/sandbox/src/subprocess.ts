@@ -221,6 +221,11 @@ export async function spawn(options: SpawnOptions): Promise<SpawnResult> {
       stdio: options.stdio || ["pipe", "pipe", "pipe"],
       cwd: options.cwd || process.cwd(),
       detached: killGroup,
+      // On Windows `detached` gives a console application its own console window
+      // — one per spawned terraform/tflint/trivy child, on the operator's desktop
+      // — while the group kill it exists for is POSIX-only there. Hide the
+      // window; nothing observes it.
+      windowsHide: true,
     });
 
     // sends `signal` to the entire process group when killGroup is set, so
