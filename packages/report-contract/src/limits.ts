@@ -31,6 +31,13 @@ export const WIRE_LIMITS = Object.freeze({
   doc_url: 2048,
   suppression_reason: 500,
   suppression_expires: 32,
+  /** rows per standards-report list (conventions, violations, departures,
+   *  conforming, inconclusive). The rule set is fixed and small, so a list at
+   *  this cap means something is wrong upstream rather than a large estate. */
+  standards_rows: 100,
+  /** any standards-report text: a title, an evidence sentence, an inconclusive
+   *  reason, the coverage-gap note. A rule row's `first.file` uses `file`. */
+  standards_text: 1000,
 } as const);
 
 /** The character a truncated field ends with, so a reader can tell. */

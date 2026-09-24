@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { reportWireContract } from "./contract.ts";
 import { CONTROL_IDS } from "./controls.ts";
-import { ASSESSABILITIES, POSTURES, RUN_MODES, SEVERITIES } from "./enums.ts";
+import {
+  ASSESSABILITIES,
+  CONVENTION_VERDICTS,
+  POSTURES,
+  RUN_MODES,
+  SEVERITIES,
+  STANDARDS_BANDS,
+} from "./enums.ts";
 import { capWire, TRUNCATION_MARKER, WIRE_LIMITS } from "./limits.ts";
 import { coerceAssessability, derivePosture, rollupVerdict } from "./posture.ts";
 
@@ -18,8 +25,8 @@ describe("contract document", () => {
       fields: Record<string, string[]>;
       limits: Record<string, unknown>;
     };
-    expect(Object.keys(doc.enums)).toHaveLength(8);
-    expect(Object.keys(doc.fields)).toHaveLength(7);
+    expect(Object.keys(doc.enums)).toHaveLength(10);
+    expect(Object.keys(doc.fields)).toHaveLength(14);
     // +1 for the embedded $comment.
     expect(Object.keys(doc.limits)).toHaveLength(Object.keys(WIRE_LIMITS).length + 1);
   });
@@ -32,6 +39,55 @@ describe("contract document", () => {
     const { fields } = reportWireContract() as { fields: Record<string, string[]> };
     expect(fields.finding).toContain("assessability");
     expect(fields.finding).toContain("compliance");
+  });
+
+  it("carries the standards report as an optional top-level group", () => {
+    const { fields, enums } = reportWireContract() as {
+      fields: Record<string, string[]>;
+      enums: Record<string, string[]>;
+    };
+    expect(fields.report).toContain("standards_report");
+    // Every group the standards report is built from is declared, so a renamed
+    // key fails loudly on both sides instead of blanking a dashboard column.
+    for (const group of [
+      "standards_report",
+      "standards_summary",
+      "standards_convention",
+      "standards_rule",
+      "standards_location",
+      "standards_conforming",
+      "standards_inconclusive",
+    ]) {
+      expect(fields[group], group).toBeDefined();
+    }
+    expect(enums.convention_verdict).toEqual([...CONVENTION_VERDICTS]);
+    expect(enums.standards_band).toEqual([...STANDARDS_BANDS]);
+  });
+
+  it("keeps a rule that did not run in a different shape from one that ran clean", () => {
+    // A consumer that merges `conforming` and `inconclusive` turns "we never
+    // looked" into "we looked and it was fine". The rows have different shapes
+    // (only an inconclusive row carries a reason), so a merge cannot be silent.
+    const { fields } = reportWireContract() as { fields: Record<string, string[]> };
+    expect(fields.standards_conforming).toEqual(["rule", "title"]);
+    expect(fields.standards_inconclusive).toContain("reason");
+    expect(fields.standards_report).toEqual(
+      expect.arrayContaining(["violations", "convention_departures", "conforming", "inconclusive"]),
+    );
+  });
+
+  it("has a not-applicable convention verdict, distinct from followed", () => {
+    // A dimension with nothing to observe is not a pass. Without this value a
+    // report over a repo with no module calls could only say "followed".
+    expect(CONVENTION_VERDICTS).toContain("not-applicable");
+    expect(CONVENTION_VERDICTS).toContain("followed");
+  });
+
+  it("puts the summary's completeness flag on the wire", () => {
+    // A report over a truncated walk is a floor, not a total, and a reader of the
+    // summary alone must be able to tell.
+    const { fields } = reportWireContract() as { fields: Record<string, string[]> };
+    expect(fields.standards_summary).toEqual(expect.arrayContaining(["complete", "clean"]));
   });
 
   it("keeps control ids sorted and unique — both sides join on this list", () => {

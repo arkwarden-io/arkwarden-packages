@@ -21,11 +21,13 @@ import { CONTROL_IDS } from "./controls.ts";
 import {
   ASSESSABILITIES,
   CATEGORIES,
+  CONVENTION_VERDICTS,
   EQUIVALENCE_VERDICTS,
   POSTURES,
   RUN_MODES,
   RUN_STATUSES,
   SEVERITIES,
+  STANDARDS_BANDS,
   SUPPRESSION_SOURCES,
 } from "./enums.ts";
 import { WIRE_LIMITS } from "./limits.ts";
@@ -43,6 +45,7 @@ const WIRE_FIELDS = Object.freeze({
     "proven_fixes",
     "proven_transforms",
     "orphan_native_skips",
+    "standards_report",
     "run",
   ],
   run: [
@@ -99,6 +102,38 @@ const WIRE_FIELDS = Object.freeze({
   // `rule`, not `rule_id` — a native skip names the tool's own directive, which
   // is not namespaced the way a finding's rule id is.
   orphan_native_skip: ["file", "line", "tool", "rule", "reason", "expires"],
+  // The standards report: what conventions a repository follows, where it
+  // departs from them, and what is already conforming. `conforming` and
+  // `inconclusive` are separate groups on purpose. A rule that could not run is
+  // never a rule that ran clean, so the two lists must not share a row shape a
+  // consumer could merge. `coverage_gap` is present only when the tree walk was
+  // cut short, and in that case every count is a floor.
+  standards_report: [
+    "conventions",
+    "violations",
+    "convention_departures",
+    "conforming",
+    "inconclusive",
+    "coverage_gap",
+    "summary",
+  ],
+  standards_summary: [
+    "violations",
+    "convention_departures",
+    "conforming",
+    "inconclusive",
+    "applicable_rules",
+    "files_scanned",
+    "complete",
+    "clean",
+  ],
+  standards_convention: ["id", "title", "verdict", "adopted", "total", "evidence"],
+  // One row per rule, used for both violations and convention departures.
+  // `first` is where to start reading.
+  standards_rule: ["rule", "title", "band", "count", "first"],
+  standards_location: ["file", "line"],
+  standards_conforming: ["rule", "title"],
+  standards_inconclusive: ["rule", "title", "reason"],
 } as const);
 
 /** The contract version. Bumped only when the SHAPE changes — adding a value to
@@ -137,6 +172,8 @@ export function reportWireContract(): Record<string, unknown> {
       assessability: [...ASSESSABILITIES],
       suppression_source: [...SUPPRESSION_SOURCES],
       equivalence_verdict: [...EQUIVALENCE_VERDICTS],
+      convention_verdict: [...CONVENTION_VERDICTS],
+      standards_band: [...STANDARDS_BANDS],
     },
     $control_ids_comment: CONTROL_IDS_COMMENT,
     control_ids: [...CONTROL_IDS],

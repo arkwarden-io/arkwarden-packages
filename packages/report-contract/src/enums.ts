@@ -109,3 +109,22 @@ export const EQUIVALENCE_VERDICTS = [
   "proposed-unproven",
 ] as const;
 export type EquivalenceVerdict = (typeof EQUIVALENCE_VERDICTS)[number];
+
+/**
+ * How consistently a repository follows one convention, in the standards report.
+ *
+ * `not-applicable` is the load-bearing value: nothing was there to observe. It is
+ * NOT a pass. A repository with no module calls has no module-pinning convention,
+ * and reporting "followed" over zero instances is a claim with no evidence. A
+ * consumer must never render it as `followed`, and never as a percentage.
+ */
+export const CONVENTION_VERDICTS = ["followed", "mixed", "not-followed", "not-applicable"] as const;
+export type ConventionVerdict = (typeof CONVENTION_VERDICTS)[number];
+
+/**
+ * How much a standards-report rule row claims. `verified` means code decides it,
+ * `review-required` means a human has to decide, and `advisory` means it is
+ * informational only.
+ */
+export const STANDARDS_BANDS = ["verified", "review-required", "advisory"] as const;
+export type StandardsBand = (typeof STANDARDS_BANDS)[number];
