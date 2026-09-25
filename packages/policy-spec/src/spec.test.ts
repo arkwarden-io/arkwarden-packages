@@ -135,6 +135,22 @@ describe("attribute paths", () => {
   });
 });
 
+describe("fields the evaluator would otherwise read loosely", () => {
+  it("requires when_absent — an unset one would decide 'compliant' by omission", () => {
+    const { when_absent: _omit, ...rest } = base;
+    expect(validateSpec(rest as PolicyRuleSpec).join(" ")).toContain("when_absent");
+  });
+
+  it("requires scalar list elements for in / not_in", () => {
+    const spec = {
+      ...base,
+      operator: "not_in",
+      value: [{ nested: true }],
+    } as unknown as PolicyRuleSpec;
+    expect(validateSpec(spec).join(" ")).toContain("list of strings, numbers or booleans");
+  });
+});
+
 describe("vocabularies come from the shared packages", () => {
   it("accepts every crosswalk theme", () => {
     for (const theme of CROSSWALK_THEMES) {

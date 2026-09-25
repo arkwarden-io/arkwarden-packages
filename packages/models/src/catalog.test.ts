@@ -77,11 +77,11 @@ describe("resolveModelSlug", () => {
 
   it("resolves openai alias", () => {
     const resolved = resolveModelSlug("openai/gpt-sol");
-    expect(resolved).toBe("openai/gpt-5.6-sol");
+    expect(resolved).toBe("openai/gpt-6-sol");
   });
 
   it("resolves a Vercel AI Gateway alias to the gateway's own nested id", () => {
-    expect(resolveModelSlug("vercel/claude-opus")).toBe("vercel/anthropic/claude-opus-5");
+    expect(resolveModelSlug("vercel/claude-opus")).toBe("vercel/anthropic/claude-opus-5.5");
     expect(getModelEnvVars("vercel/claude-opus")).toEqual(["AI_GATEWAY_API_KEY"]);
     // BYOK-only by design: no Router path may bill the wallet for gateway traffic.
     expect(resolveOpenRouterModel("vercel/claude-opus")).toBeUndefined();
@@ -108,24 +108,24 @@ describe("resolveCliModel", () => {
 
   it("walks fallback chain for deprecated deepseek aliases", () => {
     expect(resolveCliModel("deepseek/deepseek-reasoner")).toBe("deepseek/deepseek-v4-pro");
-    expect(resolveCliModel("deepseek/deepseek-chat")).toBe("deepseek/deepseek-v4-flash");
+    expect(resolveCliModel("deepseek/deepseek-chat")).toBe("deepseek/deepseek-flash");
   });
 
   it("walks fallback chain for deprecated openai codex aliases", () => {
-    expect(resolveCliModel("openai/gpt-codex")).toBe("openai/gpt-5.6-sol");
-    expect(resolveCliModel("openai/gpt-codex-mini")).toBe("openai/gpt-5.6-luna");
-    expect(resolveCliModel("opencode/gpt-codex")).toBe("opencode/gpt-5.6-sol");
-    expect(resolveCliModel("openrouter/gpt-codex")).toBe("openrouter/openai/gpt-5.6-sol");
+    expect(resolveCliModel("openai/gpt-codex")).toBe("openai/gpt-6-sol");
+    expect(resolveCliModel("openai/gpt-codex-mini")).toBe("openai/gpt-6-luna");
+    expect(resolveCliModel("opencode/gpt-codex")).toBe("opencode/gpt-6-sol");
+    expect(resolveCliModel("openrouter/gpt-codex")).toBe("openrouter/openai/gpt-6-sol");
   });
 
   // the pre-5.6 tier slugs are what existing repos have STORED; they must keep
   // resolving, onto the renamed tier, on every route.
   it("folds the pre-5.6 gpt / gpt-mini / gpt-5.4 slugs forward onto Sol / Luna", () => {
-    expect(resolveCliModel("openai/gpt")).toBe("openai/gpt-5.6-sol");
-    expect(resolveCliModel("openai/gpt-mini")).toBe("openai/gpt-5.6-luna");
-    expect(resolveCliModel("openai/gpt-5.4")).toBe("openai/gpt-5.6-sol");
-    expect(resolveCliModel("opencode/gpt")).toBe("opencode/gpt-5.6-sol");
-    expect(resolveCliModel("openrouter/gpt-mini")).toBe("openrouter/openai/gpt-5.6-luna");
+    expect(resolveCliModel("openai/gpt")).toBe("openai/gpt-6-sol");
+    expect(resolveCliModel("openai/gpt-mini")).toBe("openai/gpt-6-luna");
+    expect(resolveCliModel("openai/gpt-5.4")).toBe("openai/gpt-6-sol");
+    expect(resolveCliModel("opencode/gpt")).toBe("opencode/gpt-6-sol");
+    expect(resolveCliModel("openrouter/gpt-mini")).toBe("openrouter/openai/gpt-6-luna");
   });
 
   it("keeps Zen's Opus on the Sonnet fallback until a run completes through it", () => {
@@ -179,16 +179,16 @@ describe("resolveOpenRouterModel", () => {
       "openrouter/deepseek/deepseek-v4-pro-0813",
     );
     expect(resolveOpenRouterModel("deepseek/deepseek-chat")).toBe(
-      "openrouter/~deepseek/deepseek-v4-flash-latest",
+      "openrouter/deepseek/deepseek-v4.1-flash",
     );
     expect(resolveOpenRouterModel("openrouter/deepseek-chat")).toBe(
-      "openrouter/~deepseek/deepseek-v4-flash-latest",
+      "openrouter/deepseek/deepseek-v4.1-flash",
     );
   });
 
   it("walks fallback chain for deprecated openai codex aliases", () => {
-    expect(resolveOpenRouterModel("openai/gpt-codex")).toBe("openrouter/openai/gpt-5.6-sol");
-    expect(resolveOpenRouterModel("openai/gpt-codex-mini")).toBe("openrouter/openai/gpt-5.6-luna");
+    expect(resolveOpenRouterModel("openai/gpt-codex")).toBe("openrouter/openai/gpt-6-sol");
+    expect(resolveOpenRouterModel("openai/gpt-codex-mini")).toBe("openrouter/openai/gpt-6-luna");
   });
 
   it("returns undefined for free opencode models with no openrouter equivalent", () => {

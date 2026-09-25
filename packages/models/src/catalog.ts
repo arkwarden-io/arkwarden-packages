@@ -158,8 +158,8 @@ export const providers = {
       // and are carried below as deprecated aliases.
       "gpt-sol": {
         displayName: "GPT Sol",
-        resolve: "openai/gpt-5.6-sol",
-        openRouterResolve: "openrouter/openai/gpt-5.6-sol",
+        resolve: "openai/gpt-6-sol",
+        openRouterResolve: "openrouter/openai/gpt-6-sol",
         preferred: true,
         subagentModel: "gpt-terra",
       },
@@ -172,8 +172,8 @@ export const providers = {
       },
       "gpt-luna": {
         displayName: "GPT Luna",
-        resolve: "openai/gpt-5.6-luna",
-        openRouterResolve: "openrouter/openai/gpt-5.6-luna",
+        resolve: "openai/gpt-6-luna",
+        openRouterResolve: "openrouter/openai/gpt-6-luna",
       },
       // the maximum-reasoning tier has no gpt-5.6 successor on the direct API
       // (models.dev carries no 5.6 "-pro" id), so this stays a live alias on
@@ -257,25 +257,25 @@ export const providers = {
     models: {
       grok: {
         displayName: "Grok",
-        resolve: "xai/grok-4.6",
-        openRouterResolve: "openrouter/x-ai/grok-4.6",
+        resolve: "xai/grok-4.7",
+        openRouterResolve: "openrouter/x-ai/grok-4.7",
         preferred: true,
       },
       // legacy aliases — xAI retired the entire fast/code-fast line on
       // 2026-05-15 (https://docs.x.ai/developers/migration/may-15-deprecation)
       // and now redirects every deprecated text-model slug to the current Grok
       // at standard pricing. fall back to the live `xai/grok` so the alias
-      // chain resolves to grok-4.6 for both direct-key and OpenRouter users.
+      // chain resolves to grok-4.7 for both direct-key and OpenRouter users.
       "grok-fast": {
         displayName: "Grok Fast",
         resolve: "xai/grok-4-1-fast",
-        openRouterResolve: "openrouter/x-ai/grok-4.6",
+        openRouterResolve: "openrouter/x-ai/grok-4.7",
         fallback: "xai/grok",
       },
       "grok-code-fast": {
         displayName: "Grok Code Fast",
         resolve: "xai/grok-code-fast-1",
-        openRouterResolve: "openrouter/x-ai/grok-4.6",
+        openRouterResolve: "openrouter/x-ai/grok-4.7",
         fallback: "xai/grok",
       },
     },
@@ -297,13 +297,16 @@ export const providers = {
         openRouterResolve: "openrouter/deepseek/deepseek-v4-pro-0813",
         preferred: true,
       },
-      // same fork trap for Flash: the bare OpenRouter id is the pricier April
-      // preview. the rolling `~deepseek/*-latest` pointer follows each in-place
-      // upgrade on its own rather than pinning a snapshot that goes stale.
+      // V4.1-Flash (2026-09-10) retired `deepseek-v4-flash`; DeepSeek's API now
+      // lists the unversioned `deepseek-flash`, so the direct resolve is the
+      // rolling id. OpenRouter carries V4.1 as its own id — its
+      // `~deepseek/deepseek-v4-flash-latest` pointer still serves the retired
+      // V4, and the bare `deepseek-v4-flash` there is the April preview — so
+      // this is a dated pin; the catalog drift test catches the next release.
       "deepseek-flash": {
         displayName: "DeepSeek Flash",
-        resolve: "deepseek/deepseek-v4-flash",
-        openRouterResolve: "openrouter/~deepseek/deepseek-v4-flash-latest",
+        resolve: "deepseek/deepseek-flash",
+        openRouterResolve: "openrouter/deepseek/deepseek-v4.1-flash",
       },
       // legacy aliases — deepseek retires these on 2026-07-24; transparently
       // upgrade existing users to the v4 family via the fallback chain.
@@ -394,8 +397,8 @@ export const providers = {
       },
       "gpt-sol": {
         displayName: "GPT Sol",
-        resolve: "opencode/gpt-5.6-sol",
-        openRouterResolve: "openrouter/openai/gpt-5.6-sol",
+        resolve: "opencode/gpt-6-sol",
+        openRouterResolve: "openrouter/openai/gpt-6-sol",
         subagentModel: "gpt-terra",
       },
       "gpt-terra": {
@@ -405,8 +408,8 @@ export const providers = {
       },
       "gpt-luna": {
         displayName: "GPT Luna",
-        resolve: "opencode/gpt-5.6-luna",
-        openRouterResolve: "openrouter/openai/gpt-5.6-luna",
+        resolve: "opencode/gpt-6-luna",
+        openRouterResolve: "openrouter/openai/gpt-6-luna",
       },
       // see openai/gpt-pro — stays live on 5.5 Pro.
       "gpt-pro": {
@@ -460,8 +463,8 @@ export const providers = {
       },
       grok: {
         displayName: "Grok",
-        resolve: "opencode/grok-4.6",
-        openRouterResolve: "openrouter/x-ai/grok-4.6",
+        resolve: "opencode/grok-4.7",
+        openRouterResolve: "openrouter/x-ai/grok-4.7",
       },
       "kimi-k3": {
         displayName: "Kimi K3",
@@ -594,8 +597,8 @@ export const providers = {
       // across funding paths.
       "gpt-sol": {
         displayName: "GPT Sol",
-        resolve: "openrouter/openai/gpt-5.6-sol",
-        openRouterResolve: "openrouter/openai/gpt-5.6-sol",
+        resolve: "openrouter/openai/gpt-6-sol",
+        openRouterResolve: "openrouter/openai/gpt-6-sol",
         subagentModel: "gpt-terra",
       },
       "gpt-terra": {
@@ -605,8 +608,8 @@ export const providers = {
       },
       "gpt-luna": {
         displayName: "GPT Luna",
-        resolve: "openrouter/openai/gpt-5.6-luna",
-        openRouterResolve: "openrouter/openai/gpt-5.6-luna",
+        resolve: "openrouter/openai/gpt-6-luna",
+        openRouterResolve: "openrouter/openai/gpt-6-luna",
       },
       // see openai/gpt-pro — stays live on 5.5 Pro.
       "gpt-pro": {
@@ -665,8 +668,8 @@ export const providers = {
       },
       grok: {
         displayName: "Grok",
-        resolve: "openrouter/x-ai/grok-4.6",
-        openRouterResolve: "openrouter/x-ai/grok-4.6",
+        resolve: "openrouter/x-ai/grok-4.7",
+        openRouterResolve: "openrouter/x-ai/grok-4.7",
       },
       // dated pin + rolling pointer — see deepseek provider for the fork trap.
       "deepseek-pro": {
@@ -676,8 +679,8 @@ export const providers = {
       },
       "deepseek-flash": {
         displayName: "DeepSeek Flash",
-        resolve: "openrouter/~deepseek/deepseek-v4-flash-latest",
-        openRouterResolve: "openrouter/~deepseek/deepseek-v4-flash-latest",
+        resolve: "openrouter/deepseek/deepseek-v4.1-flash",
+        openRouterResolve: "openrouter/deepseek/deepseek-v4.1-flash",
       },
       // legacy alias — deepseek retires this on 2026-07-24; transparently
       // upgrade existing users to the v4 family via the fallback chain.
@@ -724,7 +727,7 @@ export const providers = {
     models: {
       "claude-opus": {
         displayName: "Claude Opus",
-        resolve: "vercel/anthropic/claude-opus-5",
+        resolve: "vercel/anthropic/claude-opus-5.5",
         preferred: true,
         subagentModel: "claude-sonnet",
       },
@@ -743,7 +746,7 @@ export const providers = {
       },
       "gpt-sol": {
         displayName: "GPT Sol",
-        resolve: "vercel/openai/gpt-5.6-sol",
+        resolve: "vercel/openai/gpt-6-sol",
         subagentModel: "gpt-terra",
       },
       "gpt-terra": {
@@ -752,7 +755,7 @@ export const providers = {
       },
       "gpt-luna": {
         displayName: "GPT Luna",
-        resolve: "vercel/openai/gpt-5.6-luna",
+        resolve: "vercel/openai/gpt-6-luna",
       },
       "gemini-pro": {
         displayName: "Gemini Pro",
@@ -768,7 +771,7 @@ export const providers = {
       },
       "deepseek-flash": {
         displayName: "DeepSeek Flash",
-        resolve: "vercel/deepseek/deepseek-v4-flash",
+        resolve: "vercel/deepseek/deepseek-v4.1-flash",
       },
       "kimi-k3": {
         displayName: "Kimi K3",

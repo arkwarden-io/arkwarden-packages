@@ -165,8 +165,9 @@ const RESOURCE_TYPE_RE = /^[a-z][a-z0-9]*(_[a-z0-9]+)+$/;
 // The first segment is a Terraform attribute or block name, always snake_case.
 // A later segment may be a MAP KEY the user chose — `tags.Owner`,
 // `tags.cost-center` — which Terraform does not case-fold, so rejecting them made
-// the commonest tagging policy unauthorable. Both emitters quote each segment
-// (`parent["Owner"]`), so nothing downstream reads a segment as an identifier.
+// the commonest tagging policy unauthorable. The Rego emitter quotes each segment
+// (`parent["Owner"]`); the tfpolicy emitter writes a traversal (`attrs.tags.Owner`),
+// which HCL accepts for this character set (identifiers may contain `-`).
 const ATTRIBUTE_RE = /^[a-z_][a-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_-]*)*$/;
 
 /** Structural errors, in the same order and wording class as the engine's. */
@@ -187,6 +188,10 @@ export function validateSpec(spec: PolicyRuleSpec): string[] {
       `theme '${spec.theme}' is not a crosswalk theme — pick one of: ${CROSSWALK_THEMES.join(", ")}`,
     );
   if (!SEVERITY_SET.has(spec.severity)) errs.push(`severity '${spec.severity}' is not a severity`);
+  // REQUIRED and never defaulted (see PolicyRuleSpec.when_absent): an unset one
+  // would be read as "compliant" by omission, the looser answer.
+  if (spec.when_absent !== "violation" && spec.when_absent !== "compliant")
+    errs.push(`when_absent '${spec.when_absent}' must be 'violation' or 'compliant'`);
 
   const op = spec.operator;
   if (!(POLICY_OPERATORS as readonly string[]).includes(op)) {
@@ -199,6 +204,9 @@ export function validateSpec(spec: PolicyRuleSpec): string[] {
   } else if (LIST_OPERAND.has(op)) {
     if (!Array.isArray(v) || v.length === 0)
       errs.push(`operator '${op}' needs a non-empty list value`);
+    // an object element never equals a planned scalar, so `not_in` would never fire.
+    else if (!v.every((x) => ["string", "number", "boolean"].includes(typeof x)))
+      errs.push(`operator '${op}' needs a list of strings, numbers or booleans`);
   } else if (SCALAR_OPERAND.has(op)) {
     if (v === undefined || Array.isArray(v)) errs.push(`operator '${op}' needs a scalar value`);
     else if (NUMERIC_OPERAND.has(op) && typeof v !== "number")
