@@ -162,7 +162,12 @@ function compiledPattern(pattern: string): RegExp | null {
 
 const ID_RE = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 const RESOURCE_TYPE_RE = /^[a-z][a-z0-9]*(_[a-z0-9]+)+$/;
-const ATTRIBUTE_RE = /^[a-z_][a-z0-9_]*(\.[a-z_][a-z0-9_]*)*$/;
+// The first segment is a Terraform attribute or block name, always snake_case.
+// A later segment may be a MAP KEY the user chose — `tags.Owner`,
+// `tags.cost-center` — which Terraform does not case-fold, so rejecting them made
+// the commonest tagging policy unauthorable. Both emitters quote each segment
+// (`parent["Owner"]`), so nothing downstream reads a segment as an identifier.
+const ATTRIBUTE_RE = /^[a-z_][a-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_-]*)*$/;
 
 /** Structural errors, in the same order and wording class as the engine's. */
 export function validateSpec(spec: PolicyRuleSpec): string[] {

@@ -111,6 +111,30 @@ const base: PolicyRuleSpec = {
   message: "Set the algorithm to AES256.",
 };
 
+describe("attribute paths", () => {
+  it("accepts a user-chosen map key after the first segment — tags.Owner, tags.cost-center", () => {
+    for (const attribute of ["tags.Owner", "tags.cost-center", "tags.CostCenter_2"]) {
+      expect(validateSpec({ ...base, attribute }), attribute).toEqual([]);
+    }
+  });
+
+  it("still requires a snake_case Terraform name first, and no empty or dotted-away segment", () => {
+    for (const attribute of ["Tags.owner", "tags.", "tags..owner", "tags.-owner", "tags.a/b"]) {
+      expect(validateSpec({ ...base, attribute }).join(" "), attribute).toContain(
+        "is not a dotted attribute path",
+      );
+    }
+  });
+
+  it("evaluates a case-sensitive map key exactly as written", () => {
+    const { value: _value, ...rest } = base;
+    const spec: PolicyRuleSpec = { ...rest, attribute: "tags.Owner", operator: "non_empty" };
+    expect(evaluateSpec(spec, { tags: { Owner: "platform" } }).violates).toBe(false);
+    expect(evaluateSpec(spec, { tags: { owner: "platform" } }).violates).toBe(true);
+    expect(selfTestSpec(spec).passed).toBe(true);
+  });
+});
+
 describe("vocabularies come from the shared packages", () => {
   it("accepts every crosswalk theme", () => {
     for (const theme of CROSSWALK_THEMES) {
