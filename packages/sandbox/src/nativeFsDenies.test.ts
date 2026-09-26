@@ -28,8 +28,29 @@ function opencodeDenies(rules: Record<string, "deny">, path: string): boolean {
   return Object.keys(rules).some((p) => opencodeMatches(p, path));
 }
 
-/** Interpret Claude's gitignore-style globs: `**` recursive, `*` within a segment. */
-function claudeGlobMatches(glob: string, path: string): boolean {
+/** Where a single-`/` rule anchors in this model. Claude resolves `/x` against
+ *  the settings source (the settings file's directory, or the project) — never
+ *  the filesystem root — so any non-root directory models it faithfully. */
+const CLAUDE_SETTINGS_SOURCE = "/settings-source";
+
+/** A filesystem path as Claude matches it: POSIX separators, and a Windows
+ *  drive becomes a lower-case leading segment (`C:\Users` → `/c/Users`). */
+function claudeMatchPath(path: string): string {
+  return path
+    .replace(/\\/g, "/")
+    .replace(/^([A-Za-z]):/, (_, drive: string) => `/${drive.toLowerCase()}`);
+}
+
+/** Interpret Claude's gitignore-style globs: `**` recursive, `*` within a
+ *  segment. `//x` is the absolute path `/x`; `/x` is relative to the settings
+ *  source; anything else is relative to the working directory, and is matched
+ *  against the cwd-relative paths the `.git` cases pass. */
+function claudeGlobMatches(rule: string, path: string): boolean {
+  const glob = rule.startsWith("//")
+    ? rule.slice(1)
+    : rule.startsWith("/")
+      ? `${CLAUDE_SETTINGS_SOURCE}${rule}`
+      : rule;
   const re = new RegExp(
     `^${glob
       .replace(/[.+?^${}()|[\]\\]/g, "\\$&")
@@ -38,7 +59,7 @@ function claudeGlobMatches(glob: string, path: string): boolean {
       .replace(/\*\*/g, ".*")
       .replace(/(?<![.*])\*(?!\*)/g, "[^/]*")}$`,
   );
-  return re.test(path);
+  return re.test(claudeMatchPath(path));
 }
 /** `Tool(pattern)` entries → does any entry for `tool` match `path`? */
 function claudeDenies(entries: string[], tool: string, path: string): boolean {
@@ -100,7 +121,7 @@ describe("OpenCode narrow .git read deny", () => {
 });
 
 describe("Claude blanket .git write deny", () => {
-  it("covers BOTH write-capable tools — a Write-only deny lets Edit plant a hook, and vice versa", () => {
+  it("covers Edit — the rule Claude consults for every built-in file-editing tool, Write included — plus Write", () => {
     const tools = new Set(GIT_NATIVE_WRITE_DENY_CLAUDE.map((e) => e.slice(0, e.indexOf("("))));
     expect([...tools].sort()).toEqual(["Edit", "Write"]);
   });
@@ -152,12 +173,23 @@ describe("harnessTmpdirWriteDenyClaude", () => {
     }
   });
 
-  it("emits both the single- and double-slash forms, and normalises Windows separators + a trailing slash", () => {
+  it("anchors at the filesystem root with `//` — a single `/` would anchor at the settings source", () => {
+    const entries = harnessTmpdirWriteDenyClaude("/tmp/run-abc");
+    expect(entries).toContain("Edit(//tmp/run-abc/infraweaver-*)");
+    expect(entries.some((e) => /^[A-Za-z]+\(\/[^/]/.test(e))).toBe(false);
+  });
+
+  it("emits the Windows tmpdir in Claude's POSIX form (`//c/...`, lower-case drive), without a doubled trailing separator", () => {
     const entries = harnessTmpdirWriteDenyClaude("C:\\Temp\\run-abc\\");
-    expect(entries).toContain("Edit(C:/Temp/run-abc/infraweaver-*)");
-    expect(entries).toContain("Edit(/C:/Temp/run-abc/infraweaver-*)");
+    expect(entries).toContain("Edit(//c/Temp/run-abc/infraweaver-*)");
     expect(entries.some((e) => e.includes("\\"))).toBe(false);
     expect(entries.some((e) => e.includes("//infraweaver"))).toBe(false);
+    for (const tool of ["Edit", "Write", "MultiEdit", "NotebookEdit"]) {
+      expect(claudeDenies(entries, tool, "C:\\Temp\\run-abc\\infraweaver-pretool-gate.mjs")).toBe(
+        true,
+      );
+      expect(claudeDenies(entries, tool, "C:\\Temp\\run-abc\\screenshot.png")).toBe(false);
+    }
   });
 });
 
@@ -195,8 +227,23 @@ describe("runnerHomeWriteDenyClaude", () => {
     expect(claudeDenies(entries, "Write", "/home/runner/notes.txt")).toBe(false);
   });
 
+  it("emits absolute `//` rules — `Edit(/home/runner/.bashrc)` would anchor at the settings source, not $HOME", () => {
+    const entries = runnerHomeWriteDenyClaude("/home/runner");
+    expect(entries).toContain("Edit(//home/runner/.bashrc)");
+    expect(entries).not.toContain("Edit(/home/runner/.bashrc)");
+    expect(claudeDenies(["Edit(/home/runner/.bashrc)"], "Edit", "/home/runner/.bashrc")).toBe(
+      false,
+    );
+  });
+
   it("does not double up the separator when $HOME already ends in one", () => {
     const entries = runnerHomeWriteDenyClaude("/home/runner/");
-    expect(entries.some((e) => e.includes("//"))).toBe(false);
+    expect(entries.some((e) => e.slice(e.indexOf("(") + 3).includes("//"))).toBe(false);
+  });
+
+  it("emits a Windows $HOME in Claude's POSIX form (`//c/...`, lower-case drive)", () => {
+    const entries = runnerHomeWriteDenyClaude("C:\\Users\\runneradmin\\");
+    expect(entries).toContain("Edit(//c/Users/runneradmin/.gitconfig)");
+    expect(claudeDenies(entries, "Edit", "C:\\Users\\runneradmin\\.ssh\\config")).toBe(true);
   });
 });

@@ -33,6 +33,10 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from "node:pat
 // valid through esbuild bundling and minification.
 const globToRegex = ${globToRegex.toString()};
 
+function isGlobList(globs) {
+  return Array.isArray(globs) && globs.every((g) => typeof g === "string");
+}
+
 function matchesAny(path, globs) {
   if (!Array.isArray(globs)) return false;
   return globs.some((g) => globToRegex(g).test(path));
@@ -58,13 +62,19 @@ function denyMatches(path, globs) {
  * ("link" -> "../outside") would produce a repo-relative path that passes every
  * glob while the write itself lands outside the work tree — where the push-time
  * guardrails can never see it, because \`git diff\` does not report it.
+ *
+ * The NATIVE realpath, because the JS one only follows symlinks: on Windows it
+ * leaves an 8.3 short name (\`PRODUC~1\`) and the caller's letter case as typed,
+ * so \`PRODUC~1/main.tf\` would reach the globs as a path no protected glob names
+ * while the write lands in \`production/\`. Every existence probe of the walk
+ * goes through this one call, so the ENOENT fallback sees the same resolver.
  */
 function realDeepest(p) {
   let current = resolve(p);
   const trailing = [];
   for (;;) {
     try {
-      const real = realpathSync(current);
+      const real = realpathSync.native(current);
       return trailing.length === 0 ? real : join(real, ...trailing.slice().reverse());
     } catch {
       const parent = dirname(current);
@@ -111,6 +121,16 @@ function refuseWrite(policy, rawPath, root) {
     return "write blocked (protected-paths guardrail): '" + rawPath +
       "' resolves outside the repository workspace. Write only inside the checkout.";
   }
+  // A deny-list that is not a list of globs cannot be checked, and reading it
+  // as empty would turn an unusable policy into a pass.
+  if (!isGlobList(policy.protected)) {
+    return "write blocked (protected-paths guardrail): '" + rel +
+      "' cannot be checked because the write policy's protected_paths list is malformed. No write is allowed until the policy is fixed.";
+  }
+  if (!isGlobList(policy.vendored)) {
+    return "write blocked (read-only module guardrail): '" + rel +
+      "' cannot be checked because the write policy's vendored-module list is malformed. No write is allowed until the policy is fixed.";
+  }
   if (denyMatches(rel, policy.protected)) {
     return "write blocked (protected-paths guardrail): '" + rel +
       "' matches the protected_paths globs [" + (policy.protected || []).join(", ") +
@@ -121,11 +141,12 @@ function refuseWrite(policy, rawPath, root) {
       "' is FETCHED module code under the local module cache, which is read-only. " +
       "Fix a module-internal concern at the CALL SITE via the module's inputs, never by editing the vendored copy.";
   }
-  if (!Array.isArray(policy.allowed) || !matchesAny(rel, policy.allowed)) {
+  if (!isGlobList(policy.allowed) || !matchesAny(rel, policy.allowed)) {
     // The refusal message must be buildable from a MALFORMED allow-list too: a
-    // string here (\`"allowed": "**/*.tf"\`) has no .join, and a throw inside the
-    // hook is the one outcome that is neither a refusal nor an allow.
-    const allowed = Array.isArray(policy.allowed) ? policy.allowed : [];
+    // string here (\`"allowed": "**/*.tf"\`) has no .join, a null element throws
+    // inside globToRegex, and a throw inside the hook is the one outcome that is
+    // neither a refusal nor an allow.
+    const allowed = isGlobList(policy.allowed) ? policy.allowed : [];
     return "write blocked (Terraform-only guardrail): '" + rel +
       "' is outside the allowed paths [" + allowed.join(", ") +
       "]. " + policy.mode + " must only touch Terraform files — keep the change to those.";

@@ -93,21 +93,30 @@ export const GIT_NATIVE_READ_DENY_CLAUDE: string[] = CLAUDE_READ_TOOLS.map(
  * intercepts, so a harness-file deny can't be dodged via an alternate tool. */
 const CLAUDE_ALL_WRITE_TOOLS = ["Edit", "Write", "MultiEdit", "NotebookEdit"] as const;
 
+/** An absolute filesystem directory as a Claude permission-rule prefix. A rule
+ * path with ONE leading `/` anchors at the settings source (the directory of
+ * the settings file, or the project), not the filesystem root — only `//` is
+ * absolute. Windows paths are matched in POSIX form with a lower-case drive
+ * (`C:\Temp` → `/c/Temp`), so the rule is `//c/Temp`. Trailing separators are
+ * dropped so the caller can append `/<target>`. */
+function claudeAbsoluteDir(dir: string): string {
+  const posix = dir
+    .replace(/\\/g, "/")
+    .replace(/\/+$/, "")
+    .replace(/^([A-Za-z]):/, (_, drive: string) => `/${drive.toLowerCase()}`);
+  return `/${posix}`;
+}
+
 /** Claude `permissions.deny` entries protecting the harness-owned files in the
  * per-run tmpdir (`infraweaver-*`: the PreToolUse gate script, the Stop hook
  * script, the write-policy JSON, the flag settings). The tmpdir doubles as the
  * agent's $HOME, so these paths are discoverable; the hook scripts are
  * re-executed by claude-code with the full process env, which makes
- * overwriting one arbitrary command execution outside every other deny. Both
- * single- and double-slash forms are emitted, mirroring the secretDenyPaths
- * pattern in buildManagedSettings. */
+ * overwriting one arbitrary command execution outside every other deny. */
 export function harnessTmpdirWriteDenyClaude(tmpdir: string | undefined): string[] {
   if (!tmpdir) return [];
-  const dir = tmpdir.replace(/\\/g, "/").replace(/\/+$/, "");
-  return CLAUDE_ALL_WRITE_TOOLS.flatMap((tool) => [
-    `${tool}(${dir}/infraweaver-*)`,
-    `${tool}(/${dir}/infraweaver-*)`,
-  ]);
+  const dir = claudeAbsoluteDir(tmpdir);
+  return CLAUDE_ALL_WRITE_TOOLS.map((tool) => `${tool}(${dir}/infraweaver-*)`);
 }
 
 /** Out-of-workspace files/dirs (relative to the runner's real $HOME) whose
@@ -142,7 +151,7 @@ const RUNNER_HOME_WRITE_TARGETS = [
  * for native tools. Returns [] when the runner $HOME is unknown. */
 export function runnerHomeWriteDenyClaude(runnerHome: string | undefined): string[] {
   if (!runnerHome) return [];
-  const home = runnerHome.replace(/[/\\]+$/, "");
+  const home = claudeAbsoluteDir(runnerHome);
   return RUNNER_HOME_WRITE_TARGETS.flatMap((target) =>
     CLAUDE_WRITE_TOOLS.map((tool) => `${tool}(${home}/${target})`),
   );

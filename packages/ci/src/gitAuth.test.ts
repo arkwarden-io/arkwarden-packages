@@ -132,6 +132,26 @@ describe("resolveGit / verifyGitBinary", () => {
     expect(spawnMock).not.toHaveBeenCalled();
   });
 
+  it("verifiedGitPath() returns the realpath pinned by resolveGit()", async () => {
+    const { gitAuth } = await loadReadyGitAuth();
+    expect(gitAuth.verifiedGitPath()).toBe("/usr/libexec/git-core/git");
+    // re-hashes the pinned path on each call rather than trusting the cache
+    expect(readFileSyncMock).toHaveBeenLastCalledWith("/usr/libexec/git-core/git");
+    // and never re-resolves from PATH
+    expect(execSyncMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("verifiedGitPath() throws before resolveGit()", async () => {
+    const gitAuth = await loadGitAuth();
+    expect(() => gitAuth.verifiedGitPath()).toThrow(/git binary not initialized/);
+  });
+
+  it("verifiedGitPath() throws when the binary hash changed since startup", async () => {
+    const { gitAuth } = await loadReadyGitAuth();
+    readFileSyncMock.mockReturnValue(Buffer.from("tampered-binary-bytes"));
+    expect(() => gitAuth.verifiedGitPath()).toThrow(/git binary tampered/);
+  });
+
   it("$git refuses to run before setGitAuthServer()", async () => {
     const gitAuth = await loadGitAuth();
     execSyncMock.mockReturnValueOnce("/usr/bin/git\n");

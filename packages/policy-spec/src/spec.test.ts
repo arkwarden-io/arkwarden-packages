@@ -250,6 +250,17 @@ describe("path resolution is universal over lists", () => {
     expect(resolvePath({ a: null }, "a")).toEqual([]);
   });
 
+  it("resolves own keys only — an inherited Object.prototype member is absent, as it is in Rego", () => {
+    for (const key of ["toString", "constructor", "hasOwnProperty", "__proto__"]) {
+      expect(resolvePath({ tags: {} }, `tags.${key}`), key).toEqual([]);
+      const { value: _value, ...rest } = base;
+      const spec: PolicyRuleSpec = { ...rest, attribute: `tags.${key}`, operator: "present" };
+      expect(validateSpec(spec), key).toEqual([]);
+      expect(evaluateSpec(spec, { tags: {} }).violates, key).toBe(true);
+    }
+    expect(resolvePath({ tags: { toString: "x" } }, "tags.toString")).toEqual(["x"]);
+  });
+
   it("decides an absent attribute with when_absent, never a guess", () => {
     expect(evaluateSpec({ ...base, when_absent: "violation" }, {}).violates).toBe(true);
     expect(evaluateSpec({ ...base, when_absent: "compliant" }, {}).violates).toBe(false);

@@ -39,6 +39,7 @@ jobs:
             build
             ci
             chore
+            style
             revert
           requireScope: false
           # `feat(models)!: …` is how a breaking change is declared; keep it parseable.

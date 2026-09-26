@@ -81,7 +81,7 @@ describe("resolveModelSlug", () => {
   });
 
   it("resolves a Vercel AI Gateway alias to the gateway's own nested id", () => {
-    expect(resolveModelSlug("vercel/claude-opus")).toBe("vercel/anthropic/claude-opus-5.5");
+    expect(resolveModelSlug("vercel/claude-opus")).toBe("vercel/anthropic/claude-opus-5");
     expect(getModelEnvVars("vercel/claude-opus")).toEqual(["AI_GATEWAY_API_KEY"]);
     // BYOK-only by design: no Router path may bill the wallet for gateway traffic.
     expect(resolveOpenRouterModel("vercel/claude-opus")).toBeUndefined();
@@ -235,6 +235,23 @@ describe("modelAliases registry", () => {
       // get the real model ID. format check doesn't apply.
       if (alias.routing) continue;
       expect(alias.resolve).toContain("/");
+    }
+  });
+
+  // an alias key must name the same model whichever route serves it; a newer
+  // generation is only reached by naming it explicitly. compares the raw
+  // `resolve` (not the fallback walk), since a route may be parked on a
+  // fallback without changing what the alias means.
+  it.each([
+    ["claude-opus", "claude-opus-5"],
+    ["gpt-sol", "gpt-6-sol"],
+    ["gpt-terra", "gpt-5.6-terra"],
+    ["gpt-luna", "gpt-6-luna"],
+  ])("%s resolves to %s on every route", (key, model) => {
+    const routes = modelAliases.filter((a) => a.slug === `${a.provider}/${key}`);
+    expect(routes.length).toBeGreaterThan(1);
+    for (const alias of routes) {
+      expect(alias.resolve.endsWith(`/${model}`), `${alias.slug} → ${alias.resolve}`).toBe(true);
     }
   });
 

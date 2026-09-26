@@ -32,9 +32,10 @@ signer and verifier reach the hashed bytes by different routes, is `core`'s.
 `attest/contentHash` is **gone** (2026-09-02). It stayed as a deprecated re-export of `core`'s
 until no consumer imported the old subpath — `packages/core/src/adoption.contract.test.ts` is what
 checks that across the sibling checkouts, and it is what failed the moment the last importer moved.
-Removing a published subpath is breaking for anyone still on it, so the commit that drops it
-carries a `BREAKING CHANGE` footer and release-please cuts the next minor rather than a patch.
-Import from `@infraweaver-io/core/contentHash`.
+Removing a published subpath is breaking for anyone still on it, but the commit that dropped it
+carried no `BREAKING CHANGE` footer, so it shipped as a patch: **attest 0.1.5** is the first
+version without the subpath. No known consumer imported it by then. Import from
+`@infraweaver-io/core/contentHash`.
 
 ## The two evidence tiers
 

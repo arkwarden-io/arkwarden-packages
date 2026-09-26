@@ -165,6 +165,7 @@ export const providers = {
       },
       // gpt-5.6's balanced mid-tier. selectable on its own and doubles as Sol's
       // cheaper lens-fanout subagent — replaces the old hidden gpt-5.4 target.
+      // GPT-6 ships no Terra tier on any route here yet, so this stays on 5.6.
       "gpt-terra": {
         displayName: "GPT Terra",
         resolve: "openai/gpt-5.6-terra",
@@ -401,6 +402,7 @@ export const providers = {
         openRouterResolve: "openrouter/openai/gpt-6-sol",
         subagentModel: "gpt-terra",
       },
+      // see openai/gpt-terra — no GPT-6 Terra tier yet, so this stays on 5.6.
       "gpt-terra": {
         displayName: "GPT Terra",
         resolve: "opencode/gpt-5.6-terra",
@@ -591,16 +593,17 @@ export const providers = {
         openRouterResolve: "openrouter/openai/gpt-6-astra",
         subagentModel: "gpt-sol",
       },
-      // pinned to the explicit gpt-5.6 tiers (not a `~openai/gpt-latest` rolling
-      // alias): after the Sol/Terra/Luna rename a rolling "mini" pointer no longer
-      // maps to Luna, so rolling aliases would silently diverge the chosen tiers
-      // across funding paths.
+      // pinned to explicit versioned ids (not the `~openai/gpt-<tier>-latest`
+      // rolling aliases): a rolling pointer moves when OpenRouter re-points it,
+      // not when this catalog does, so it would silently diverge the chosen
+      // tiers from the direct and Zen routes.
       "gpt-sol": {
         displayName: "GPT Sol",
         resolve: "openrouter/openai/gpt-6-sol",
         openRouterResolve: "openrouter/openai/gpt-6-sol",
         subagentModel: "gpt-terra",
       },
+      // see openai/gpt-terra — no GPT-6 Terra tier yet, so this stays on 5.6.
       "gpt-terra": {
         displayName: "GPT Terra",
         resolve: "openrouter/openai/gpt-5.6-terra",
@@ -716,7 +719,7 @@ export const providers = {
   vercel: provider({
     // Vercel AI Gateway — one key serves every model it fronts. model IDs use
     // the models.dev `vercel` catalog's own naming (dotted versions, e.g.
-    // `anthropic/claude-opus-5`), so a `resolve` here carries a nested slash
+    // `anthropic/claude-haiku-4.5`), so a `resolve` here carries a nested slash
     // the way OpenRouter ones do. deliberately no `openRouterResolve`: a
     // gateway pick is BYOK-only — silently rerouting it over the Router proxy
     // would bill the wallet for traffic the user pointed at their own gateway.
@@ -727,7 +730,7 @@ export const providers = {
     models: {
       "claude-opus": {
         displayName: "Claude Opus",
-        resolve: "vercel/anthropic/claude-opus-5.5",
+        resolve: "vercel/anthropic/claude-opus-5",
         preferred: true,
         subagentModel: "claude-sonnet",
       },
@@ -749,6 +752,7 @@ export const providers = {
         resolve: "vercel/openai/gpt-6-sol",
         subagentModel: "gpt-terra",
       },
+      // see openai/gpt-terra — no GPT-6 Terra tier yet, so this stays on 5.6.
       "gpt-terra": {
         displayName: "GPT Terra",
         resolve: "vercel/openai/gpt-5.6-terra",

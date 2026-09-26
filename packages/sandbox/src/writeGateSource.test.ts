@@ -1,4 +1,12 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -97,7 +105,9 @@ describe("refuseWrite — the order of the gates", () => {
   });
 
   it("keeps the allow-list case-SENSITIVE — failing closed there is an inconvenience, not a hole", () => {
-    expect(gate.refuseWrite(policy(), "main.TF", repo)).toMatch(/Terraform-only guardrail/);
+    // a file that does not exist yet: an EXISTING `main.tf` reached as `main.TF`
+    // resolves to its on-disk name on a case-insensitive filesystem, and is allowed.
+    expect(gate.refuseWrite(policy(), "new.TF", repo)).toMatch(/Terraform-only guardrail/);
   });
 
   it("refuses a path that escapes the workspace, lexically or via '..'", () => {
@@ -120,15 +130,22 @@ describe("refuseWrite — the order of the gates", () => {
     expect(gate.refuseWrite(policy({ allowed: "**/*.tf" }), "main.tf", repo)).toMatch(
       /Terraform-only guardrail/,
     );
+    expect(gate.refuseWrite(policy({ allowed: ["**/*.tf", null] }), "main.tf", repo)).toMatch(
+      /Terraform-only guardrail/,
+    );
   });
 
-  it("treats a malformed deny-list as empty rather than throwing — the allow-list still decides", () => {
-    expect(
-      gate.refuseWrite(policy({ protected: "prod/**", vendored: 42 }), "main.tf", repo),
-    ).toBeNull();
-    expect(
-      gate.refuseWrite(policy({ protected: undefined, vendored: undefined }), "README.md", repo),
-    ).toMatch(/Terraform-only/);
+  it("FAILS CLOSED when a deny-list is missing or malformed — refused, never read as empty, never a throw", () => {
+    for (const bad of ["prod/**", 42, undefined, null, { 0: "prod/**" }, ["prod/**", null]]) {
+      expect(gate.refuseWrite(policy({ protected: bad }), "main.tf", repo), String(bad)).toMatch(
+        /protected-paths guardrail.*protected_paths list is malformed/,
+      );
+      expect(gate.refuseWrite(policy({ vendored: bad }), "main.tf", repo), String(bad)).toMatch(
+        /read-only module guardrail.*vendored-module list is malformed/,
+      );
+    }
+    // an EMPTY list is well-formed: nothing is denied, the allow-list decides
+    expect(gate.refuseWrite(policy({ protected: [], vendored: [] }), "main.tf", repo)).toBeNull();
   });
 });
 
@@ -162,6 +179,23 @@ describe("repoRelativePath — the symlink and drive cases the lexical resolver 
     expect(gate.refuseWrite(policy(), "link/x.tf", repo)).toMatch(
       /outside the repository workspace/,
     );
+  });
+
+  it("canonicalises a Windows 8.3 short name, so `PRODUC~1/` cannot dodge a `production/**` deny", (ctx) => {
+    // The JS realpath leaves `PRODUC~1` as typed; only the native one expands it.
+    // Short names exist only on Windows volumes that generate them, so elsewhere
+    // the case is unverifiable here rather than falsely green.
+    mkdirSync(join(repo, "production"), { recursive: true });
+    const short = join(repo, "PRODUC~1");
+    if (
+      !existsSync(short) ||
+      realpathSync.native(short) !== realpathSync.native(join(repo, "production"))
+    )
+      ctx.skip();
+    expect(gate.repoRelativePath("PRODUC~1/new.tf", repo)).toBe("production/new.tf");
+    expect(
+      gate.refuseWrite(policy({ protected: ["production/**"] }), "PRODUC~1/main.tf", repo),
+    ).toMatch(/protected-paths guardrail/);
   });
 
   it("resolves through the deepest EXISTING ancestor for a file that does not exist yet", () => {

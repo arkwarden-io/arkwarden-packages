@@ -12,7 +12,7 @@ anything with a wider blast radius moves.
 |---|---|
 | `diffCoverage` | `DiffLineRange`, `DiffCoverageState`, `parseDiffTocEntries`, `createDiffCoverageState`, `recordDiffReadFromToolUse`, `getDiffCoverageBreakdown`, `renderDiffCoverageBreakdown`, `countLines`, `countLinesInRanges` |
 | `rangeDiff` | `computeIncrementalDiff`, `postProcessRangeDiff` |
-| `gitAuth` | `resolveGit`, `setGitAuthServer`, `$git`, `$gitFetchWithDeepen` |
+| `gitAuth` | `resolveGit`, `verifiedGitPath`, `setGitAuthServer`, `$git`, `$gitFetchWithDeepen` |
 | `gitAuthServer` | `GitAuthServer`, `startGitAuthServer` |
 | `progressComment` | `ProgressCommentType`, `ProgressComment`, `parseProgressComment`, `getProgressComment`, `updateProgressComment`, `deleteProgressCommentApi`, `CreateProgressCommentTarget`, `createLeapingProgressComment` |
 

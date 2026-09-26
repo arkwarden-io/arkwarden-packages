@@ -241,6 +241,9 @@ export function resolvePath(root: unknown, path: string): unknown[] {
     for (const node of level) {
       for (const member of node !== null && Array.isArray(node) ? node : [node]) {
         if (member === null || typeof member !== "object") continue;
+        // Own keys only: `tags.toString` must resolve to nothing, as it does in
+        // the emitted Rego, not to an inherited Object.prototype method.
+        if (!Object.hasOwn(member, segment)) continue;
         const child = (member as Record<string, unknown>)[segment];
         if (child === undefined) continue;
         next.push(child);

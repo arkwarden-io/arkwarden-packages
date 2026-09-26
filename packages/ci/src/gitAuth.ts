@@ -90,6 +90,16 @@ function verifyGitBinary(): string {
   return gitBinary.path;
 }
 
+/**
+ * the git binary pinned by resolveGit(), re-hashed on every call. for callers
+ * that spawn git outside $git() (e.g. after untrusted code has run) and must
+ * not re-resolve it from PATH. throws when resolveGit() has not run or the
+ * binary no longer matches its startup hash.
+ */
+export function verifiedGitPath(): string {
+  return verifyGitBinary();
+}
+
 // --- auth server ---
 
 let authServer: GitAuthServer | undefined;
