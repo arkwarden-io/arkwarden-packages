@@ -24,13 +24,48 @@ import {
   CONVENTION_VERDICTS,
   EQUIVALENCE_VERDICTS,
   POSTURES,
+  REVIEW_GATE_VERDICTS,
+  type ReviewGateVerdict,
   RUN_MODES,
   RUN_STATUSES,
   SEVERITIES,
+  type Severity,
   STANDARDS_BANDS,
   SUPPRESSION_SOURCES,
 } from "./enums.ts";
 import { WIRE_LIMITS } from "./limits.ts";
+
+/** One finding a pull request introduced, as listed in {@link ReviewBlock}. */
+export type ReviewFinding = {
+  rule_id: string;
+  severity: Severity;
+  file: string;
+  resource?: string;
+};
+
+/**
+ * The optional `run.review` block a pull-request review run reports: what the
+ * PR introduced, resolved and left unchanged, measured base against head, and
+ * what the review posted. It is PR-scoped, so a consumer must never fold it into
+ * the repository's findings or posture. Every count is a non-negative integer.
+ * `introduced_findings` is capped at `WIRE_LIMITS.review_findings`, while
+ * `introduced` stays the true count. The PR itself is the run's `pr_number`.
+ */
+export type ReviewBlock = {
+  base_sha: string;
+  head_sha: string;
+  introduced: number;
+  resolved: number;
+  unchanged: number;
+  /** Null when the gate was not evaluated — never read that as a pass. */
+  gate: ReviewGateVerdict | null;
+  comments_posted: number;
+  comments_withheld: number;
+  suggestions_proven: number;
+  suggestions_unproven: number;
+  review_url?: string;
+  introduced_findings: ReviewFinding[];
+};
 
 /** Every key each object on the wire may carry, sorted the way it is emitted.
  *  Reached by consumers through {@link reportWireContract}'s `fields`, which is
@@ -58,6 +93,7 @@ const WIRE_FIELDS = Object.freeze({
     "duration_ms",
     "engine_crosswalk_version",
     "refactor",
+    "review",
   ],
   finding: [
     "concern_id",
@@ -88,6 +124,28 @@ const WIRE_FIELDS = Object.freeze({
     "module_source",
     "module_version",
   ],
+  // A pull-request review run's delta, base against head. `satisfies` keeps the
+  // list and the exported type from naming different keys.
+  review: [
+    "base_sha",
+    "head_sha",
+    "introduced",
+    "resolved",
+    "unchanged",
+    "gate",
+    "comments_posted",
+    "comments_withheld",
+    "suggestions_proven",
+    "suggestions_unproven",
+    "review_url",
+    "introduced_findings",
+  ] as const satisfies readonly (keyof ReviewBlock)[],
+  review_finding: [
+    "rule_id",
+    "severity",
+    "file",
+    "resource",
+  ] as const satisfies readonly (keyof ReviewFinding)[],
   proven_fix: [
     "finding_type",
     "source",
@@ -174,6 +232,7 @@ export function reportWireContract(): Record<string, unknown> {
       equivalence_verdict: [...EQUIVALENCE_VERDICTS],
       convention_verdict: [...CONVENTION_VERDICTS],
       standards_band: [...STANDARDS_BANDS],
+      review_gate: [...REVIEW_GATE_VERDICTS],
     },
     $control_ids_comment: CONTROL_IDS_COMMENT,
     control_ids: [...CONTROL_IDS],

@@ -38,6 +38,16 @@ export const WIRE_LIMITS = Object.freeze({
   /** any standards-report text: a title, an evidence sentence, an inconclusive
    *  reason, the coverage-gap note. A rule row's `first.file` uses `file`. */
   standards_text: 1000,
+  /** introduced findings listed in a review run's `run.review` block. The block
+   *  is a summary of the PR's delta, not a second findings snapshot; its counts
+   *  stay exact when the list is cut. */
+  review_findings: 50,
+  /** a review finding's resource address. */
+  review_resource: 512,
+  /** the posted GitHub review's html url. */
+  review_url: 2048,
+  /** a commit sha, base or head. */
+  review_sha: 64,
 } as const);
 
 /** The character a truncated field ends with, so a reader can tell. */

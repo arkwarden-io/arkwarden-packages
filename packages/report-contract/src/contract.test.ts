@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { reportWireContract } from "./contract.ts";
+import { type ReviewBlock, type ReviewFinding, reportWireContract } from "./contract.ts";
 import { CONTROL_IDS } from "./controls.ts";
 import {
   ASSESSABILITIES,
   CONVENTION_VERDICTS,
   POSTURES,
+  REVIEW_GATE_VERDICTS,
   RUN_MODES,
   SEVERITIES,
   STANDARDS_BANDS,
@@ -25,8 +26,8 @@ describe("contract document", () => {
       fields: Record<string, string[]>;
       limits: Record<string, unknown>;
     };
-    expect(Object.keys(doc.enums)).toHaveLength(10);
-    expect(Object.keys(doc.fields)).toHaveLength(14);
+    expect(Object.keys(doc.enums)).toHaveLength(11);
+    expect(Object.keys(doc.fields)).toHaveLength(16);
     // +1 for the embedded $comment.
     expect(Object.keys(doc.limits)).toHaveLength(Object.keys(WIRE_LIMITS).length + 1);
   });
@@ -90,6 +91,50 @@ describe("contract document", () => {
     expect(fields.standards_summary).toEqual(expect.arrayContaining(["complete", "clean"]));
   });
 
+  it("carries the review block as an optional run sub-block, with the type's exact keys", () => {
+    const { fields, enums } = reportWireContract() as {
+      fields: Record<string, string[]>;
+      enums: Record<string, string[]>;
+    };
+    expect(fields.run).toContain("review");
+    // A fully populated block: its keys are the type's keys, so a field added to
+    // one and not the other fails here rather than blanking a PR page column.
+    const block: Required<ReviewBlock> = {
+      base_sha: "a",
+      head_sha: "b",
+      introduced: 1,
+      resolved: 0,
+      unchanged: 0,
+      gate: "fail",
+      comments_posted: 1,
+      comments_withheld: 0,
+      suggestions_proven: 0,
+      suggestions_unproven: 0,
+      review_url: "https://github.com/o/r/pull/1#pullrequestreview-1",
+      introduced_findings: [],
+    };
+    expect(fields.review).toEqual(Object.keys(block));
+    const finding: Required<ReviewFinding> = {
+      rule_id: "trivy:AVD-AWS-0088",
+      severity: "high",
+      file: "main.tf",
+      resource: "aws_s3_bucket.logs",
+    };
+    expect(fields.review_finding).toEqual(Object.keys(finding));
+    expect(enums.review_gate).toEqual([...REVIEW_GATE_VERDICTS]);
+  });
+
+  it("keeps an un-evaluated gate out of the verdict vocabulary", () => {
+    // `null` on the wire means the gate never ran. A third value such as
+    // "skipped" in the enum would invite a consumer to lump it with pass.
+    expect(REVIEW_GATE_VERDICTS).toEqual(["pass", "fail"]);
+  });
+
+  it("caps the introduced-findings list, not the counts", () => {
+    expect(WIRE_LIMITS.review_findings).toBe(50);
+    expect(WIRE_LIMITS.review_url).toBeGreaterThanOrEqual(WIRE_LIMITS.doc_url);
+  });
+
   it("keeps control ids sorted and unique — both sides join on this list", () => {
     expect([...CONTROL_IDS]).toEqual([...new Set(CONTROL_IDS)].sort());
     expect(CONTROL_IDS.length).toBeGreaterThan(100);
@@ -106,6 +151,13 @@ describe("enums", () => {
     // The Cloud's Postgres enum is ordered and the engine compares the sequence.
     expect(RUN_MODES[0]).toBe("remediate");
     expect(RUN_MODES).toEqual([...new Set(RUN_MODES)]);
+  });
+
+  it("appends the pull-request review mode rather than inserting it", () => {
+    // Appended after the last mode the Postgres enum already carried, because the
+    // enum only ever grows at its end.
+    expect(RUN_MODES.at(-2)).toBe("resolveconflicts");
+    expect(RUN_MODES.at(-1)).toBe("terraformcodereview");
   });
 });
 

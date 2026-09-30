@@ -58,7 +58,16 @@ export const RUN_MODES = [
   "incrementalreview",
   "addressreviews",
   "resolveconflicts",
+  "terraformcodereview",
 ] as const;
+
+/**
+ * A pull-request review run's gate verdict, evaluated over the findings the PR
+ * introduced. The wire carries `null` rather than a third value when the gate
+ * was not evaluated, so "no gate" can never be read as a pass.
+ */
+export const REVIEW_GATE_VERDICTS = ["pass", "fail"] as const;
+export type ReviewGateVerdict = (typeof REVIEW_GATE_VERDICTS)[number];
 
 /** Finding severity, worst-first — the order the array itself declares. */
 export const SEVERITIES = ["critical", "high", "medium", "low", "info"] as const;

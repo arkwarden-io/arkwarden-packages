@@ -4,11 +4,11 @@ The engine ⇄ Cloud ⇄ MCP report wire, declared once.
 
 | Module | What it is |
 |---|---|
-| `enums` | `POSTURES`, `RUN_MODES`, `RUN_STATUSES`, `SEVERITIES`, `CATEGORIES`, `ASSESSABILITIES`, `SUPPRESSION_SOURCES`, `EQUIVALENCE_VERDICTS`, and for the standards report `CONVENTION_VERDICTS` and `STANDARDS_BANDS` |
+| `enums` | `POSTURES`, `RUN_MODES`, `RUN_STATUSES`, `SEVERITIES`, `CATEGORIES`, `ASSESSABILITIES`, `SUPPRESSION_SOURCES`, `EQUIVALENCE_VERDICTS`, for the standards report `CONVENTION_VERDICTS` and `STANDARDS_BANDS`, and for a pull-request review run `REVIEW_GATE_VERDICTS` |
 | `posture` | `derivePosture` and the control-verdict rollup (`rollupVerdict`, `coerceAssessability`, `VERDICT_PRIORITY`) |
 | `controls` | `CONTROL_IDS` — the `compliance[]` join-key vocabulary |
 | `limits` | `WIRE_LIMITS`, `TRUNCATION_MARKER`, and `capWire` — which truncates to a cap AND leaves a `…`, so a clipped field cannot read as a whole one |
-| `contract` | `reportWireContract()` — the whole contract as one iterable document |
+| `contract` | `reportWireContract()` — the whole contract as one iterable document — and the `ReviewBlock` / `ReviewFinding` types of a review run's optional `run.review` block |
 
 Import by subpath. There is no barrel: every consumer names a module.
 

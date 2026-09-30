@@ -161,11 +161,11 @@ export const providers = {
         resolve: "openai/gpt-6-sol",
         openRouterResolve: "openrouter/openai/gpt-6-sol",
         preferred: true,
-        subagentModel: "gpt-terra",
       },
-      // gpt-5.6's balanced mid-tier. selectable on its own and doubles as Sol's
-      // cheaper lens-fanout subagent — replaces the old hidden gpt-5.4 target.
-      // GPT-6 ships no Terra tier on any route here yet, so this stays on 5.6.
+      // gpt-5.6's balanced mid-tier, selectable on its own. It is NOT Sol's
+      // subagent: GPT-6 Sol costs less per output token than 5.6 Terra, so Sol
+      // reviews with itself until a GPT-6 Terra ships. GPT-6 has no Terra tier
+      // on any route here yet, so this stays on 5.6.
       "gpt-terra": {
         displayName: "GPT Terra",
         resolve: "openai/gpt-5.6-terra",
@@ -400,7 +400,6 @@ export const providers = {
         displayName: "GPT Sol",
         resolve: "opencode/gpt-6-sol",
         openRouterResolve: "openrouter/openai/gpt-6-sol",
-        subagentModel: "gpt-terra",
       },
       // see openai/gpt-terra — no GPT-6 Terra tier yet, so this stays on 5.6.
       "gpt-terra": {
@@ -601,7 +600,6 @@ export const providers = {
         displayName: "GPT Sol",
         resolve: "openrouter/openai/gpt-6-sol",
         openRouterResolve: "openrouter/openai/gpt-6-sol",
-        subagentModel: "gpt-terra",
       },
       // see openai/gpt-terra — no GPT-6 Terra tier yet, so this stays on 5.6.
       "gpt-terra": {
@@ -750,7 +748,6 @@ export const providers = {
       "gpt-sol": {
         displayName: "GPT Sol",
         resolve: "vercel/openai/gpt-6-sol",
-        subagentModel: "gpt-terra",
       },
       // see openai/gpt-terra — no GPT-6 Terra tier yet, so this stays on 5.6.
       "gpt-terra": {

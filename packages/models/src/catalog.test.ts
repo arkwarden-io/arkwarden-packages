@@ -137,6 +137,19 @@ describe("resolveCliModel", () => {
   });
 });
 
+describe("subagent downshift", () => {
+  it("gives GPT Sol no subagent: 5.6 Terra costs more per output token than GPT-6 Sol", () => {
+    const sol = modelAliases.filter((a) => a.slug.endsWith("/gpt-sol"));
+    expect(sol.map((a) => a.slug).sort()).toEqual([
+      "openai/gpt-sol",
+      "opencode/gpt-sol",
+      "openrouter/gpt-sol",
+      "vercel/gpt-sol",
+    ]);
+    for (const a of sol) expect(a.subagentModel, a.slug).toBeUndefined();
+  });
+});
+
 describe("resolveDisplayAlias", () => {
   it("returns the alias itself for a non-deprecated slug", () => {
     const alias = resolveDisplayAlias("anthropic/claude-opus");
