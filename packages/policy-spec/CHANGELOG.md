@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.1.0](https://github.com/infraweaver-io/infraweaver-packages/compare/policy-spec-v1.0.2...policy-spec-v1.1.0) (2026-10-01)
+
+
+### Features
+
+* enhance attribute path validation and add related tests ([ec83872](https://github.com/infraweaver-io/infraweaver-packages/commit/ec83872f1909878f914a40f51b8a7481816d8d2f))
+* enhance gitAuth functionality with verifiedGitPath and improve path resolution in sandbox ([d1074fd](https://github.com/infraweaver-io/infraweaver-packages/commit/d1074fd5e97fdf112f079f0628aecf0c615112ec))
+* update model resolutions to reflect new versioning and enhance validation rules ([f25bc94](https://github.com/infraweaver-io/infraweaver-packages/commit/f25bc948d3b8f873aec5d636bb71ec22603a2398))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @infraweaver-io/report-contract bumped to 0.1.4
+
 ## [1.0.2](https://github.com/infraweaver-io/infraweaver-packages/compare/policy-spec-v1.0.1...policy-spec-v1.0.2) (2026-09-07)
 
 

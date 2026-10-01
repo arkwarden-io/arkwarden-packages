@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.1.6](https://github.com/infraweaver-io/infraweaver-packages/compare/attest-v0.1.5...attest-v0.1.6) (2026-10-01)
+
+
+### Features
+
+* add PR title validation workflow; update references to 'whetstone-action' ([a6c290b](https://github.com/infraweaver-io/infraweaver-packages/commit/a6c290b7e2f0bcdbbe87724eeaef4998d7cbfefe))
+* enhance gitAuth functionality with verifiedGitPath and improve path resolution in sandbox ([d1074fd](https://github.com/infraweaver-io/infraweaver-packages/commit/d1074fd5e97fdf112f079f0628aecf0c615112ec))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @infraweaver-io/core bumped to 0.1.4
+
 ## [0.1.5](https://github.com/infraweaver-io/infraweaver-packages/compare/attest-v0.1.4...attest-v0.1.5) (2026-09-07)
 
 

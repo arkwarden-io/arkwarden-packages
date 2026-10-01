@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.1.7](https://github.com/infraweaver-io/infraweaver-packages/compare/sandbox-v0.1.6...sandbox-v0.1.7) (2026-10-01)
+
+
+### Features
+
+* add windowsHide option to spawn for console window management on Windows ([ac7ba43](https://github.com/infraweaver-io/infraweaver-packages/commit/ac7ba43e933e73714b1be611155e0d5ec862a204))
+* enhance gitAuth functionality with verifiedGitPath and improve path resolution in sandbox ([d1074fd](https://github.com/infraweaver-io/infraweaver-packages/commit/d1074fd5e97fdf112f079f0628aecf0c615112ec))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @infraweaver-io/core bumped to 0.1.4
+
 ## [0.1.6](https://github.com/infraweaver-io/infraweaver-packages/compare/sandbox-v0.1.5...sandbox-v0.1.6) (2026-09-07)
 
 

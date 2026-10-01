@@ -1,6 +1,6 @@
 {
   "name": "@infraweaver-io/sandbox",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "Process supervision: bounded spawn with wall-clock and activity timeouts, process-group kill, signal teardown, and a safe synchronous shell primitive.",
   "license": "UNLICENSED",
   "author": "Gabriel Ignat",

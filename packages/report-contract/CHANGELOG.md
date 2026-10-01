@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.4](https://github.com/infraweaver-io/infraweaver-packages/compare/report-contract-v0.1.3...report-contract-v0.1.4) (2026-10-01)
+
+
+### Features
+
+* add review block and findings to report contract; enhance enums and limits for pull-request reviews ([bc3cef3](https://github.com/infraweaver-io/infraweaver-packages/commit/bc3cef318876867b79cfba7a5fb246217079f5d0))
+* enhance standards report with new enums and limits; add workflow linting ([0a47462](https://github.com/infraweaver-io/infraweaver-packages/commit/0a47462ab9400969da7e38f3f7b57961ef8ecc73))
+
 ## [0.1.3](https://github.com/infraweaver-io/infraweaver-packages/compare/report-contract-v0.1.2...report-contract-v0.1.3) (2026-09-01)
 
 

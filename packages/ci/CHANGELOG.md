@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.1.7](https://github.com/infraweaver-io/infraweaver-packages/compare/ci-v0.1.6...ci-v0.1.7) (2026-10-01)
+
+
+### Features
+
+* enhance gitAuth functionality with verifiedGitPath and improve path resolution in sandbox ([d1074fd](https://github.com/infraweaver-io/infraweaver-packages/commit/d1074fd5e97fdf112f079f0628aecf0c615112ec))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @infraweaver-io/core bumped to 0.1.4
+    * @infraweaver-io/sandbox bumped to 0.1.7
+
 ## [0.1.6](https://github.com/infraweaver-io/infraweaver-packages/compare/ci-v0.1.5...ci-v0.1.6) (2026-09-07)
 
 

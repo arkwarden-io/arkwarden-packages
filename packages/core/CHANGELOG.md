@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.4](https://github.com/infraweaver-io/infraweaver-packages/compare/core-v0.1.3...core-v0.1.4) (2026-10-01)
+
+
+### Features
+
+* add PR title validation workflow; update references to 'whetstone-action' ([a6c290b](https://github.com/infraweaver-io/infraweaver-packages/commit/a6c290b7e2f0bcdbbe87724eeaef4998d7cbfefe))
+
 ## [0.1.3](https://github.com/infraweaver-io/infraweaver-packages/compare/core-v0.1.2...core-v0.1.3) (2026-09-07)
 
 

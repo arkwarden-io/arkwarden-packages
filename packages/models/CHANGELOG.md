@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.5](https://github.com/infraweaver-io/infraweaver-packages/compare/models-v0.1.4...models-v0.1.5) (2026-10-01)
+
+
+### Features
+
+* add review block and findings to report contract; enhance enums and limits for pull-request reviews ([bc3cef3](https://github.com/infraweaver-io/infraweaver-packages/commit/bc3cef318876867b79cfba7a5fb246217079f5d0))
+* enhance gitAuth functionality with verifiedGitPath and improve path resolution in sandbox ([d1074fd](https://github.com/infraweaver-io/infraweaver-packages/commit/d1074fd5e97fdf112f079f0628aecf0c615112ec))
+* update model resolutions to reflect new versioning and enhance validation rules ([f25bc94](https://github.com/infraweaver-io/infraweaver-packages/commit/f25bc948d3b8f873aec5d636bb71ec22603a2398))
+
 ## [0.1.4](https://github.com/infraweaver-io/infraweaver-packages/compare/models-v0.1.3...models-v0.1.4) (2026-09-08)
 
 
