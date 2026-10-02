@@ -180,6 +180,8 @@ a test file mocking two sandbox modules through a barrel collides on a single sp
 second factory silently wins, and a partial factory over a barrel blanks out every other export
 for the graph under test. Subpaths keep mocking as precise as it is against local files. Each package maps `"./*"` to `dist/*.js`
 (source under the `@infraweaver-io/source` condition), so any module in `src/` is importable.
+`src/` is not published, so each manifest repeats the map in `publishConfig.exports` without that
+condition and pnpm swaps it in at pack time; `test/exports.contract.test.ts` keeps the two in step.
 
 **Do not re-export a package module from a local file just to rename it.** A file whose only content
 is `export { x } from "@infraweaver-io/core/x"` hides which dependency a module really has and gives

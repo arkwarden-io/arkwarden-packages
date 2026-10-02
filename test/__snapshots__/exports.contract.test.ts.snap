@@ -1,0 +1,414 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`published export surface > @infraweaver-io/attest/eidas 1`] = `
+[
+  "eidasSealFor",
+  "grantsEuPresumption",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/attest/envelope 1`] = `
+[
+  "buildSuppressionSummary",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/attest/keyless 1`] = `
+[
+  "buildInTotoStatement",
+  "keylessBundlePath",
+  "keylessSignStatement",
+  "keylessSigningEnabled",
+  "keylessSigningPossible",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/attest/keylessOidc 1`] = `
+[
+  "SIGSTORE_OIDC_AUDIENCE",
+  "fetchSigstoreOidcToken",
+  "keylessOidcAvailable",
+  "setOidcTokenFetcher",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/attest/signing 1`] = `
+[
+  "DEFAULT_KEY_LABEL",
+  "SIGNATURE_ALGORITHM",
+  "loadSigningKey",
+  "publicKeyFingerprint",
+  "signBytes",
+  "signatureMetadata",
+  "verifyBytes",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/attest/toolchainIntegrity 1`] = `
+[
+  "compromisedRelease",
+  "compromisedToolMessage",
+  "createToolchainIntegrity",
+  "parseToolVersion",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/attest/verifyEvidence 1`] = `
+[
+  "runVerifyEvidenceCli",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/ci/diffCoverage 1`] = `
+[
+  "countLines",
+  "countLinesInRanges",
+  "createDiffCoverageState",
+  "getDiffCoverageBreakdown",
+  "parseDiffTocEntries",
+  "recordDiffReadFromToolUse",
+  "renderDiffCoverageBreakdown",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/ci/gitAuth 1`] = `
+[
+  "$git",
+  "$gitFetchWithDeepen",
+  "resolveGit",
+  "setGitAuthServer",
+  "verifiedGitPath",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/ci/gitAuthServer 1`] = `
+[
+  "startGitAuthServer",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/ci/progressComment 1`] = `
+[
+  "createLeapingProgressComment",
+  "deleteProgressCommentApi",
+  "getProgressComment",
+  "parseProgressComment",
+  "updateProgressComment",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/ci/rangeDiff 1`] = `
+[
+  "computeIncrementalDiff",
+  "postProcessRangeDiff",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/core/contentHash 1`] = `
+[
+  "canonicalDigest",
+  "canonicalize",
+  "contentHash",
+  "withContentHash",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/core/env 1`] = `
+[
+  "githubContext",
+  "hasEnvVar",
+  "readEnv",
+  "readEnvDir",
+  "requireEnvDir",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/core/errorCases 1`] = `
+[
+  "buildErrorCase",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/core/errors 1`] = `
+[
+  "errorMessage",
+  "errorMessageOr",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/core/logger 1`] = `
+[
+  "log",
+  "setLogger",
+  "silentLogger",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/core/normalizeEnv 1`] = `
+[
+  "normalizeEnv",
+  "sanitizeSecret",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/core/packageManager 1`] = `
+[
+  "ensurePackageManager",
+  "packageManagerBinDir",
+  "resolvePackageManagerSpec",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/core/redact 1`] = `
+[
+  "_resetRegisteredSecrets",
+  "redactSecrets",
+  "registerSecret",
+  "registerTokenPrefix",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/core/retry 1`] = `
+[
+  "DEFAULT_RETRY_AFTER_CAP_MS",
+  "isTransientServerError",
+  "parseRetryAfter",
+  "retry",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/core/secrets 1`] = `
+[
+  "filterEnv",
+  "isSensitiveEnvName",
+  "resolveEnv",
+  "setEnvAllowlist",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/core/time 1`] = `
+[
+  "TIMEOUT_DISABLED",
+  "isValidTimeString",
+  "parseTimeString",
+  "resolveTimeoutMs",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/core/timer 1`] = `
+[
+  "ThinkingTimer",
+  "Timer",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/core/version 1`] = `
+[
+  "getDevDependencyVersion",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/crosswalk/frameworks 1`] = `
+[
+  "FRAMEWORKS",
+  "FRAMEWORK_IDS",
+  "canEmbedControlText",
+  "frameworkById",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/crosswalk/themes 1`] = `
+[
+  "CROSSWALK_THEMES",
+  "isCrosswalkTheme",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/models/catalog 1`] = `
+[
+  "BEDROCK_MODEL_ID_ENV",
+  "DEFAULT_PROXY_MODEL",
+  "OPENAI_COMPATIBLE_MODEL_ID_ENV",
+  "VERTEX_MODEL_ID_ENV",
+  "getAutoSelectHintModel",
+  "getModelEnvVars",
+  "getModelManagedCredentials",
+  "getModelProvider",
+  "getProviderDisplayName",
+  "isBedrockAnthropicId",
+  "isVertexAnthropicId",
+  "modelAliases",
+  "parseModel",
+  "providers",
+  "resolveCliModel",
+  "resolveDisplayAlias",
+  "resolveModelSlug",
+  "resolveOpenRouterModel",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/models/costQuota 1`] = `
+[
+  "CostQuotaExceededError",
+  "RUN_COST_QUOTA_INPUT",
+  "createCostQuota",
+  "parseRunCostQuota",
+  "resolveRunCostQuota",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/models/monotonicQuota 1`] = `
+[
+  "createMonotonicQuota",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/models/tokenQuota 1`] = `
+[
+  "RUN_TOKEN_QUOTA_INPUT",
+  "TokenQuotaExceededError",
+  "createTokenQuota",
+  "parseRunTokenQuota",
+  "resolveRunTokenQuota",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/models/usage 1`] = `
+[
+  "formatCostUsd",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/policy-spec/spec 1`] = `
+[
+  "AUTHORED_RULE_PREFIX",
+  "MAX_MATCH_SUBJECT",
+  "POLICY_OPERATORS",
+  "authoredRuleId",
+  "buildFixtures",
+  "evaluateSpec",
+  "nestValue",
+  "rejectUnsafePattern",
+  "resolvePath",
+  "selfTestSpec",
+  "validateSpec",
+  "valueSatisfies",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/report-contract/contract 1`] = `
+[
+  "reportWireContract",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/report-contract/controls 1`] = `
+[
+  "CONTROL_IDS",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/report-contract/enums 1`] = `
+[
+  "ASSESSABILITIES",
+  "CATEGORIES",
+  "CONVENTION_VERDICTS",
+  "EQUIVALENCE_VERDICTS",
+  "POSTURES",
+  "REVIEW_GATE_VERDICTS",
+  "RUN_MODES",
+  "RUN_STATUSES",
+  "SEVERITIES",
+  "STANDARDS_BANDS",
+  "SUPPRESSION_SOURCES",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/report-contract/limits 1`] = `
+[
+  "TRUNCATION_MARKER",
+  "WIRE_LIMITS",
+  "capWire",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/report-contract/posture 1`] = `
+[
+  "coerceAssessability",
+  "derivePosture",
+  "rollupVerdict",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/sandbox/activity 1`] = `
+[
+  "DEFAULT_ACTIVITY_CHECK_INTERVAL_MS",
+  "DEFAULT_ACTIVITY_TIMEOUT_MS",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/sandbox/exitHandler 1`] = `
+[
+  "exitWithSignal",
+  "onExitSignal",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/sandbox/glob 1`] = `
+[
+  "globToRegex",
+  "isPathAllowed",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/sandbox/nativeFsDenies 1`] = `
+[
+  "GIT_NATIVE_READ_DENY_CLAUDE",
+  "GIT_NATIVE_READ_DENY_OPENCODE",
+  "GIT_NATIVE_WRITE_DENY_CLAUDE",
+  "GIT_NATIVE_WRITE_DENY_OPENCODE",
+  "harnessTmpdirWriteDenyClaude",
+  "runnerHomeWriteDenyClaude",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/sandbox/pathSafety 1`] = `
+[
+  "resolveWithinCwd",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/sandbox/shell 1`] = `
+[
+  "$",
+  "DEFAULT_MAX_BUFFER",
+  "DEFAULT_TIMEOUT_MS",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/sandbox/subprocess 1`] = `
+[
+  "DEFAULT_MAX_RETAINED_BYTES",
+  "SPAWN_ACTIVITY_TIMEOUT_CODE",
+  "SPAWN_TIMEOUT_CODE",
+  "SpawnTimeoutError",
+  "TailBuffer",
+  "killTrackedChildren",
+  "spawn",
+  "trackChild",
+  "untrackChild",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/sandbox/writeGateSource 1`] = `
+[
+  "WRITE_GATE_HELPERS_SOURCE",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/sandbox/writePolicy 1`] = `
+[
+  "publishWritePolicy",
+  "writePolicyPath",
+]
+`;

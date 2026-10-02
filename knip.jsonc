@@ -1,0 +1,11 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    ".": {
+      "entry": ["scripts/*.ts"]
+    }
+  },
+  // Run by scripts/check-packages.ts through `pnpm exec`, which knip cannot see
+  // inside a command string.
+  "ignoreDependencies": ["publint", "@arethetypeswrong/cli"]
+}

@@ -46,6 +46,12 @@ jobs:
       # cannot be consumed, so this failing must fail the PR, not the release.
       - run: pnpm build
 
+      # The tarballs as a consumer receives them: publint on each manifest,
+      # attw on every entrypoint's types.
+      - run: pnpm check:packages
+
+      - run: pnpm knip
+
   # Mechanically enforce the SHA-pinning the workflows follow by hand: every
   # third-party `uses:` must be a full commit SHA, and the `# vX.Y.Z` comment
   # beside it must name the tag that SHA carries. Check-only (skip_push +

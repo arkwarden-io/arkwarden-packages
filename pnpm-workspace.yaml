@@ -3,19 +3,35 @@
 packages:
   - "packages/*"
 
-# No dependency in this tree needs a build/postinstall script. Keep this list
-# empty: every entry is a decision to execute third-party code at install time,
-# and the shared packages deliberately have no such dependency. If one appears,
-# it is a review event, not a lockfile detail.
-allowBuilds: {}
+# Every entry is a decision to execute third-party code at install time, and the
+# shared packages deliberately have no such runtime dependency. A new entry is a
+# review event, not a lockfile detail.
+#   lefthook — its postinstall runs `lefthook install` to wire the git hooks in
+#              lefthook.yml. Reviewed: it is a no-op under CI, and it never fails
+#              the install (a failure only prints a warning).
+allowBuilds:
+  lefthook: true
 
 # pnpm 11 defaults minimumReleaseAge to 1440 min (24h): a published version must
 # be public for 24h before pnpm will install it (supply-chain soak). A version
 # committed while still <24h old trips the gate, so it gets an exact-version
 # exemption here after review.
 #
-# THE LIST IS DELIBERATELY EMPTY, and a dead entry is worse than none — it makes
-# the list look reviewed while exempting nothing. Add an entry ONLY for a version
-# you are landing inside its 24h window, and delete it in the next change that
-# touches this file.
-minimumReleaseAgeExclude: []
+# A dead entry is worse than none — it makes the list look reviewed while
+# exempting nothing. Add an entry ONLY for a version you are landing inside its
+# 24h window, and delete it in the next change that touches this file.
+#
+# Live entries: lefthook@2.1.16 and its platform binaries (published 2026-10-01,
+# landed the same day as the git-hook tooling).
+minimumReleaseAgeExclude:
+  - lefthook@2.1.16
+  - lefthook-darwin-arm64@2.1.16
+  - lefthook-darwin-x64@2.1.16
+  - lefthook-freebsd-arm64@2.1.16
+  - lefthook-freebsd-x64@2.1.16
+  - lefthook-linux-arm64@2.1.16
+  - lefthook-linux-x64@2.1.16
+  - lefthook-openbsd-arm64@2.1.16
+  - lefthook-openbsd-x64@2.1.16
+  - lefthook-windows-arm64@2.1.16
+  - lefthook-windows-x64@2.1.16
