@@ -1,6 +1,6 @@
 {
   "name": "@infraweaver-io/models",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Model catalog (providers, aliases, slug and env-var resolution) plus client-side cost/token quotas and usage accounting.",
   "license": "UNLICENSED",
   "author": "Gabriel Ignat",

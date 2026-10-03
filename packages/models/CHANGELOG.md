@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.6](https://github.com/infraweaver-io/infraweaver-packages/compare/models-v0.1.5...models-v0.1.6) (2026-10-03)
+
+
+### Features
+
+* add explicit handling for Claude Fable requests and update model visibility ([89f2ec0](https://github.com/infraweaver-io/infraweaver-packages/commit/89f2ec0f43bdf1755bc6daf452f2674180ffb2f3))
+* enhance CI/CD pipeline and package exports ([6aff786](https://github.com/infraweaver-io/infraweaver-packages/commit/6aff786ee554eb7a2532b7cd9f39684811c62750))
+* update model versioning for Claude Opus and Sonnet to 5.5 ([a98f0a5](https://github.com/infraweaver-io/infraweaver-packages/commit/a98f0a5e72a076d325cea6c93242dabcc717dd62))
+
 ## [0.1.5](https://github.com/infraweaver-io/infraweaver-packages/compare/models-v0.1.4...models-v0.1.5) (2026-10-01)
 
 

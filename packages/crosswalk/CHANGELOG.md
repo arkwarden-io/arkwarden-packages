@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.0](https://github.com/infraweaver-io/infraweaver-packages/compare/crosswalk-v1.1.0...crosswalk-v1.2.0) (2026-10-03)
+
+
+### Features
+
+* enhance CI/CD pipeline and package exports ([6aff786](https://github.com/infraweaver-io/infraweaver-packages/commit/6aff786ee554eb7a2532b7cd9f39684811c62750))
+
 ## [1.1.0](https://github.com/infraweaver-io/infraweaver-packages/compare/crosswalk-v1.0.1...crosswalk-v1.1.0) (2026-09-07)
 
 

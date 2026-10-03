@@ -1,6 +1,6 @@
 {
   "name": "@infraweaver-io/attest",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "Attestation primitives: detached Ed25519 signing, Sigstore keyless signing, toolchain integrity gating, and the offline verifier core.",
   "license": "UNLICENSED",
   "author": "Gabriel Ignat",

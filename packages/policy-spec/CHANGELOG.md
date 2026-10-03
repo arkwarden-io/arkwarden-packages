@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.2.0](https://github.com/infraweaver-io/infraweaver-packages/compare/policy-spec-v1.1.0...policy-spec-v1.2.0) (2026-10-03)
+
+
+### Features
+
+* enhance CI/CD pipeline and package exports ([6aff786](https://github.com/infraweaver-io/infraweaver-packages/commit/6aff786ee554eb7a2532b7cd9f39684811c62750))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @infraweaver-io/crosswalk bumped to 1.2.0
+    * @infraweaver-io/report-contract bumped to 0.1.5
+
 ## [1.1.0](https://github.com/infraweaver-io/infraweaver-packages/compare/policy-spec-v1.0.2...policy-spec-v1.1.0) (2026-10-01)
 
 

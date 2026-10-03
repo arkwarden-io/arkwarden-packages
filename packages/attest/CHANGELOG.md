@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.1.7](https://github.com/infraweaver-io/infraweaver-packages/compare/attest-v0.1.6...attest-v0.1.7) (2026-10-03)
+
+
+### Features
+
+* enhance CI/CD pipeline and package exports ([6aff786](https://github.com/infraweaver-io/infraweaver-packages/commit/6aff786ee554eb7a2532b7cd9f39684811c62750))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @infraweaver-io/core bumped to 0.1.5
+
 ## [0.1.6](https://github.com/infraweaver-io/infraweaver-packages/compare/attest-v0.1.5...attest-v0.1.6) (2026-10-01)
 
 

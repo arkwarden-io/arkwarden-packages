@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.5](https://github.com/infraweaver-io/infraweaver-packages/compare/report-contract-v0.1.4...report-contract-v0.1.5) (2026-10-03)
+
+
+### Features
+
+* enhance CI/CD pipeline and package exports ([6aff786](https://github.com/infraweaver-io/infraweaver-packages/commit/6aff786ee554eb7a2532b7cd9f39684811c62750))
+
 ## [0.1.4](https://github.com/infraweaver-io/infraweaver-packages/compare/report-contract-v0.1.3...report-contract-v0.1.4) (2026-10-01)
 
 
