@@ -104,19 +104,19 @@ export const providers = {
     models: {
       // Claude Fable is access-gated on Anthropic: many BYOK keys can't invoke
       // it, so auto-selecting it as the Anthropic default 404s on the first model
-      // call (matches the upstream pullfrog fix that demoted it). It's marked
-      // deprecated via `fallback` → opus, so any fable request (auto or explicit)
-      // resolves to the universally-available Opus 5 instead of dead-on-arrival.
-      // Drop the `fallback` line to re-enable Fable once access is broad / for a
-      // deployment whose BYOK keys are known to have it. Zen meters Fable like
-      // any other model — `opencode/claude-fable` below reaches it today.
+      // call (matches the upstream pullfrog fix that demoted it). So it is
+      // `hidden` — never auto-selected and absent from the pickers — but NOT
+      // deprecated: a `fallback` would also turn an explicit `claude-fable`
+      // request into Opus without a word, and a run must use the model it was
+      // asked for. Unhide it once access is broad. Zen meters Fable like any
+      // other model — `opencode/claude-fable` below reaches it today.
       "claude-fable": {
         displayName: "Claude Fable",
         resolve: "anthropic/claude-fable-5-1",
         // rolling alias: OpenRouter's catalog lags brand-new pinned versions
         // (claude-fable-5-1 is not indexed), so track ~…-latest.
         openRouterResolve: "openrouter/~anthropic/claude-fable-latest",
-        fallback: "anthropic/claude-opus",
+        hidden: true,
         subagentModel: "claude-sonnet",
       },
       "claude-opus": {
