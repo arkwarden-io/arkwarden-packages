@@ -121,15 +121,15 @@ export const providers = {
       },
       "claude-opus": {
         displayName: "Claude Opus",
-        resolve: "anthropic/claude-opus-5",
-        openRouterResolve: "openrouter/anthropic/claude-opus-5",
+        resolve: "anthropic/claude-opus-5-5",
+        openRouterResolve: "openrouter/anthropic/claude-opus-5.5",
         preferred: true,
         subagentModel: "claude-sonnet",
       },
       "claude-sonnet": {
         displayName: "Claude Sonnet",
-        resolve: "anthropic/claude-sonnet-5",
-        openRouterResolve: "openrouter/anthropic/claude-sonnet-5",
+        resolve: "anthropic/claude-sonnet-5-5",
+        openRouterResolve: "openrouter/anthropic/claude-sonnet-5.5",
       },
       "claude-haiku": {
         displayName: "Claude Haiku",
@@ -371,18 +371,19 @@ export const providers = {
       // opencode/claude-opus-5` emitting nothing for 240s in CI as late as
       // 2026-09-03: opencode retries above the AI SDK with no part.updated, so
       // a run just produces nothing until it is killed. A raw-endpoint 200 is
-      // not runtime availability.
+      // not runtime availability. The move to claude-opus-5-5 proves nothing
+      // either way: the fallback stays until a run completes on the new id.
       "claude-opus": {
         displayName: "Claude Opus",
-        resolve: "opencode/claude-opus-5",
-        openRouterResolve: "openrouter/anthropic/claude-opus-5",
+        resolve: "opencode/claude-opus-5-5",
+        openRouterResolve: "openrouter/anthropic/claude-opus-5.5",
         subagentModel: "claude-sonnet",
         fallback: "opencode/claude-sonnet",
       },
       "claude-sonnet": {
         displayName: "Claude Sonnet",
-        resolve: "opencode/claude-sonnet-5",
-        openRouterResolve: "openrouter/anthropic/claude-sonnet-5",
+        resolve: "opencode/claude-sonnet-5-5",
+        openRouterResolve: "openrouter/anthropic/claude-sonnet-5.5",
       },
       "claude-haiku": {
         displayName: "Claude Haiku",
@@ -570,15 +571,15 @@ export const providers = {
     models: {
       "claude-opus": {
         displayName: "Claude Opus",
-        resolve: "openrouter/anthropic/claude-opus-5",
-        openRouterResolve: "openrouter/anthropic/claude-opus-5",
+        resolve: "openrouter/anthropic/claude-opus-5.5",
+        openRouterResolve: "openrouter/anthropic/claude-opus-5.5",
         preferred: true,
         subagentModel: "claude-sonnet",
       },
       "claude-sonnet": {
         displayName: "Claude Sonnet",
-        resolve: "openrouter/anthropic/claude-sonnet-5",
-        openRouterResolve: "openrouter/anthropic/claude-sonnet-5",
+        resolve: "openrouter/anthropic/claude-sonnet-5.5",
+        openRouterResolve: "openrouter/anthropic/claude-sonnet-5.5",
       },
       "claude-haiku": {
         displayName: "Claude Haiku",
@@ -728,13 +729,13 @@ export const providers = {
     models: {
       "claude-opus": {
         displayName: "Claude Opus",
-        resolve: "vercel/anthropic/claude-opus-5",
+        resolve: "vercel/anthropic/claude-opus-5.5",
         preferred: true,
         subagentModel: "claude-sonnet",
       },
       "claude-sonnet": {
         displayName: "Claude Sonnet",
-        resolve: "vercel/anthropic/claude-sonnet-5",
+        resolve: "vercel/anthropic/claude-sonnet-5.5",
       },
       "claude-haiku": {
         displayName: "Claude Haiku",

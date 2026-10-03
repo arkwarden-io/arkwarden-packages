@@ -72,7 +72,7 @@ describe("getModelEnvVars", () => {
 describe("resolveModelSlug", () => {
   it("resolves known alias to concrete specifier", () => {
     const resolved = resolveModelSlug("anthropic/claude-opus");
-    expect(resolved).toBe("anthropic/claude-opus-5");
+    expect(resolved).toBe("anthropic/claude-opus-5-5");
   });
 
   it("resolves openai alias", () => {
@@ -81,7 +81,7 @@ describe("resolveModelSlug", () => {
   });
 
   it("resolves a Vercel AI Gateway alias to the gateway's own nested id", () => {
-    expect(resolveModelSlug("vercel/claude-opus")).toBe("vercel/anthropic/claude-opus-5");
+    expect(resolveModelSlug("vercel/claude-opus")).toBe("vercel/anthropic/claude-opus-5.5");
     expect(getModelEnvVars("vercel/claude-opus")).toEqual(["AI_GATEWAY_API_KEY"]);
     // BYOK-only by design: no Router path may bill the wallet for gateway traffic.
     expect(resolveOpenRouterModel("vercel/claude-opus")).toBeUndefined();
@@ -129,7 +129,7 @@ describe("resolveCliModel", () => {
   });
 
   it("keeps Zen's Opus on the Sonnet fallback until a run completes through it", () => {
-    expect(resolveCliModel("opencode/claude-opus")).toBe("opencode/claude-sonnet-5");
+    expect(resolveCliModel("opencode/claude-opus")).toBe("opencode/claude-sonnet-5-5");
   });
 
   it("walks fallback chain for hidden deprecated minimax-m2.5-free", () => {
@@ -193,7 +193,7 @@ describe("DEFAULT_PROXY_MODEL", () => {
 describe("resolveOpenRouterModel", () => {
   it("returns the openrouter specifier for a non-deprecated alias", () => {
     expect(resolveOpenRouterModel("anthropic/claude-opus")).toBe(
-      "openrouter/anthropic/claude-opus-5",
+      "openrouter/anthropic/claude-opus-5.5",
     );
   });
 
@@ -264,9 +264,12 @@ describe("modelAliases registry", () => {
   // an alias key must name the same model whichever route serves it; a newer
   // generation is only reached by naming it explicitly. compares the raw
   // `resolve` (not the fallback walk), since a route may be parked on a
-  // fallback without changing what the alias means.
+  // fallback without changing what the alias means. version separators are
+  // compared loosely: the gateways spell Opus 5.5 `claude-opus-5.5`, Anthropic
+  // and Zen `claude-opus-5-5`.
   it.each([
-    ["claude-opus", "claude-opus-5"],
+    ["claude-opus", "claude-opus-5-5"],
+    ["claude-sonnet", "claude-sonnet-5-5"],
     ["gpt-sol", "gpt-6-sol"],
     ["gpt-terra", "gpt-5.6-terra"],
     ["gpt-luna", "gpt-6-luna"],
@@ -274,7 +277,11 @@ describe("modelAliases registry", () => {
     const routes = modelAliases.filter((a) => a.slug === `${a.provider}/${key}`);
     expect(routes.length).toBeGreaterThan(1);
     for (const alias of routes) {
-      expect(alias.resolve.endsWith(`/${model}`), `${alias.slug} → ${alias.resolve}`).toBe(true);
+      const loose = (id: string) => id.replaceAll(".", "-");
+      expect(
+        loose(alias.resolve).endsWith(`/${loose(model)}`),
+        `${alias.slug} → ${alias.resolve}`,
+      ).toBe(true);
     }
   });
 
