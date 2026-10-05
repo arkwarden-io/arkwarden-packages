@@ -15,8 +15,14 @@ function charged(components: Record<string, number>): number {
 }
 
 describe("charging a component breakdown", () => {
-  it("sums every component — cache reads are work too", () => {
-    expect(charged({ input: 10, output: 5, cacheRead: 100, cacheWrite: 20 })).toBe(135);
+  it("sums every component — cache reads are work too, at a tenth", () => {
+    expect(charged({ input: 10, output: 5, cacheRead: 100, cacheWrite: 20 })).toBe(45);
+  });
+
+  /** A healthy long run re-reads its cached prompt every turn; counted 1:1 that
+   *  stopped a legitimate Remediate after four minutes. */
+  it("does not let cache reads dominate the count", () => {
+    expect(charged({ input: 100_000, output: 20_000, cacheRead: 2_000_000 })).toBe(320_000);
   });
 
   it("treats missing components as zero", () => {
@@ -103,6 +109,8 @@ describe("createTokenQuota", () => {
     expect(gap).toContain("1,000");
     expect(gap).toContain("INCOMPLETE");
     expect(gap).toContain(RUN_TOKEN_QUOTA_INPUT);
+    expect(gap).toContain("counts as a tenth");
+    expect(gap).not.toContain("billable");
   });
 
   /** `0` is the explicit opt-out; every other route must reach a real bound. */

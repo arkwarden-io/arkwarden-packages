@@ -50,7 +50,7 @@ export class TokenQuotaExceededError extends Error {
 }
 
 /**
- * Default ceiling on billable tokens for one run.
+ * Default ceiling on quota tokens for one run.
  *
  * Sized to bound a runaway, not to ration real work: a heavy Review over a
  * large repository lands in the low millions once cache reads are counted, so
@@ -63,10 +63,11 @@ const DEFAULT_RUN_TOKEN_QUOTA = 10_000_000;
 /** The workflow input that overrides {@link DEFAULT_RUN_TOKEN_QUOTA}. */
 export const RUN_TOKEN_QUOTA_INPUT = "max_run_tokens";
 
-/** The four token components a run is charged for. Cache reads are cheap per
- *  token but they are still work performed on the model's behalf, and a
- *  runaway loop is visible mostly in cache reads — excluding them would leave
- *  the loudest signal of the very failure this bounds outside the count. */
+/** The four token components a run is charged for. Cache reads still count —
+ *  a runaway loop is visible mostly in cache reads, and excluding them would
+ *  leave the loudest signal of the very failure this bounds outside the count —
+ *  but at {@link CACHE_READ_WEIGHT}, their price, so a long healthy run that
+ *  re-reads a large cached prompt every turn is not stopped for it. */
 interface TokenComponents {
   input?: number | undefined;
   output?: number | undefined;
@@ -74,21 +75,24 @@ interface TokenComponents {
   cacheWrite?: number | undefined;
 }
 
+/** What one cache-read token counts as: a tenth, its price relative to input. */
+const CACHE_READ_WEIGHT = 0.1;
+
 /** Sum the components that count against the quota. Negative and non-finite
  *  values are dropped rather than trusted — the numbers come from a provider
  *  response, which is not ours. */
-function billableTokens(t: TokenComponents): number {
-  let total = 0;
-  for (const v of [t.input, t.output, t.cacheRead, t.cacheWrite]) {
-    if (typeof v === "number" && Number.isFinite(v) && v > 0) total += v;
-  }
-  return Math.floor(total);
+function quotaTokens(t: TokenComponents): number {
+  const part = (v: number | undefined) =>
+    typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0;
+  return Math.floor(
+    part(t.input) + part(t.output) + part(t.cacheWrite) + part(t.cacheRead) * CACHE_READ_WEIGHT,
+  );
 }
 
 export interface RunTokenQuota {
-  /** The ceiling, in billable tokens. */
+  /** The ceiling, in quota tokens (a cache read counts as a tenth). */
   readonly limit: number;
-  /** Billable tokens charged so far across every source. */
+  /** Quota tokens charged so far across every source. */
   used(): number;
   /**
    * Report a source's running TOTAL (not a delta) and return whether the quota
@@ -107,7 +111,7 @@ export interface RunTokenQuota {
 /** A source's running total, as either a component breakdown or a pre-summed
  *  figure. Whole tokens only — a fractional or negative total is not ours. */
 function normalizeTotal(total: TokenComponents | number): number {
-  return typeof total === "number" ? Math.max(0, Math.floor(total)) : billableTokens(total);
+  return typeof total === "number" ? Math.max(0, Math.floor(total)) : quotaTokens(total);
 }
 
 /** The operator-facing sentence. Stable text — the error renderer and the tests
@@ -115,7 +119,8 @@ function normalizeTotal(total: TokenComponents | number): number {
 function tokenGap(used: number, ceiling: number): string {
   return (
     `run token quota exhausted: ${used.toLocaleString("en-GB")} of ${ceiling.toLocaleString("en-GB")} ` +
-    "billable tokens consumed, so the run was stopped before it finished. Its results are INCOMPLETE " +
+    "tokens counted against the quota (a token read from the prompt cache counts as a tenth), so the " +
+    "run was stopped before it finished. Its results are INCOMPLETE " +
     "and must not be read as a clean assessment — a finding that would have been raised after this " +
     `point was never looked for. Raise \`${RUN_TOKEN_QUOTA_INPUT}\` if the run legitimately needs more ` +
     `budget, or set \`${RUN_TOKEN_QUOTA_INPUT}: 0\` to remove the bound entirely. A run that reaches ` +
