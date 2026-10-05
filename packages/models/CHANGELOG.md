@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.7](https://github.com/infraweaver-io/infraweaver-packages/compare/models-v0.1.6...models-v0.1.7) (2026-10-05)
+
+
+### Bug Fixes
+
+* **models:** count cache reads at a tenth against the token quota ([#20](https://github.com/infraweaver-io/infraweaver-packages/issues/20)) ([a9491e2](https://github.com/infraweaver-io/infraweaver-packages/commit/a9491e2913b2c7a698efca4380e2d3acc11dd4d6))
+
 ## [0.1.6](https://github.com/infraweaver-io/infraweaver-packages/compare/models-v0.1.5...models-v0.1.6) (2026-10-03)
 
 

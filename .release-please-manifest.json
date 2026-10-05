@@ -2,7 +2,7 @@
   "packages/attest": "0.1.7",
   "packages/ci": "0.1.8",
   "packages/core": "0.1.5",
-  "packages/models": "0.1.6",
+  "packages/models": "0.1.7",
   "packages/report-contract": "0.1.5",
   "packages/sandbox": "0.1.8",
   "packages/crosswalk": "1.2.0",
