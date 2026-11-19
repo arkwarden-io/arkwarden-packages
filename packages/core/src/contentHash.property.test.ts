@@ -28,6 +28,24 @@ describe("canonicalize (properties)", () => {
     expect(canonicalize(JSON.parse(JSON.stringify(value)))).toBe(canonicalize(value));
   });
 
+  // Dates, boxed values, Maps, Sets, typed arrays, sparse arrays and null-prototype
+  // objects: what a signer can have built that JSON turns into something else.
+  const built = fc.anything({
+    withDate: true,
+    withBoxedValues: true,
+    withMap: true,
+    withSet: true,
+    withTypedArray: true,
+    withSparseArray: true,
+    withNullPrototype: true,
+  });
+
+  test.prop([built])("a built value hashes the same as its JSON round trip", (value) => {
+    const json = JSON.stringify(value);
+    fc.pre(json !== undefined);
+    expect(canonicalize(JSON.parse(json))).toBe(canonicalize(value));
+  });
+
   test.prop([fc.jsonValue()])("is a fixed point of parse-then-canonicalize", (value) => {
     const once = canonicalize(value);
     expect(canonicalize(JSON.parse(once))).toBe(once);

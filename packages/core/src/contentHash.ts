@@ -39,6 +39,16 @@
  *      distinguishable from an absent key.
  *   3. **Array order preserved.** A list's order is content. Sorting it would
  *      make two genuinely different bundles hash alike.
+ *   4. **Serialised the way `JSON.stringify` serialises**, because the verifier
+ *      holds a PARSED copy and the signer holds the object it built. A value with
+ *      a `toJSON` (a `Date`, a `URL`, anything a signer might leave in a bundle)
+ *      is replaced by what its `toJSON` returns, so a built `Date` hashes as its
+ *      ISO string, which is what it becomes once parsed. A function or symbol
+ *      value is omitted from an object and is `null` in an array, and a boxed
+ *      primitive is its primitive. Hashing a built object therefore equals
+ *      hashing its JSON round trip.
+ *   5. **Bounded depth.** A cyclic or absurdly deep value throws instead of
+ *      overflowing the stack, as `JSON.stringify` throws on a cycle.
  *
  * Pure, dependency-free, and deliberately NOT `JSON.stringify` with a replacer:
  * the replacer runs after the object is walked, which is too late to control key
@@ -47,19 +57,55 @@
 
 import { createHash } from "node:crypto";
 
+/** The deepest nesting `canonicalize` will walk before it throws. A bundle is a few levels deep; this is far past any real one. */
+export const MAX_CANONICAL_DEPTH = 100;
+
+/** What `JSON.stringify` leaves out of an object and turns into `null` in an array. */
+function isOmitted(value: unknown): boolean {
+  return value === undefined || typeof value === "function" || typeof value === "symbol";
+}
+
+/** `JSON.stringify`'s first step: a value with a `toJSON` is replaced by its result, given the key it sits under. */
+function applyToJSON(value: unknown, key: string): unknown {
+  if (value === null || (typeof value !== "object" && typeof value !== "bigint")) return value;
+  const toJSON = (value as { toJSON?: unknown }).toJSON;
+  return typeof toJSON === "function" ? toJSON.call(value, key) : value;
+}
+
+/** `value` has already been through `applyToJSON`, once, as `JSON.stringify` does. */
+function canonical(value: unknown, depth: number): string {
+  if (depth > MAX_CANONICAL_DEPTH)
+    throw new Error(
+      `canonicalize: value is nested deeper than ${MAX_CANONICAL_DEPTH} levels (a cycle?)`,
+    );
+  if (isOmitted(value)) return "null";
+  if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
+  // a boxed Number, String or Boolean is its primitive, as it is to JSON.stringify
+  if (
+    value instanceof Number ||
+    value instanceof String ||
+    value instanceof Boolean ||
+    value instanceof BigInt
+  )
+    return JSON.stringify(value);
+  if (Array.isArray(value))
+    return `[${Array.from(value, (v, i) => canonical(applyToJSON(v, String(i)), depth + 1)).join(",")}]`;
+  const entries = Object.entries(value as Record<string, unknown>)
+    .map(([k, v]) => [k, applyToJSON(v, k)] as const)
+    .filter(([, v]) => !isOmitted(v))
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonical(v, depth + 1)}`).join(",")}}`;
+}
+
 /**
- * Reduce a value to its canonical string form. Recursive; safe on any
- * JSON-compatible value. A non-object (including `null`) serialises as plain
- * JSON — the `?? "null"` covers `undefined` reaching here as a bare value, which
- * `JSON.stringify` returns `undefined` for rather than a string.
+ * Reduce a value to its canonical string form: the string `JSON.stringify`
+ * would produce for it, with every object's keys sorted. A non-object
+ * (including `null`) serialises as plain JSON, and `undefined` reaching here as
+ * a bare value is `"null"`. Throws past `MAX_CANONICAL_DEPTH`, and on a BigInt,
+ * as `JSON.stringify` does.
  */
 export function canonicalize(value: unknown): string {
-  if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
-  if (Array.isArray(value)) return `[${value.map(canonicalize).join(",")}]`;
-  const entries = Object.entries(value as Record<string, unknown>)
-    .filter(([, v]) => v !== undefined)
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-  return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalize(v)}`).join(",")}}`;
+  return canonical(applyToJSON(value, ""), 0);
 }
 
 /** The `sha256:…` digest of a value's canonical form. */

@@ -109,6 +109,7 @@ exports[`published export surface > @infraweaver-io/ci/rangeDiff 1`] = `
 
 exports[`published export surface > @infraweaver-io/core/contentHash 1`] = `
 [
+  "MAX_CANONICAL_DEPTH",
   "canonicalDigest",
   "canonicalize",
   "contentHash",
