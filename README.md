@@ -2,11 +2,12 @@
 
 # infraweaver-packages
 
-Internal shared packages under the `@infraweaver-io` scope, hosted on **GitHub Packages**.
-Implements [`docs/PACKAGE-EXTRACTION-PLAN.md`](../docs/PACKAGE-EXTRACTION-PLAN.md) — the
-product-agnostic view of what moves out of `infraweaver-action` and in what order.
+Internal shared packages under the `@infraweaver-io` scope, hosted on **GitHub Packages**. The
+consumer-side reference — which engine modules moved, which deliberately did not, and the seams a
+second consumer programs against — is [`docs/SHARED-PACKAGES.md`](../docs/SHARED-PACKAGES.md)
+(workspace-level, private).
 
-Node **24**, pnpm **11**, TypeScript **7.0.2**, Biome, Vitest. One repo, six packages, one publish
+Node **24**, pnpm **11**, TypeScript **7.0.2**, Biome, Vitest. One repo, eight packages, one publish
 workflow.
 
 ## The rule
@@ -14,31 +15,37 @@ workflow.
 A module belongs here only if it is **domain-free** — it would read identically to someone who has
 never heard of Terraform, or of any other product domain. Anything that mentions a resource type, a
 plan, a mode verb, or a compliance framework stays in the product. Where a module is 80% generic and
-20% domain, the plan names which line to cut; it never says "extract it and see".
+20% domain, the line to cut is named up front; never "extract it and see".
 
 ## Packages
 
-| Package | State | Contents |
-|---|---|---|
-| [`@infraweaver-io/core`](packages/core) | **live** | injectable logger · secret redaction · env filtering · retry · timers · time parsing · package-manager resolution |
-| [`@infraweaver-io/sandbox`](packages/sandbox) | **live** | bounded `spawn` · activity timeout · process-group kill · signal teardown · `$` shell primitive · workspace path confinement · glob matcher · native-FS denies · write-gate source · write-policy publish |
-| [`@infraweaver-io/ci`](packages/ci) | **live** | `diffCoverage` · incremental `rangeDiff` · ASKPASS git auth server · `$git` · progress-comment lifecycle |
-| [`@infraweaver-io/attest`](packages/attest) | **live** | Ed25519 signing · Sigstore keyless · toolchain-integrity gate · verifier core · evidence envelope (provenance / subject / always-present suppressions) · eIDAS seal declaration |
-| [`@infraweaver-io/models`](packages/models) | **live** | model catalog (providers · aliases · slug/env resolution) · cost & token quotas · usage record |
-| [`@infraweaver-io/crosswalk`](packages/crosswalk) | **live** | the compliance-crosswalk vocabulary — framework registry with machine-enforced licence, the 12 themes, the NIST 800-53 hub layer |
-| [`@infraweaver-io/policy-spec`](packages/policy-spec) | **live** | the authored-policy rule spec — validate, evaluate against planned values, self-test |
-| [`@infraweaver-io/report-contract`](packages/report-contract) | **live** | the engine ⇄ Cloud ⇄ MCP report wire — contract types, enums, limits |
+All eight are live, `"license": "UNLICENSED"` with `publishConfig.access: "restricted"`. Versions
+are the latest published to GitHub Packages (`npm view @infraweaver-io/<name> version`, 2026-11-19);
+release-please moves them, so treat this column as a snapshot.
 
-`core → sandbox → ci` is the dependency chain; `attest`, `models`, `crosswalk`, `policy-spec`
-and `report-contract` depend on none of them — the last three are pure declarations (a
-vocabulary, a spec, a wire contract), which is why they went to 1.0 while the extracted
-runtime packages are still 0.x. The one
+| Package | Published | Contents |
+|---|---|---|
+| [`@infraweaver-io/core`](packages/core) | 0.1.5 | injectable logger · secret redaction · env filtering · retry · timers · time parsing · package-manager resolution |
+| [`@infraweaver-io/sandbox`](packages/sandbox) | 0.1.8 | bounded `spawn` · activity timeout · process-group kill · signal teardown · `$` shell primitive · workspace path confinement · glob matcher · native-FS denies · write-gate source · write-policy publish |
+| [`@infraweaver-io/ci`](packages/ci) | 0.1.8 | `diffCoverage` · incremental `rangeDiff` · ASKPASS git auth server · `$git` · progress-comment lifecycle |
+| [`@infraweaver-io/attest`](packages/attest) | 0.1.7 | Ed25519 signing · Sigstore keyless · toolchain-integrity gate · verifier core · evidence envelope (provenance / subject / always-present suppressions) · eIDAS seal declaration |
+| [`@infraweaver-io/models`](packages/models) | 0.1.7 | model catalog (providers · aliases · slug/env resolution) · cost & token quotas · usage record |
+| [`@infraweaver-io/crosswalk`](packages/crosswalk) | 1.2.0 | the compliance-crosswalk vocabulary — framework registry with machine-enforced licence, the 12 themes, the NIST 800-53 hub layer |
+| [`@infraweaver-io/policy-spec`](packages/policy-spec) | 1.2.0 | the authored-policy rule spec — validate, evaluate against planned values, self-test |
+| [`@infraweaver-io/report-contract`](packages/report-contract) | 0.1.5 | the engine ⇄ Cloud ⇄ MCP report wire — contract types, enums, limits |
+
+`core → sandbox → ci` is the dependency chain; `attest` takes only `core` (for `errorMessage`),
+`models` takes nothing, and `policy-spec` takes `crosswalk` (themes) and `report-contract`
+(severities). `crosswalk`, `policy-spec` and `report-contract` are pure declarations (a
+vocabulary, a spec, a wire contract) rather than code lifted out of the engine, which is why
+`crosswalk` and `policy-spec` are past 1.0 while the extracted runtime packages — and
+`report-contract` — are still 0.x. The one
 inversion worth knowing: `core`'s `ensurePackageManager` takes a subprocess runner as a parameter
 rather than importing `sandbox`, because `sandbox` already depends on `core` for its logger.
 
 There is no `cloud` package, deliberately — see the step-8 row below.
 
-## Progress against the plan's order of work
+## The order of work, as it ran
 
 | Step | Package | Status |
 |---|---|---|
@@ -59,8 +66,8 @@ embedded gate script), and the `writePolicy` record shape plus its atomic publis
 
 Stayed, because they are bound to the product, not the boundary: `buildWritePolicy` (which globs THIS
 product allows), `gateServer` (bound to the host's agent-harness types), and `claudePretoolGate`
-(Claude Code's hook wiring). That matches the plan's own cut line — the policy *mechanism* is
-generic, the policy *content* is not — and §4's "share the guardrails, not the harness".
+(Claude Code's hook wiring). That is the cut line decided up front — the policy *mechanism* is
+generic, the policy *content* is not: "share the guardrails, not the harness".
 
 **This boundary must not be compressed.** An LLM writes and executes code inside it, in customer CI.
 Two properties are load-bearing and easy to lose in a refactor:
@@ -75,11 +82,11 @@ Two properties are load-bearing and easy to lose in a refactor:
 ### Step 8: why there is no `cloud` package
 
 `action.yml` runs both engine entrypoints as raw TypeScript under `using: node24`, with **no
-`node_modules`**. `utils/cloudFetchCore.ts` is inside that graph, and it is the transport *core* —
+`node_modules`**. `utils/cloud/cloudFetchCore.ts` is inside that graph, and it is the transport *core* —
 `apiUrl`, `apiFetch` and `cloudClient` are all thin wrappers over it. Extracting the wrappers while
 the core stays behind would invert the dependency: the package would import its own core back from
 the consumer. `billingErrors.ts` is separately unsuitable — it is almost entirely product copy, which
-the plan's own cut line keeps per-product.
+the same cut line keeps per-product.
 
 So the transport is blocked on a product change (decoupling the post hook), not on extraction effort,
 and a package that cannot hold its own core is not worth reserving a name for. The stub was removed
@@ -202,6 +209,10 @@ registerTokenPrefix(TOKEN_PREFIX); // "iwvr_" tokens masked by shape
 setOidcTokenFetcher((aud) => fetchOidcIdToken(readOidcCreds()!, aud));
 ```
 
-`infraweaver-action` consumes all four live packages this way today. Until first publish it points
-at them with pnpm `link:` specifiers, so it needs this repo checked out as a sibling **and built** —
-it resolves through `exports`, i.e. `dist/`.
+Consumers depend on the **published** packages as ordinary semver ranges resolved from
+`npm.pkg.github.com` — there is no workspace link and no `link:` specifier, so a consumer needs
+neither this repo checked out nor built. `infraweaver-action` takes all eight; `infraweaver-ui`
+takes `core`, `sandbox`, `crosswalk`, `policy-spec` and `report-contract`; `whetstone-action` takes
+`ci` and `sandbox`. A change here therefore reaches a consumer only once release-please has
+published it **and** the consumer's range picks it up. (To try an unreleased change, flip the
+consumer's specifier to `link:../infraweaver-packages/packages/<name>` locally — never commit it.)

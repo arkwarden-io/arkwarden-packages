@@ -2,8 +2,8 @@
 
 # `@infraweaver-io/sandbox`
 
-Process supervision and — later — agent guardrails. This is step 3 of
-PACKAGE-EXTRACTION-PLAN.md §5: the subprocess trio only.
+Process supervision — the subprocess trio, which moved first — and the agent-guardrail
+primitives.
 
 ## What's here now
 

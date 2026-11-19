@@ -265,6 +265,7 @@ exports[`published export surface > @infraweaver-io/models/monotonicQuota 1`] = 
 
 exports[`published export surface > @infraweaver-io/models/tokenQuota 1`] = `
 [
+  "CACHE_READ_NOTE",
   "RUN_TOKEN_QUOTA_INPUT",
   "TokenQuotaExceededError",
   "createTokenQuota",

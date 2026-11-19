@@ -2,9 +2,9 @@
 
 # `@infraweaver-io/ci`
 
-Git diff primitives. Step 2 of PACKAGE-EXTRACTION-PLAN.md §5 — and deliberately the pilot: this
-is the module set that proves the repo layout, versioning, publish and consume workflow before
-anything with a wider blast radius moves.
+Git diff primitives, ASKPASS git auth and the progress-comment lifecycle. The diff primitives were
+deliberately the pilot: the module set that proved the repo layout, versioning, publish and consume
+workflow before anything with a wider blast radius moved.
 
 ## What's here now
 
@@ -35,6 +35,24 @@ survives force-pushes, rebases and reordering, which raw `git range-diff` on com
 of what a consumer does with them — feed a reviewer, scope a scan, or drive a `--mutate` range on
 a mutation-testing engine. That is the general shape; nothing in this module knows about any of
 those uses.
+
+## Seams
+
+What a consumer injects. Nothing here reads a product name or an `INFRAWEAVER_*` env var.
+
+| Seam | Consumer supplies |
+|---|---|
+| `resolveGit()` | Call once at startup, **before any agent code runs**: it pins the git binary's path and SHA-256, and `$git` / `verifiedGitPath()` throw until it has, or if the binary changes afterwards |
+| `startGitAuthServer(tmpdir, { userAgent })` | A private temp dir for the per-call askpass scripts, and a **required** `User-Agent` for the tamper-trap token-revocation call — it names the calling product to GitHub, so it is never defaulted. The revocation honours `GITHUB_API_URL` (GHES), falling back to `api.github.com` |
+| `setGitAuthServer(server)` | The started server, once; `$git` throws until it is set |
+| `$git` / `$gitFetchWithDeepen` `options` | `token` per call (never held in subprocess env), optional `cwd`, and `disableHooks` — leave it at its default `true` unless the operator has granted full trust |
+| `computeIncrementalDiff({ …, exec })` | Optional shell primitive (defaults to `sandbox`'s `$`), so a host wrapper or test mock around `$` is not bypassed |
+| progress-comment `ctx` | `{ octokit, owner, repo }`. `octokit` is structural — any client exposing the eight `rest.issues` / `rest.pulls` comment methods used (create/get/update/delete on each), so `@octokit/*` is not a dependency |
+
+Logging goes through `@infraweaver-io/core/logger`, so the host's `setLogger` covers this package
+too. The one exception is `createLeapingProgressComment`'s review-reply fallback, which uses
+`console.warn` because it also runs outside Actions, where an Actions-flavoured `log.warning` would emit a `::warning::`
+annotation.
 
 ## Step 5 status — auth and comment lifecycle EXTRACTED; composition stays put
 

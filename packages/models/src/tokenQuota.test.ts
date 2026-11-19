@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  CACHE_READ_NOTE,
   createTokenQuota,
   parseRunTokenQuota,
   RUN_TOKEN_QUOTA_INPUT,
@@ -109,7 +110,8 @@ describe("createTokenQuota", () => {
     expect(gap).toContain("1,000");
     expect(gap).toContain("INCOMPLETE");
     expect(gap).toContain(RUN_TOKEN_QUOTA_INPUT);
-    expect(gap).toContain("counts as a tenth");
+    expect(gap).toContain(`(${CACHE_READ_NOTE})`);
+    expect(CACHE_READ_NOTE).toContain("counts as a tenth");
     expect(gap).not.toContain("billable");
   });
 

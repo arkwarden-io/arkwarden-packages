@@ -2,8 +2,7 @@
 
 # `@infraweaver-io/attest`
 
-Signing, toolchain integrity, and the offline verifier core. Step 4 of
-PACKAGE-EXTRACTION-PLAN.md §5.
+Signing, toolchain integrity, and the offline verifier core.
 
 ## What's here now
 

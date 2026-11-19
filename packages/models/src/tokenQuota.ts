@@ -114,12 +114,17 @@ function normalizeTotal(total: TokenComponents | number): number {
   return typeof total === "number" ? Math.max(0, Math.floor(total)) : quotaTokens(total);
 }
 
+/** How the quota counts a cache read, in the operator's words. Exported so a
+ *  consumer that announces the quota says it the same way {@link tokenGap} does,
+ *  and the two cannot drift from {@link CACHE_READ_WEIGHT}. */
+export const CACHE_READ_NOTE = "a token read from the prompt cache counts as a tenth";
+
 /** The operator-facing sentence. Stable text — the error renderer and the tests
  *  both key on it. */
 function tokenGap(used: number, ceiling: number): string {
   return (
     `run token quota exhausted: ${used.toLocaleString("en-GB")} of ${ceiling.toLocaleString("en-GB")} ` +
-    "tokens counted against the quota (a token read from the prompt cache counts as a tenth), so the " +
+    `tokens counted against the quota (${CACHE_READ_NOTE}), so the ` +
     "run was stopped before it finished. Its results are INCOMPLETE " +
     "and must not be read as a clean assessment — a finding that would have been raised after this " +
     `point was never looked for. Raise \`${RUN_TOKEN_QUOTA_INPUT}\` if the run legitimately needs more ` +

@@ -1,6 +1,7 @@
 # Releasing @infraweaver-io/* packages
 
-How the five packages (`core`, `sandbox`, `ci`, `attest`, `models`) get
+How the eight packages (`core`, `sandbox`, `ci`, `attest`, `models`, `crosswalk`,
+`policy-spec`, `report-contract`) get
 versioned and published to GitHub Packages, which credentials that needs, and
 how to recover a partial release.
 

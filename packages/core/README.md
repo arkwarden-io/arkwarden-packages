@@ -2,8 +2,7 @@
 
 # `@infraweaver-io/core`
 
-Shared utilities. Everything else in this workspace depends on it, which is why it moved first
-(PACKAGE-EXTRACTION-PLAN.md §5, step 1).
+Shared utilities. Everything else in this workspace depends on it, which is why it moved first.
 
 ## What's here
 

@@ -29,3 +29,20 @@ Callers are responsible for sourcing them from workflow inputs, never from repo 
 
 `catalog` is the source of truth for the host's generated model documentation, so a change here is a
 documentation change too. The host regenerates and drift-tests its own page.
+
+## Seams
+
+This package has no dependencies and installs no global hooks — no logger, no `process.env` read.
+What a consumer supplies is data, at the call site:
+
+| Seam | Consumer supplies |
+|---|---|
+| `parseRunTokenQuota(raw)` / `parseRunCostQuota(raw)` | The raw input string, sourced from a **workflow input**, never repo config. Unparseable returns `undefined`, so a typo falls back to the default rather than to "no limit" |
+| `resolveRunTokenQuota(parsed)` / `resolveRunCostQuota(parsed)` | The parsed value; `undefined` applies the built-in default (10,000,000 tokens / $200), `0` means unlimited |
+| `createTokenQuota(limit)` / `createCostQuota(limit)` → `observe(source, total)` | A **stable** source key per accumulator (an attempt id, not a message id) and that source's running **total**, not a delta. The quota only latches `exhausted()`; stopping the run — and throwing `TokenQuotaExceededError` / `CostQuotaExceededError` with `gap()` so retry paths do not retry it — is the host's job |
+| `getModelEnvVars(slug)` / `getModelManagedCredentials(slug)`, `*_MODEL_ID_ENV` | Nothing — they return env-var **names**. Reading the values, and choosing between BYOK and a managed proxy, stays with the host |
+| `AgentUsage` | The host fills the record from its own harness output; aggregation lives with the harness |
+
+The one host-specific string left: `gap()` names the inputs `max_run_tokens` / `max_run_cost_usd`
+(`RUN_TOKEN_QUOTA_INPUT`, `RUN_COST_QUOTA_INPUT`). A consumer exposing the limits under other names
+should not show that sentence verbatim.
