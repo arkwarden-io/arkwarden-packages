@@ -32,6 +32,9 @@
  */
 type ModelRouting = "bedrock" | "vertex" | "openai-compatible";
 
+/** see `ModelAlias.fallbackKind`. */
+export type FallbackKind = "deprecated" | "temporary";
+
 export interface ModelAlias {
   /** stable alias stored in DB, e.g. "anthropic/claude-opus" */
   slug: string;
@@ -47,8 +50,19 @@ export interface ModelAlias {
   preferred: boolean;
   /** whether this alias is free and requires no API key */
   isFree: boolean;
-  /** slug of a replacement model — presence implies this model is deprecated */
+  /** slug of the model this alias resolves to instead. Whether that means
+   * "retired" or "temporarily redirected" is `fallbackKind`. */
   fallback: string | undefined;
+  /** why `fallback` is set. `"deprecated"`: the alias is retired and the
+   * fallback is its permanent replacement, so resolving through it is silent.
+   * `"temporary"`: the alias is a live, selectable choice that is redirected
+   * for now (the provider does not serve it reliably yet), so a host should
+   * tell the operator their choice was overridden — see
+   * `resolveModelWithWarnings`. undefined when there is no fallback. */
+  fallbackKind: FallbackKind | undefined;
+  /** ISO date (YYYY-MM-DD) by which a `"temporary"` fallback must be re-checked
+   * and removed or renewed. A test fails once it passes. undefined otherwise. */
+  fallbackReviewBy: string | undefined;
   /** dynamic-resolution discriminant — see ModelRouting docs */
   routing: ModelRouting | undefined;
   /** alias key (within same provider) of the cheaper sibling loupe should
@@ -69,8 +83,14 @@ interface ModelDef {
   preferred?: boolean;
   envVars?: readonly string[];
   isFree?: boolean;
-  /** slug of a replacement model — presence implies this model is deprecated */
+  /** slug of a replacement model. On its own it marks this model deprecated;
+   * with `fallbackReviewBy` it is a temporary redirect instead. */
   fallback?: string;
+  /** ISO date (YYYY-MM-DD). Set it to mark `fallback` as a TEMPORARY redirect
+   * of a model that is still offered, rather than a deprecation. It is the date
+   * by which someone must re-check and either drop the fallback or renew the
+   * date, so a redirect cannot be forgotten. */
+  fallbackReviewBy?: string;
   /** dynamic-resolution discriminant — see ModelRouting docs */
   routing?: ModelRouting;
   /** alias key (within same provider) of the cheaper sibling loupe should
@@ -364,8 +384,11 @@ export const providers = {
         openRouterResolve: "openrouter/~anthropic/claude-fable-latest",
         subagentModel: "claude-sonnet",
       },
-      // TEMPORARY fallback — clear it ONLY when opus completes a run through
-      // opencode, never when the endpoint merely answers. Zen LISTS
+      // TEMPORARY fallback (`fallbackReviewBy` marks it so) — clear it ONLY when
+      // opus completes a run through opencode, never when the endpoint merely
+      // answers. Re-checked 2026-11-19: Zen LISTS claude-opus-5-5 and the
+      // catalogue drift check is green, which is the same evidence that proved
+      // nothing in September, so the fallback stays until a run completes. Zen LISTS
       // claude-opus-5 in /zen/v1/models (so the drift test passes) and the raw
       // endpoint returns 200, but upstream measured `opencode run --model
       // opencode/claude-opus-5` emitting nothing for 240s in CI as late as
@@ -379,6 +402,9 @@ export const providers = {
         openRouterResolve: "openrouter/anthropic/claude-opus-5.5",
         subagentModel: "claude-sonnet",
         fallback: "opencode/claude-sonnet",
+        // a test fails after this date: run opus through opencode, then drop the
+        // fallback if it completes, or renew the date with the new evidence.
+        fallbackReviewBy: "2026-12-19",
       },
       "claude-sonnet": {
         displayName: "Claude Sonnet",
@@ -454,7 +480,11 @@ export const providers = {
       },
       "gemini-pro": {
         displayName: "Gemini Pro",
-        resolve: "opencode/gemini-3.1-pro",
+        // Zen dropped gemini-3.1-pro; its Pro-tier Gemini is now the Gemini 4
+        // line (argon, carbon, hydrogen, neon). Carbon is the newest reasoning
+        // flagship Zen lists, at the same $2 / $10 as 3.1 Pro on OpenRouter.
+        // The OpenRouter route below still serves 3.1 Pro Preview.
+        resolve: "opencode/gemini-4-carbon",
         openRouterResolve: "openrouter/google/gemini-3.1-pro-preview",
         // Inherit — see google/gemini-pro for rationale.
       },
@@ -842,6 +872,8 @@ export const modelAliases: ModelAlias[] = Object.entries(providers).flatMap(
       preferred: def.preferred ?? false,
       isFree: def.isFree ?? false,
       fallback: def.fallback,
+      fallbackKind: def.fallback ? (def.fallbackReviewBy ? "temporary" : "deprecated") : undefined,
+      fallbackReviewBy: def.fallbackReviewBy,
       routing: def.routing,
       // subagentModel is stored as an alias key local to the provider; expand
       // here to a fully-qualified slug so callers can look up the target alias
@@ -866,12 +898,42 @@ export function getAutoSelectHintModel(): string {
 
 // ── resolution ─────────────────────────────────────────────────────────────────
 
-/** resolve a model slug to its concrete models.dev specifier (e.g. "anthropic/claude-opus-4-6") */
+/**
+ * resolve a model slug to its concrete models.dev specifier (e.g.
+ * "anthropic/claude-opus-4-6"), following the fallback chain — so a retired
+ * alias never yields a retired id. Same as `resolveCliModel`.
+ */
 export function resolveModelSlug(slug: string): string | undefined {
-  return modelAliases.find((a) => a.slug === slug)?.resolve;
+  return resolveCliModel(slug);
 }
 
 const MAX_FALLBACK_DEPTH = 10;
+
+/** outcome of `resolveModelWithWarnings`. */
+export interface ModelResolution {
+  /** the slug that was asked for */
+  requested: string;
+  /** the terminal (non-fallback) alias the run will use */
+  alias: ModelAlias;
+  /** one line per TEMPORARY redirect on the way, for the host to log. empty for a direct hit or a plain deprecation. */
+  warnings: string[];
+}
+
+function walkFallbacks(slug: string): { alias: ModelAlias; hops: ModelAlias[] } | undefined {
+  let current = slug;
+  const visited = new Set<string>();
+  const hops: ModelAlias[] = [];
+  for (let i = 0; i < MAX_FALLBACK_DEPTH; i++) {
+    if (visited.has(current)) return undefined;
+    visited.add(current);
+    const alias = modelAliases.find((a) => a.slug === current);
+    if (!alias) return undefined;
+    if (!alias.fallback) return { alias, hops };
+    hops.push(alias);
+    current = alias.fallback;
+  }
+  return undefined;
+}
 
 /**
  * walk the fallback chain to the terminal (non-deprecated) alias.
@@ -883,17 +945,26 @@ const MAX_FALLBACK_DEPTH = 10;
  * deprecated and internal-only aliases by filtering on `!a.fallback && !a.hidden`.
  */
 export function resolveDisplayAlias(slug: string): ModelAlias | undefined {
-  let current = slug;
-  const visited = new Set<string>();
-  for (let i = 0; i < MAX_FALLBACK_DEPTH; i++) {
-    if (visited.has(current)) return undefined;
-    visited.add(current);
-    const alias = modelAliases.find((a) => a.slug === current);
-    if (!alias) return undefined;
-    if (!alias.fallback) return alias;
-    current = alias.fallback;
-  }
-  return undefined;
+  return walkFallbacks(slug)?.alias;
+}
+
+/**
+ * like `resolveDisplayAlias`, plus a warning for every TEMPORARY redirect on
+ * the way (`fallbackKind === "temporary"`). a retired alias resolving to its
+ * replacement is expected and stays silent; a live alias the operator selected
+ * running as a different model is not, so the host should log `warnings` where
+ * the operator will see them (the run log, the PR footer).
+ */
+export function resolveModelWithWarnings(slug: string): ModelResolution | undefined {
+  const walked = walkFallbacks(slug);
+  if (!walked) return undefined;
+  const warnings = walked.hops
+    .filter((hop) => hop.fallbackKind === "temporary")
+    .map(
+      (hop) =>
+        `model "${hop.slug}" is temporarily redirected to "${hop.fallback}" (review by ${hop.fallbackReviewBy}); this run uses ${walked.alias.displayName} (${walked.alias.resolve}), not the model you selected`,
+    );
+  return { requested: slug, alias: walked.alias, warnings };
 }
 
 /**
@@ -961,10 +1032,13 @@ export function isBedrockAnthropicId(bedrockModelId: string): boolean {
 
 /**
  * Vertex Anthropic model IDs start with the Claude family name, e.g.
- * `claude-opus-4-1@20250805`. partner-model resource paths can contain the
+ * `claude-opus-4-1@20250805`. the same model is also written as a resource
+ * path (`publishers/anthropic/models/claude-opus-4-1@20250805`, optionally under
+ * `projects/…/locations/…/`). partner-model resource paths can contain the
  * substring "anthropic" elsewhere, so the Bedrock segment check does not
- * transfer — anchor on the model ID prefix instead.
+ * transfer — anchor on the model ID, which is the last path segment.
  */
 export function isVertexAnthropicId(vertexModelId: string): boolean {
-  return /^claude-/i.test(vertexModelId.trim());
+  const modelId = vertexModelId.trim().split("/").pop() ?? "";
+  return /^claude-/i.test(modelId);
 }

@@ -11,6 +11,7 @@ import {
   resolveCliModel,
   resolveDisplayAlias,
   resolveModelSlug,
+  resolveModelWithWarnings,
   resolveOpenRouterModel,
 } from "./catalog.ts";
 
@@ -87,8 +88,9 @@ describe("resolveModelSlug", () => {
     expect(resolveOpenRouterModel("vercel/claude-opus")).toBeUndefined();
   });
 
-  it("returns the raw resolve for deprecated aliases (does not walk fallback)", () => {
-    expect(resolveModelSlug("openai/gpt-codex")).toBe("openai/gpt-5.3-codex");
+  it("follows the fallback chain, so a deprecated alias never yields a retired id", () => {
+    expect(resolveModelSlug("openai/gpt-codex")).toBe("openai/gpt-6-sol");
+    expect(resolveModelSlug("opencode/claude-opus")).toBe("opencode/claude-sonnet-5-5");
   });
 
   it("returns undefined for unknown slug", () => {
@@ -132,8 +134,76 @@ describe("resolveCliModel", () => {
     expect(resolveCliModel("opencode/claude-opus")).toBe("opencode/claude-sonnet-5-5");
   });
 
+  // Zen no longer serves gemini-3.1-pro (the engine's catalogue check failed on
+  // it); the alias points at the Gemini 4 line it lists instead.
+  it("points Zen's Gemini Pro at a Gemini 4 id, not the retired 3.1 Pro", () => {
+    expect(resolveCliModel("opencode/gemini-pro")).toBe("opencode/gemini-4-carbon");
+  });
+
   it("walks fallback chain for hidden deprecated minimax-m2.5-free", () => {
     expect(resolveCliModel("opencode/minimax-m2.5-free")).toBe("opencode/big-pickle");
+  });
+});
+
+describe("fallback kinds", () => {
+  it("calls a plain fallback deprecated and a dated one temporary", () => {
+    expect(modelAliases.find((a) => a.slug === "openai/gpt-codex")?.fallbackKind).toBe(
+      "deprecated",
+    );
+    const opus = modelAliases.find((a) => a.slug === "opencode/claude-opus");
+    expect(opus?.fallbackKind).toBe("temporary");
+    expect(opus?.fallbackReviewBy).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(
+      modelAliases.find((a) => a.slug === "opencode/claude-sonnet")?.fallbackKind,
+    ).toBeUndefined();
+  });
+
+  it("only a fallback carries a kind or a review date", () => {
+    for (const a of modelAliases) {
+      if (a.fallback) {
+        expect(a.fallbackKind, a.slug).toBeDefined();
+      } else {
+        expect(a.fallbackKind, a.slug).toBeUndefined();
+        expect(a.fallbackReviewBy, a.slug).toBeUndefined();
+      }
+    }
+  });
+
+  // The Zen Opus redirect is a stopgap. This fails once its review date passes:
+  // run opus through opencode, then drop the fallback if it completes, or renew
+  // the date WITH the new evidence in the catalog comment.
+  it("no temporary fallback is past its review date", () => {
+    const today = new Date().toISOString().slice(0, 10);
+    for (const a of modelAliases.filter((m) => m.fallbackKind === "temporary")) {
+      expect(
+        today <= (a.fallbackReviewBy ?? ""),
+        `${a.slug} -> ${a.fallback} was due for review by ${a.fallbackReviewBy}`,
+      ).toBe(true);
+    }
+  });
+});
+
+describe("resolveModelWithWarnings", () => {
+  it("warns when a live alias is temporarily redirected", () => {
+    const r = resolveModelWithWarnings("opencode/claude-opus");
+    expect(r?.alias.slug).toBe("opencode/claude-sonnet");
+    expect(r?.requested).toBe("opencode/claude-opus");
+    expect(r?.warnings).toHaveLength(1);
+    expect(r?.warnings[0]).toContain(
+      '"opencode/claude-opus" is temporarily redirected to "opencode/claude-sonnet"',
+    );
+    expect(r?.warnings[0]).toContain("opencode/claude-sonnet-5-5");
+  });
+
+  it("stays silent for a direct hit and for a plain deprecation", () => {
+    expect(resolveModelWithWarnings("opencode/claude-sonnet")?.warnings).toEqual([]);
+    const retired = resolveModelWithWarnings("openai/gpt-codex");
+    expect(retired?.alias.slug).toBe("openai/gpt-sol");
+    expect(retired?.warnings).toEqual([]);
+  });
+
+  it("returns undefined for an unknown slug", () => {
+    expect(resolveModelWithWarnings("bogus/nope")).toBeUndefined();
   });
 });
 
@@ -348,8 +418,19 @@ describe("isVertexAnthropicId", () => {
     expect(isVertexAnthropicId("gemini-2.5-pro")).toBe(false);
   });
 
-  it("ignores Anthropic substrings outside the prefix", () => {
-    expect(isVertexAnthropicId("publishers/anthropic/models/claude-opus-4-1")).toBe(false);
+  it("matches the resource-path form by its model segment", () => {
+    expect(isVertexAnthropicId("publishers/anthropic/models/claude-opus-4-1@20250805")).toBe(true);
+    expect(
+      isVertexAnthropicId(
+        "projects/p/locations/europe-west1/publishers/anthropic/models/claude-opus-4-1",
+      ),
+    ).toBe(true);
+  });
+
+  it("rejects a non-Claude model whose path mentions Anthropic", () => {
+    expect(isVertexAnthropicId("publishers/google/models/gemini-2.5-pro")).toBe(false);
+    expect(isVertexAnthropicId("anthropic/claude-lookalike/gemini-2.5-pro")).toBe(false);
+    expect(isVertexAnthropicId("publishers/anthropic/models/")).toBe(false);
   });
 });
 

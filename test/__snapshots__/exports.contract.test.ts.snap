@@ -248,6 +248,7 @@ exports[`published export surface > @infraweaver-io/models/catalog 1`] = `
   "resolveCliModel",
   "resolveDisplayAlias",
   "resolveModelSlug",
+  "resolveModelWithWarnings",
   "resolveOpenRouterModel",
 ]
 `;
