@@ -336,8 +336,10 @@ exports[`published export surface > @infraweaver-io/report-contract/enums 1`] = 
 exports[`published export surface > @infraweaver-io/report-contract/limits 1`] = `
 [
   "TRUNCATION_MARKER",
+  "WIRE_FIELD_LIMITS",
   "WIRE_LIMITS",
   "capWire",
+  "clipField",
 ]
 `;
 

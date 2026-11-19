@@ -7,7 +7,7 @@ The engine ⇄ Cloud ⇄ MCP report wire, declared once.
 | `enums` | `POSTURES`, `RUN_MODES`, `RUN_STATUSES`, `SEVERITIES`, `CATEGORIES`, `ASSESSABILITIES`, `SUPPRESSION_SOURCES`, `EQUIVALENCE_VERDICTS`, for the standards report `CONVENTION_VERDICTS` and `STANDARDS_BANDS`, and for a pull-request review run `REVIEW_GATE_VERDICTS` |
 | `posture` | `derivePosture` and the control-verdict rollup (`rollupVerdict`, `coerceAssessability`, `VERDICT_PRIORITY`) |
 | `controls` | `CONTROL_IDS` — the `compliance[]` join-key vocabulary |
-| `limits` | `WIRE_LIMITS`, `TRUNCATION_MARKER`, and `capWire` — which truncates to a cap AND leaves a `…`, so a clipped field cannot read as a whole one |
+| `limits` | `WIRE_LIMITS` (every cap the Cloud enforces, with a separate key where the same field name is capped differently), `WIRE_FIELD_LIMITS` (which key caps which field), `clipField(group, field, text)`, `TRUNCATION_MARKER`, and `capWire` — which truncates to a cap AND leaves a `…`, so a clipped field cannot read as a whole one |
 | `contract` | `reportWireContract()` — the whole contract as one iterable document — and the `ReviewBlock` / `ReviewFinding` types of a review run's optional `run.review` block |
 
 Import by subpath. There is no barrel: every consumer names a module.

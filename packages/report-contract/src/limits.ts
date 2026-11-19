@@ -13,6 +13,15 @@
  * in characters and the engine truncates a JavaScript string, so counting bytes
  * on one side would refuse content the other side would have accepted the moment
  * a customer's evidence contained a non-ASCII character.
+ *
+ * EVERY cap the Cloud enforces on the report wire is here (the Cloud's
+ * `src/domain/wire/schemas.ts`), including the ones that sit on a field the
+ * engine used to cap with a hand-copied literal or not at all. Where two objects
+ * carry a field of the same name with DIFFERENT caps, each gets its own key
+ * rather than sharing the larger: a proven fix's `remediation_hint` is 600 while
+ * a finding's is 2000, and a native skip's `reason` is 2000 while a suppression's
+ * is 500. `WIRE_FIELD_LIMITS` below says which key caps which field, and
+ * `clipField` applies it.
  */
 
 export const WIRE_LIMITS = Object.freeze({
@@ -48,7 +57,152 @@ export const WIRE_LIMITS = Object.freeze({
   review_url: 2048,
   /** a commit sha, base or head. */
   review_sha: 64,
+
+  // ── a finding's other text fields ────────────────────────────────────────────
+  concern_id: 128,
+  concern_key: 128,
+  /** the scanner that produced a finding. */
+  finding_source: 64,
+  /** one control id in a finding's `compliance[]`. The list's length is `compliance_per_finding`. */
+  control_id: 64,
+  /** `risk_score` is 0 to this. */
+  risk_score_max: 10,
+
+  // ── the report and its run ───────────────────────────────────────────────────
+  commit_sha: 64,
+  /** `ce_score` is 0 to this. */
+  ce_score_max: 100,
+  run_external_id: 64,
+  run_trigger: 64,
+  /** the engine crosswalk revision stamped on the run. */
+  crosswalk_version: 64,
+  /** `run.pr_number` is 1 to this. */
+  pr_number_max: 1_000_000,
+  /** a refactor run's third-party module source and version. */
+  module_source: 512,
+  module_version: 128,
+
+  // ── a proven fix. Its text caps are tighter than a finding's. ────────────────
+  proven_fix_type: 256,
+  proven_fix_source: 64,
+  proven_fix_class: 128,
+  proven_fix_category: 64,
+  proven_fix_title: 256,
+  proven_fix_description: 600,
+  /** NOT `remediation_hint` (2000): the Cloud holds a proven fix's hint to 600. */
+  proven_fix_remediation_hint: 600,
+  proven_fix_before_example: 2000,
+
+  // ── a proven transform ───────────────────────────────────────────────────────
+  proven_transform_id: 256,
+  proven_transform_provider: 64,
+  /** `from_major` and `to_major` are 0 to this. */
+  proven_transform_major_max: 999,
+
+  // ── an orphan native skip. Its `reason` is customer comment text. ───────────
+  native_skip_file: 1024,
+  native_skip_tool: 64,
+  native_skip_rule: 256,
+  /** NOT `suppression_reason` (500): a native skip's reason is held to 2000. */
+  native_skip_reason: 2000,
+  native_skip_expires: 32,
+
+  /** a standards convention's id. */
+  standards_convention_id: 128,
+
+  // ── the run-activity feed (a separate endpoint, same package) ────────────────
+  activity_run_id: 128,
+  /** events per activity POST. */
+  activity_events: 50,
+  activity_message: 2000,
+  activity_timestamp: 64,
 } as const);
+
+/**
+ * The limit key that caps each TEXT field on the wire, by field group (the
+ * groups of `reportWireContract().fields`) and field. The Cloud builds its
+ * `.max()` from `WIRE_LIMITS[WIRE_FIELD_LIMITS[group][field]]` and the engine
+ * clips through `clipField`, so a field's cap is named once.
+ *
+ * Only string fields are here. A number, an enum, a boolean or an object has no
+ * character cap, and a list's item cap is a `WIRE_LIMITS` key of its own
+ * (`compliance_per_finding`, `review_findings`, `standards_rows`). The contract
+ * test checks that every field of every group is either here or on its
+ * explicit non-text list, so a new text field cannot ship uncapped.
+ */
+export const WIRE_FIELD_LIMITS = Object.freeze({
+  report: { commit_sha: "commit_sha" },
+  run: {
+    external_run_id: "run_external_id",
+    trigger: "run_trigger",
+    engine_crosswalk_version: "crosswalk_version",
+  },
+  finding: {
+    concern_id: "concern_id",
+    concern_key: "concern_key",
+    source: "finding_source",
+    rule_id: "rule_id",
+    evidence: "evidence",
+    file: "file",
+    code_snippet: "code_snippet",
+    remediation_hint: "remediation_hint",
+    doc_url: "doc_url",
+    suppression_reason: "suppression_reason",
+    suppression_expires: "suppression_expires",
+  },
+  refactor: { module_source: "module_source", module_version: "module_version" },
+  review: { base_sha: "review_sha", head_sha: "review_sha", review_url: "review_url" },
+  review_finding: { rule_id: "rule_id", file: "file", resource: "review_resource" },
+  proven_fix: {
+    finding_type: "proven_fix_type",
+    source: "proven_fix_source",
+    canonical_class: "proven_fix_class",
+    category: "proven_fix_category",
+    title: "proven_fix_title",
+    description: "proven_fix_description",
+    remediation_hint: "proven_fix_remediation_hint",
+    before_example: "proven_fix_before_example",
+  },
+  proven_transform: { transform_id: "proven_transform_id", provider: "proven_transform_provider" },
+  orphan_native_skip: {
+    file: "native_skip_file",
+    tool: "native_skip_tool",
+    rule: "native_skip_rule",
+    reason: "native_skip_reason",
+    expires: "native_skip_expires",
+  },
+  standards_report: { coverage_gap: "standards_text" },
+  standards_convention: {
+    id: "standards_convention_id",
+    title: "standards_text",
+    evidence: "standards_text",
+  },
+  standards_rule: { rule: "rule_id", title: "standards_text" },
+  standards_location: { file: "file" },
+  standards_conforming: { rule: "rule_id", title: "standards_text" },
+  standards_inconclusive: { rule: "rule_id", title: "standards_text", reason: "standards_text" },
+} as const satisfies Record<string, Record<string, keyof typeof WIRE_LIMITS>>);
+
+type FieldLimits = typeof WIRE_FIELD_LIMITS;
+
+/**
+ * Clip a text field to the cap the Cloud holds it to, marker included (see
+ * `capWire`). Prefer this to `capWire(text, <number>)`: the group and field name
+ * the cap, so a literal copied from the Cloud schema cannot drift from it, and
+ * the same field name under two groups (`remediation_hint` on a finding and on
+ * a proven fix) gets the right one of its two caps.
+ *
+ *   clipField("proven_fix", "remediation_hint", hint)   // 600
+ *   clipField("finding", "remediation_hint", hint)      // 2000
+ */
+export function clipField<G extends keyof FieldLimits, F extends keyof FieldLimits[G] & string>(
+  group: G,
+  field: F,
+  text: string,
+): string {
+  const key = (WIRE_FIELD_LIMITS[group] as Record<string, keyof typeof WIRE_LIMITS>)[field];
+  return capWire(text, WIRE_LIMITS[key as keyof typeof WIRE_LIMITS]);
+}
 
 /** The character a truncated field ends with, so a reader can tell. */
 export const TRUNCATION_MARKER = "…";

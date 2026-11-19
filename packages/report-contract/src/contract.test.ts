@@ -10,7 +10,7 @@ import {
   SEVERITIES,
   STANDARDS_BANDS,
 } from "./enums.ts";
-import { capWire, TRUNCATION_MARKER, WIRE_LIMITS } from "./limits.ts";
+import { capWire, clipField, TRUNCATION_MARKER, WIRE_FIELD_LIMITS, WIRE_LIMITS } from "./limits.ts";
 import { coerceAssessability, derivePosture, rollupVerdict } from "./posture.ts";
 
 /**
@@ -295,5 +295,138 @@ describe("capWire never leaves half a surrogate pair", () => {
     const text = "\u{1F600}".repeat(50);
     for (let max = 1; max <= 100; max++)
       expect(capWire(text, max).isWellFormed(), `${max}`).toBe(true);
+  });
+});
+
+/**
+ * Every field the wire carries that is NOT text: a number, an enum, a boolean, a
+ * list or a nested object. Its bound, where it has one, is a `WIRE_LIMITS` key
+ * of its own. A field in neither this list nor `WIRE_FIELD_LIMITS` is a text
+ * field with no cap, which is the one input that rejects a whole snapshot.
+ */
+const NOT_TEXT: Record<string, string[]> = {
+  report: [
+    "posture",
+    "ce_score",
+    "prs_open",
+    "findings",
+    "proven_fixes",
+    "proven_transforms",
+    "orphan_native_skips",
+    "standards_report",
+    "run",
+  ],
+  run: ["run_number", "mode", "pr_number", "status", "duration_ms", "refactor", "review"],
+  finding: [
+    "severity",
+    "category",
+    "assessability",
+    "line",
+    "compliance",
+    "risk_score",
+    "suppressed",
+    "suppression_source",
+  ],
+  refactor: ["equivalence_verdict", "proposed_unproven", "moved_block_count", "uncovered_moves"],
+  review: [
+    "introduced",
+    "resolved",
+    "unchanged",
+    "gate",
+    "comments_posted",
+    "comments_withheld",
+    "suggestions_proven",
+    "suggestions_unproven",
+    "introduced_findings",
+  ],
+  review_finding: ["severity"],
+  proven_fix: [],
+  proven_transform: ["from_major", "to_major"],
+  orphan_native_skip: ["line"],
+  standards_report: [
+    "conventions",
+    "violations",
+    "convention_departures",
+    "conforming",
+    "inconclusive",
+    "summary",
+  ],
+  standards_summary: [
+    "violations",
+    "convention_departures",
+    "conforming",
+    "inconclusive",
+    "applicable_rules",
+    "files_scanned",
+    "complete",
+    "clean",
+  ],
+  standards_convention: ["verdict", "adopted", "total"],
+  standards_rule: ["band", "count", "first"],
+  standards_location: ["line"],
+  standards_conforming: [],
+  standards_inconclusive: [],
+};
+
+describe("every field on the wire has a cap or is not text", () => {
+  const { fields } = reportWireContract() as { fields: Record<string, string[]> };
+  const limitsOf = WIRE_FIELD_LIMITS as Record<string, Record<string, string>>;
+
+  it.each(Object.entries(fields))("%s", (group, names) => {
+    const capped = Object.keys(limitsOf[group] ?? {});
+    const notText = NOT_TEXT[group] ?? [];
+    // each field is classified exactly one way
+    expect(names.filter((n) => !capped.includes(n) && !notText.includes(n))).toEqual([]);
+    expect(names.filter((n) => capped.includes(n) && notText.includes(n))).toEqual([]);
+    // and neither list names a field the wire does not carry
+    expect(capped.filter((n) => !names.includes(n))).toEqual([]);
+    expect(notText.filter((n) => !names.includes(n))).toEqual([]);
+  });
+
+  it("points every capped field at a real limit", () => {
+    for (const [group, map] of Object.entries(limitsOf)) {
+      for (const [field, key] of Object.entries(map)) {
+        const limit = (WIRE_LIMITS as Record<string, number>)[key];
+        expect(limit, `${group}.${field} -> ${key}`).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("covers every group the contract declares", () => {
+    expect(Object.keys(NOT_TEXT).sort()).toEqual(Object.keys(fields).sort());
+  });
+});
+
+describe("caps the Cloud holds tighter than the shared one", () => {
+  it("gives a proven fix its own hint cap, below a finding's", () => {
+    expect(WIRE_LIMITS.proven_fix_remediation_hint).toBe(600);
+    expect(WIRE_LIMITS.remediation_hint).toBe(2000);
+    expect(WIRE_LIMITS.native_skip_reason).toBe(2000);
+    expect(WIRE_LIMITS.suppression_reason).toBe(500);
+  });
+
+  it("clips by group and field, so the same name gets the right one of its two caps", () => {
+    const hint = "h".repeat(1500);
+    expect(clipField("finding", "remediation_hint", hint)).toBe(hint);
+    const clipped = clipField("proven_fix", "remediation_hint", hint);
+    expect(clipped).toHaveLength(600);
+    expect(clipped.endsWith(TRUNCATION_MARKER)).toBe(true);
+    const skip = "r".repeat(1500);
+    expect(clipField("orphan_native_skip", "reason", skip)).toBe(skip);
+    expect(clipField("finding", "suppression_reason", skip)).toHaveLength(500);
+  });
+
+  it("never returns a field longer than its cap, for every capped field", () => {
+    for (const [group, map] of Object.entries(WIRE_FIELD_LIMITS)) {
+      for (const [field, key] of Object.entries(map)) {
+        const max = (WIRE_LIMITS as Record<string, number>)[key] as number;
+        const out = (clipField as (g: string, f: string, t: string) => string)(
+          group,
+          field,
+          "x".repeat(max + 10),
+        );
+        expect(out.length, `${group}.${field}`).toBeLessThanOrEqual(max);
+      }
+    }
   });
 });
