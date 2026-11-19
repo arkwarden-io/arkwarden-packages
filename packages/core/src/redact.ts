@@ -123,31 +123,115 @@ const BEARER = /\b(bearer\s+)[A-Za-z0-9._~+/-]{8,}=*/gi;
 const BASIC_AUTH = /(\bauthorization\s*[:=]\s*["']?basic\s+)[A-Za-z0-9+/_-]{8,}=*/gi;
 
 // `scheme://user:password@host` — the password in a URL's userinfo, whatever the scheme.
-// Every quantifier is bounded: this runs over arbitrary log text, and an unbounded run
-// before a literal that never arrives is how a regex goes quadratic.
-const URL_USERINFO = /(\b[a-z][a-z0-9+.-]{0,31}:\/\/[^\s:@/'"]{1,256}:)[^\s@/'"]{1,4096}(@)/gi;
+// The scheme and user runs are bounded (they are names, and this starts at every word), and
+// the password run is a single class that excludes `/`, so it ends at the next path
+// separator: it is as long as the password is, and a start costs only that run.
+const URL_USERINFO = /(\b[a-z][a-z0-9+.-]{0,31}:\/\/[^\s:@/'"]{1,256}:)[^\s@/'"]+(@)/gi;
 
-// `password=…`, `token: …`, `client_secret=…`: a key whose NAME ends in a credential word,
-// followed by `=` or `:` and a value. The name must END with the word, so `max_tokens: 4096`
-// and `author: x` stay readable. A value that already carries the mask is left alone, which
-// keeps the scheme-preserving masks above (`token=iwvr_***`) and makes this idempotent.
+// `password=…`, `token: …`, `client_secret=…`: a credential word followed by `=` or `:` and a
+// value. The separator must follow the word directly, so `max_tokens: 4096` and `author: x`
+// stay readable, and the match starts AT the word, so a key name of any length is covered
+// (whatever precedes the word is not secret and stays). A value that already carries the
+// mask is left alone, which keeps the scheme-preserving masks above (`token=iwvr_***`) and
+// makes this idempotent.
 //
-// Bounded so it stays linear on hostile input: the name starts at a word boundary (the
-// lookbehind) and has at most 128 characters before the credential word, the separator
-// allows at most 8 spaces each side, and the "already masked" lookahead looks at most 4096
-// characters in. The value itself is a single class run, so it is linear and is masked to
-// its end however long it is.
+// Linear on hostile input: a start is a credential word, the separator allows at most 8
+// spaces each side, the "already masked" lookahead looks at most 4096 characters in, and the
+// value is a single class run that is masked to its end however long it is.
 const KEY_VALUE =
-  /(?<![A-Za-z0-9_.-])([A-Za-z0-9_.-]{0,128}?(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key))(\s{0,8}[=:]\s{0,8})(?![^\s"',;&]{0,4096}\*\*\*)([^\s"',;&]{3,})/gi;
+  /(password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key)(\s{0,8}[=:]\s{0,8})(?![^\s"',;&]{0,4096}\*\*\*)([^\s"',;&]{3,})/gi;
 
-// A bare JWT (header.payload.signature, each base64url; the header always starts `eyJ`).
-const JWT = /\beyJ[A-Za-z0-9_-]{8,4096}\.[A-Za-z0-9_-]{8,4096}\.[A-Za-z0-9_-]{0,4096}/g;
+const BASE64URL = /[A-Za-z0-9_-]/;
 
-// A PEM private key block. An END marker that never arrives (a line cut off by the sink)
-// masks to the end of the text, which fails closed. The body is capped at 16 KiB (a 4096-bit
-// RSA key is about 3 KiB) so many BEGIN markers with no END cannot each scan to the end.
-const PEM_PRIVATE_KEY =
-  /-----BEGIN [A-Z0-9 ]{0,32}PRIVATE KEY-----[\s\S]{0,16384}?(?:-----END [A-Z0-9 ]{0,32}PRIVATE KEY-----|$)/g;
+/** End index of the run of base64url characters that starts at `from`. */
+function skipBase64Url(text: string, from: number): number {
+  let i = from;
+  while (i < text.length && BASE64URL.test(text[i]!)) i++;
+  return i;
+}
+
+/**
+ * Mask bare JWTs: `eyJ` + header, `.`, payload, `.`, signature, each base64url, header and
+ * payload at least 8 characters. Scanned by hand rather than with one regex because the
+ * runs are unbounded (a token of any length is masked whole, signature included) and a
+ * regex would rescan a long run from every `eyJ` inside it. When a candidate fails, the
+ * scan resumes at the end of the run it failed on: a later start inside that run ends at the
+ * same character and fails the same way, so the whole pass is linear.
+ */
+function maskJwts(text: string): string {
+  if (!text.includes("eyJ")) return text;
+  let out = "";
+  let pos = 0;
+  let from = 0;
+  for (;;) {
+    const i = text.indexOf("eyJ", from);
+    if (i < 0) break;
+    // the `\b` the regex form had: not in the middle of a longer word
+    if (i > 0 && /\w/.test(text[i - 1]!)) {
+      from = i + 1;
+      continue;
+    }
+    const headerEnd = skipBase64Url(text, i + 3);
+    if (headerEnd - (i + 3) < 8 || text[headerEnd] !== ".") {
+      from = headerEnd;
+      continue;
+    }
+    const payloadEnd = skipBase64Url(text, headerEnd + 1);
+    if (payloadEnd - (headerEnd + 1) < 8 || text[payloadEnd] !== ".") {
+      from = payloadEnd;
+      continue;
+    }
+    const end = skipBase64Url(text, payloadEnd + 1);
+    out += text.slice(pos, i) + REDACTED;
+    pos = end;
+    from = end;
+  }
+  return out + text.slice(pos);
+}
+
+const PEM_BEGIN = "-----BEGIN ";
+const PEM_END = "-----END ";
+const PEM_HEADER = /-----BEGIN [A-Z0-9 ]{0,32}PRIVATE KEY-----/y;
+const PEM_FOOTER = /-----END [A-Z0-9 ]{0,32}PRIVATE KEY-----/y;
+
+/**
+ * Mask PEM private key blocks, however long: from the BEGIN line to the matching END line, or
+ * to the end of the text when no END ever arrives (a line cut off by the sink), which fails
+ * closed. Found with `indexOf`, so there is no size cap to fall under and no pattern to
+ * rescan the body, and a block with no END is masked in one step, so many BEGIN markers
+ * cannot each scan to the end.
+ */
+function maskPrivateKeys(text: string): string {
+  if (!text.includes(PEM_BEGIN)) return text;
+  let out = "";
+  let pos = 0;
+  let from = 0;
+  for (;;) {
+    const begin = text.indexOf(PEM_BEGIN, from);
+    if (begin < 0) break;
+    PEM_HEADER.lastIndex = begin;
+    if (!PEM_HEADER.test(text)) {
+      from = begin + PEM_BEGIN.length; // a certificate or other block, not a private key
+      continue;
+    }
+    let end = -1;
+    for (let at = PEM_HEADER.lastIndex; ; ) {
+      const footer = text.indexOf(PEM_END, at);
+      if (footer < 0) break;
+      PEM_FOOTER.lastIndex = footer;
+      if (PEM_FOOTER.test(text)) {
+        end = PEM_FOOTER.lastIndex;
+        break;
+      }
+      at = footer + PEM_END.length;
+    }
+    out += text.slice(pos, begin) + REDACTED;
+    if (end < 0) return out;
+    pos = end;
+    from = end;
+  }
+  return out + text.slice(pos);
+}
 
 // A JSON string property `"NAME":"VALUE"`; VALUE is masked only when NAME is
 // judged sensitive (see `isSensitiveJsonKey`). Tolerates escaped quotes inside
@@ -208,14 +292,7 @@ function isSensitiveJsonKey(key: string): boolean {
   return SENSITIVE_JSON_KEYS.has(key.replace(/[_-]/g, "").toLowerCase());
 }
 
-/**
- * The shape patterns are run over windows of at most this many characters, cut at a line
- * break where there is one, so the work stays proportional to the input however long a
- * single log line is. A secret that straddles a hard cut (a line over 64 KiB with no break)
- * is the cost; registered literals and PEM blocks are matched over the whole text first.
- */
-const SHAPE_WINDOW = 64 * 1024;
-
+/** Every shape pattern, in order. Each is linear in the text, so the whole is too. */
 function maskShapes(text: string): string {
   let out = text;
   out = out.replace(JSON_STRING_PROP, (full, key: string) =>
@@ -226,7 +303,7 @@ function maskShapes(text: string): string {
   out = out.replace(AWS_ACCESS_KEY, REDACTED);
   out = out.replace(BASIC_AUTH, (_m, head: string) => `${head}${REDACTED}`);
   out = out.replace(URL_USERINFO, (_m, head: string, at: string) => `${head}${REDACTED}${at}`);
-  out = out.replace(JWT, REDACTED);
+  out = maskJwts(out);
   out = out.replace(KEY_VALUE, (_m, key: string, sep: string) => `${key}${sep}${REDACTED}`);
   return out;
 }
@@ -246,18 +323,6 @@ export function redactSecrets(text: string): string {
     if (out.includes(secret)) out = out.split(secret).join(REDACTED);
   }
 
-  out = out.replace(PEM_PRIVATE_KEY, REDACTED);
-
-  if (out.length <= SHAPE_WINDOW) return maskShapes(out);
-  const parts: string[] = [];
-  for (let start = 0; start < out.length; ) {
-    let end = Math.min(start + SHAPE_WINDOW, out.length);
-    if (end < out.length) {
-      const nl = out.lastIndexOf("\n", end - 1);
-      if (nl > start) end = nl + 1;
-    }
-    parts.push(maskShapes(out.slice(start, end)));
-    start = end;
-  }
-  return parts.join("");
+  out = maskPrivateKeys(out);
+  return maskShapes(out);
 }

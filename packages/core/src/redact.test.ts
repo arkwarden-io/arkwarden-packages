@@ -237,6 +237,20 @@ describe("redactSecrets — linear on hostile input", () => {
     });
   }
 
+  it("stays linear on a multi-megabyte adversarial text", () => {
+    for (const input of [
+      "eyJAAAAAAAA-".repeat(200_000),
+      "http://u:".repeat(250_000),
+      "token:".repeat(300_000),
+      "bearer  ".repeat(250_000),
+      `${"-----BEGIN CERTIFICATE-----\n".repeat(60_000)}tail`,
+    ]) {
+      const started = performance.now();
+      redactSecrets(input);
+      expect(performance.now() - started).toBeLessThan(4000);
+    }
+  });
+
   it("still masks a long value and a credential in a very large text", () => {
     const filler = "log line with nothing to hide\n".repeat(20_000);
     const text = `${filler}password=${"p".repeat(10_000)}\n${filler}Authorization: Bearer abc+def/ghijklmnop==\n`;
@@ -244,5 +258,89 @@ describe("redactSecrets — linear on hostile input", () => {
     expect(out).toContain("password=***\n");
     expect(out).not.toContain("ppppp");
     expect(out).toContain("Authorization: Bearer ***");
+  });
+});
+
+describe("redactSecrets — no length at which a secret escapes", () => {
+  it("masks a private key block of any size, and one with no END marker", () => {
+    const body = "MIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n".repeat(2_000); // about 64 KiB
+    const out = redactSecrets(
+      `before\n-----BEGIN PRIVATE KEY-----\n${body}-----END PRIVATE KEY-----\nafter`,
+    );
+    expect(out).toBe("before\n***\nafter");
+    // no END: masked from BEGIN to the end of the text
+    const open = redactSecrets(`before\n-----BEGIN RSA PRIVATE KEY-----\n${body}`);
+    expect(open).toBe("before\n***");
+    expect(open).not.toContain("MIIE");
+    // a later END of another kind does not close it
+    expect(
+      redactSecrets("-----BEGIN PRIVATE KEY-----\nabc\n-----END CERTIFICATE-----\nsecretmore"),
+    ).toBe("***");
+    // a certificate is not a private key
+    expect(redactSecrets("-----BEGIN CERTIFICATE-----\nabc\n-----END CERTIFICATE-----")).toBe(
+      "-----BEGIN CERTIFICATE-----\nabc\n-----END CERTIFICATE-----",
+    );
+  });
+
+  it("masks two private keys in one text", () => {
+    const k = "-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----";
+    expect(redactSecrets(`${k} and ${k}`)).toBe("*** and ***");
+  });
+
+  it("masks a JWT whole however long its parts are", () => {
+    const jwt = `eyJ${"A".repeat(10_000)}.${"B".repeat(10_000)}.${"C".repeat(10_000)}`;
+    expect(redactSecrets(`jwt ${jwt} next`)).toBe("jwt *** next");
+    // a signature-less token (empty third part) is still masked
+    expect(redactSecrets("eyJhbGciOiJub25lIn0.eyJzdWIiOiIxIn0. rest")).toBe("*** rest");
+    // not a JWT: too short, or two parts only
+    expect(redactSecrets("eyJabc.def.ghi")).toBe("eyJabc.def.ghi");
+    expect(redactSecrets("eyJhbGciOiJub25lIn0.eyJzdWIiOiIxIn0")).toBe(
+      "eyJhbGciOiJub25lIn0.eyJzdWIiOiIxIn0",
+    );
+    // a word that merely ends in eyJ is not a start
+    expect(redactSecrets("xeyJhbGciOiJub25lIn0.eyJzdWIiOiIxIn0.sig")).toBe(
+      "xeyJhbGciOiJub25lIn0.eyJzdWIiOiIxIn0.sig",
+    );
+  });
+
+  it("masks a credential whose key name is longer than any prefix bound", () => {
+    const name = `${"very_long_prefix_".repeat(40)}password`;
+    expect(name.length).toBeGreaterThan(600);
+    expect(redactSecrets(`${name}=hunter2hunter2`)).toBe(`${name}=***`);
+    expect(redactSecrets(`${name}: hunter2hunter2`)).toBe(`${name}: ***`);
+  });
+
+  it("masks a password longer than any bound, in a URL and as a value", () => {
+    const long = "p".repeat(20_000);
+    expect(redactSecrets(`https://deploy:${long}@git.example.com/x.git`)).toBe(
+      "https://deploy:***@git.example.com/x.git",
+    );
+    expect(redactSecrets(`password=${long}`)).toBe("password=***");
+  });
+
+  it("masks a secret wherever it falls in a text, including across 64 KiB boundaries", () => {
+    const filler = "x".repeat(1000);
+    const secrets = [
+      "password=hunter2hunter2",
+      "Authorization: Bearer abc+def/ghijklmnop==",
+      "AUTHORIZATION: basic eC1hY2Nlc3MtdG9rZW46Z2hzX3h4eA==",
+      '{"x-api-key":"abc123def456"}',
+      "https://deploy:S3cretPassw0rd@git.example.com/x.git",
+      "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dBjftJeZ4CVPmB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+      "ghs_0123456789abcdefABCDEF",
+    ];
+    // slide each secret across every offset around the usual window sizes
+    for (const secret of secrets) {
+      for (const size of [64 * 1024, 128 * 1024]) {
+        for (let delta = -secret.length - 2; delta <= 2; delta += 1) {
+          const lead = filler.repeat(Math.floor((size + delta) / 1000));
+          const pad = "y".repeat((size + delta) % 1000);
+          const out = redactSecrets(`${lead}${pad} ${secret} tail`);
+          expect(out, `${secret} @${size + delta}`).not.toMatch(
+            /hunter2hunter2|abc\+def|eC1hY2Nlc3Mt|abc123def456|S3cretPassw0rd|dBjftJeZ|ghs_0123/,
+          );
+        }
+      }
+    }
   });
 });
