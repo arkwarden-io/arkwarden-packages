@@ -6,8 +6,10 @@ import { globToRegex, isPathAllowed } from "./glob.ts";
 // that over-matches is a hole. The example tests cover the documented patterns;
 // these cover arbitrary input, including hostile regex syntax in the glob.
 
-/** A path segment: no separator, no glob wildcard. */
-const segment = fc.string({ minLength: 1 }).filter((s) => !/[/*?\\]/.test(s));
+/** A path segment: no separator, no glob wildcard, and not a `.` or `..` that normalisation folds. */
+const segment = fc
+  .string({ minLength: 1 })
+  .filter((s) => !/[/*?\\]/.test(s) && s !== "." && s !== "..");
 /** A glob with no wildcard at all — it should behave as a plain string compare. */
 const literal = fc.string().filter((s) => !/[*?]/.test(s));
 

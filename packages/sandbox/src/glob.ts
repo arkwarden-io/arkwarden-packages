@@ -18,6 +18,11 @@
  * segment), and `?`. Sufficient for path allow-list patterns
  * (`**\/*.tf`, `modules/**`, `*.tfvars`).
  *
+ * `**` compiles to `[\s\S]*`, not `.*`: a bare `.` stops at a newline, a carriage return,
+ * U+2028 and U+2029, so a file named `prod/evil\n.tf` would otherwise slip past a
+ * `prod/**` deny glob while still matching an allow glob. `*` and `?` already
+ * match those characters (they are negated classes).
+ *
  * Every regex metacharacter is escaped, so a hostile pattern cannot smuggle
  * alternation or quantifiers into the compiled matcher.
  */
@@ -28,10 +33,10 @@ export function globToRegex(glob: string): RegExp {
     if (c === "*") {
       if (glob[i + 1] === "*") {
         if (glob[i + 2] === "/") {
-          re += "(?:.*/)?";
+          re += "(?:[\\s\\S]*/)?";
           i += 2;
         } else {
-          re += ".*";
+          re += "[\\s\\S]*";
           i += 1;
         }
       } else {
@@ -49,8 +54,37 @@ export function globToRegex(glob: string): RegExp {
   return new RegExp(`^${re}$`);
 }
 
-/** Whether `path` matches any glob. Normalises Windows separators and a leading `./`. */
+/**
+ * Windows separators to `/`, a leading `./` dropped, and `.` / `..` segments folded
+ * (`modules/../prod/main.tf` is `prod/main.tf`), so a path cannot dodge a deny glob
+ * by spelling its directory the long way round. A leading `..` is kept: it names
+ * something outside the repository and matches no repo-relative glob.
+ */
+function normalizeRelativePath(path: string): string {
+  const out: string[] = [];
+  for (const part of path.replace(/\\/g, "/").split("/")) {
+    if (part === ".") continue;
+    if (part === ".." && out.length > 0 && out[out.length - 1] !== "..") out.pop();
+    else out.push(part);
+  }
+  return out.join("/");
+}
+
+/** Whether `path` matches any glob. Normalises Windows separators, `./` and `..` segments. */
 export function isPathAllowed(path: string, globs: string[]): boolean {
-  const normalized = path.replace(/\\/g, "/").replace(/^\.\//, "");
+  const normalized = normalizeRelativePath(path);
   return globs.some((g) => globToRegex(g).test(normalized));
+}
+
+/**
+ * Deny-list membership: `isPathAllowed`, and also case-insensitively. macOS and Windows
+ * resolve `PROD/main.tf` and `prod/main.tf` to the same file, so a case variant must not
+ * slip past a protected-paths list. The write gate applies the same rule to its own copy
+ * of the lists. Use this for every deny list, and `isPathAllowed` for allow lists, where
+ * failing closed on a case difference is an inconvenience rather than a hole.
+ */
+export function isPathDenied(path: string, globs: string[]): boolean {
+  if (isPathAllowed(path, globs)) return true;
+  const lower = normalizeRelativePath(path).toLowerCase();
+  return globs.some((g) => globToRegex(g.toLowerCase()).test(lower));
 }

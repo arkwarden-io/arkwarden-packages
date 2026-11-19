@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { globToRegex, isPathAllowed } from "./glob.ts";
+import { globToRegex, isPathAllowed, isPathDenied } from "./glob.ts";
 
 describe("globToRegex", () => {
   it("matches **/*.tf at any depth", () => {
@@ -83,5 +83,44 @@ describe("isPathAllowed", () => {
 
   it("is false for an empty glob list", () => {
     expect(isPathAllowed("main.tf", [])).toBe(false);
+  });
+});
+
+describe("`**` and a name with a line break in it", () => {
+  const names = ["prod/evil\n.tf", "prod/evil\r.tf", "prod/evil\u2028.tf", "prod/evil\u2029.tf"];
+
+  it("matches a newline, a carriage return and the Unicode line separators", () => {
+    for (const name of names) {
+      expect(isPathAllowed(name, ["prod/**"])).toBe(true);
+      expect(isPathAllowed(name, ["**/*.tf"])).toBe(true);
+      expect(isPathAllowed(name, ["**"])).toBe(true);
+      expect(isPathAllowed(`a/secrets/${name}`, ["**/secrets/**"])).toBe(true);
+    }
+  });
+
+  it("still keeps a single `*` inside one segment", () => {
+    expect(isPathAllowed("prod/a\nb/c.tf", ["prod/*/c.tf"])).toBe(true);
+    expect(isPathAllowed("prod/a/\nb/c.tf", ["prod/*/c.tf"])).toBe(false);
+  });
+});
+
+describe("`..` segments and case", () => {
+  it("folds `..` and `.` segments before matching", () => {
+    expect(isPathAllowed("modules/../prod/main.tf", ["prod/**"])).toBe(true);
+    expect(isPathAllowed("modules/../prod/main.tf", ["modules/**"])).toBe(false);
+    expect(isPathAllowed("a/./b/../../prod/x.tf", ["prod/**"])).toBe(true);
+  });
+
+  it("keeps a leading `..` so an escape matches no repo-relative glob", () => {
+    expect(isPathAllowed("../prod/main.tf", ["prod/**"])).toBe(false);
+    expect(isPathAllowed("a/../../prod/main.tf", ["prod/**"])).toBe(false);
+  });
+
+  it("isPathDenied matches a case variant that isPathAllowed does not", () => {
+    expect(isPathAllowed("PROD/main.tf", ["prod/**"])).toBe(false);
+    expect(isPathDenied("PROD/main.tf", ["prod/**"])).toBe(true);
+    expect(isPathDenied("Prod/Evil\n.tf", ["prod/**"])).toBe(true);
+    expect(isPathDenied("staging/main.tf", ["prod/**"])).toBe(false);
+    expect(isPathDenied("main.tf", [])).toBe(false);
   });
 });

@@ -115,6 +115,45 @@ describe("resolveWithinCwd — symlink containment", () => {
     );
   });
 
+  it("refuses a DANGLING symlink that points outside, where a write would create the target", () => {
+    // `realpath` throws for a link whose target is absent exactly as it does for a
+    // file that is not there yet, so the resolver used to read the link as "new
+    // file" and hand back its in-workspace path. Writing to it creates the target.
+    const { workspace, outside } = scenario();
+    const link = join(workspace, "fix.tf");
+    try {
+      symlinkSync(join(outside, "outside-created.txt"), link, "file");
+    } catch {
+      return; // no symlink privilege
+    }
+    expect(() => resolveWithinCwd(workspace, "fix.tf")).toThrow(/cannot be resolved/);
+    expect(() => resolveWithinCwd(workspace, "fix.tf/more")).toThrow(/cannot be resolved/);
+  });
+
+  it("refuses a symlink loop", () => {
+    const { workspace } = scenario();
+    try {
+      symlinkSync(join(workspace, "b"), join(workspace, "a"), "file");
+      symlinkSync(join(workspace, "a"), join(workspace, "b"), "file");
+    } catch {
+      return;
+    }
+    expect(() => resolveWithinCwd(workspace, "a")).toThrow(/cannot be resolved/);
+  });
+
+  it("refuses a control character in the path", () => {
+    const { workspace } = scenario();
+    expect(() => resolveWithinCwd(workspace, "prod/evil\n.tf")).toThrow(/control character/);
+    expect(() => resolveWithinCwd(workspace, "a\u0000b")).toThrow(/control character/);
+  });
+
+  it("allows an in-workspace entry whose name merely starts with two dots", () => {
+    const { workspace } = scenario();
+    expect(resolveWithinCwd(workspace, "..foo/out.sarif")).toBe(
+      join(workspace, "..foo", "out.sarif"),
+    );
+  });
+
   it("still allows a symlink that stays INSIDE the workspace", () => {
     // Fail-closed must not mean fail-always: an in-workspace link is ordinary
     // repo layout, and refusing it would break real checkouts.

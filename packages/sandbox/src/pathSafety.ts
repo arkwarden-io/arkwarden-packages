@@ -1,5 +1,15 @@
-import { realpathSync } from "node:fs";
-import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { lstatSync, realpathSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+
+/** C0 and C1 controls, DEL and the Unicode line separators: no real file name needs one. */
+function hasControlCharacter(value: string): boolean {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || (code >= 0x7f && code <= 0x9f) || code === 0x2028 || code === 0x2029)
+      return true;
+  }
+  return false;
+}
 
 /**
  * Resolve symlinks for as much of `target` as actually exists on disk, then
@@ -11,18 +21,34 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from "node:pat
  * already exist. Resolving the deepest existing prefix covers both: what doesn't
  * exist can't be a link, and everything that does is followed.
  *
+ * Returns null when a component EXISTS but cannot be resolved: a symlink whose
+ * target is absent (a dangling link, where a write would create the target wherever
+ * it points), a link loop, or a directory that cannot be searched. `realpath` throws
+ * for those exactly as it does for a component that is not there yet, so without the
+ * `lstat` probe a dangling link committed by a pull request would resolve to its own
+ * in-workspace path and pass the confinement check.
+ *
+ * The NATIVE `realpath`, like the write gate's: the JavaScript one only follows
+ * symlinks and leaves a Windows 8.3 short name or the caller's letter case as typed.
+ *
  * Falls back to the input when nothing resolves (a wholly imaginary path), which
  * keeps the lexical containment check below meaningful in unit tests and on
  * filesystems that refuse the call.
  */
-function realpathDeepest(target: string): string {
+function realpathDeepest(target: string): string | null {
   const tail: string[] = [];
   let current = target;
   for (;;) {
     try {
-      const real = realpathSync(current);
+      const real = realpathSync.native(current);
       return tail.length > 0 ? join(real, ...tail) : real;
     } catch {
+      try {
+        lstatSync(current);
+        return null;
+      } catch {
+        // nothing is there at all: an ordinary not-yet-created tail
+      }
       const parent = dirname(current);
       // reached the filesystem root without resolving anything
       if (parent === current) return target;
@@ -64,10 +90,23 @@ function realpathDeepest(target: string): string {
 export function resolveWithinCwd(cwd: string, userPath: string): string {
   const base = resolve(cwd);
   const target = resolve(base, userPath);
-  const rel = relative(realpathDeepest(base), realpathDeepest(target));
-  // rel === "" means target IS the workspace root; a child path neither starts
-  // with ".." nor is absolute. Anything else escaped the workspace.
-  if (rel === "" || (!rel.startsWith("..") && !isAbsolute(rel))) {
+  if (hasControlCharacter(userPath)) {
+    throw new Error(
+      `path ${JSON.stringify(userPath)} contains a control character; use a plain file name.`,
+    );
+  }
+  const realBase = realpathDeepest(base);
+  const realTarget = realpathDeepest(target);
+  if (realBase === null || realTarget === null) {
+    throw new Error(
+      `path '${userPath}' passes through a symlink that cannot be resolved; only paths inside the working directory are allowed.`,
+    );
+  }
+  const rel = relative(realBase, realTarget);
+  // rel === "" means target IS the workspace root; a child path is neither ".."
+  // itself, nor under "../", nor absolute (a name that merely starts with two dots,
+  // like "..foo", is a legitimate in-workspace entry). Anything else escaped.
+  if (rel === "" || (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel))) {
     // the lexical path is returned, not the resolved one: it is what the operator
     // asked for and what every log line and error message quotes back. Writing to
     // it traverses the same links that were just proven to stay inside.

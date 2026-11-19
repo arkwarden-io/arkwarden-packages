@@ -181,6 +181,20 @@ describe("repoRelativePath — the symlink and drive cases the lexical resolver 
     );
   });
 
+  it("refuses a DANGLING symlink, which realpath cannot tell from a file not created yet", () => {
+    // `fix.tf` -> a path outside that does not exist: the write would create it.
+    const link = join(repo, "fix.tf");
+    try {
+      symlinkSync(join(work, "outside", "created-by-write.txt"), link, "file");
+    } catch {
+      return;
+    }
+    expect(gate.repoRelativePath("fix.tf", repo)).toBeNull();
+    expect(gate.refuseWrite(policy({ protected: [] }), "fix.tf", repo)).toMatch(
+      /outside the repository workspace/,
+    );
+  });
+
   it("canonicalises a Windows 8.3 short name, so `PRODUC~1/` cannot dodge a `production/**` deny", (ctx) => {
     // The JS realpath leaves `PRODUC~1` as typed; only the native one expands it.
     // Short names exist only on Windows volumes that generate them, so elsewhere
@@ -202,6 +216,19 @@ describe("repoRelativePath — the symlink and drive cases the lexical resolver 
     expect(gate.repoRelativePath("modules/net/brand-new/deep/file.tf", repo)).toBe(
       "modules/net/brand-new/deep/file.tf",
     );
+  });
+});
+
+describe("refuseWrite — names the matcher used to misread", () => {
+  it("refuses a protected path whose name contains a line break", () => {
+    for (const name of ["prod/evil\n.tf", "prod/evil\r.tf", "prod/evil\u2028.tf"]) {
+      expect(gate.refuseWrite(policy(), name, repo)).toMatch(/control character/);
+    }
+  });
+
+  it("refuses a NUL or any other control character", () => {
+    expect(gate.refuseWrite(policy(), "modules/a\u0000.tf", repo)).toMatch(/control character/);
+    expect(gate.refuseWrite(policy(), "modules/a\u007f.tf", repo)).toMatch(/control character/);
   });
 });
 

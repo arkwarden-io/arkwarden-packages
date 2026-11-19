@@ -23,7 +23,7 @@ import { globToRegex } from "./glob.ts";
  * own `targetPathOf` because the two runtimes name tool arguments differently.
  */
 export const WRITE_GATE_HELPERS_SOURCE = `
-import { readFileSync, realpathSync } from "node:fs";
+import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 
 // embedded verbatim from globToRegex in @infraweaver-io/sandbox/glob via
@@ -77,6 +77,18 @@ function realDeepest(p) {
       const real = realpathSync.native(current);
       return trailing.length === 0 ? real : join(real, ...trailing.slice().reverse());
     } catch {
+      // realpath throws both for a component that does not exist and for one that
+      // exists and cannot be resolved: a symlink whose target is absent (a dangling
+      // link, where a write would CREATE the target wherever it points), a link loop,
+      // or a directory the process may not search. Only the first may be treated as
+      // "not created yet"; the rest must be refused, or a committed dangling link
+      // reaches outside the checkout.
+      try {
+        lstatSync(current);
+        return null;
+      } catch {
+        // nothing is there at all: an ordinary not-yet-created tail
+      }
       const parent = dirname(current);
       // reached the filesystem root without finding anything that exists —
       // fall back to the lexical resolution rather than looping forever.
@@ -89,7 +101,8 @@ function realDeepest(p) {
 
 /**
  * Repo-root-relative POSIX path, matching what \`git diff --name-only\` yields
- * for the push-time gates, or null when the write escapes the workspace.
+ * for the push-time gates, or null when the write escapes the workspace (or
+ * passes through a component that exists but cannot be resolved).
  *
  * The base is the REPO ROOT, never the process cwd: main.ts chdir()s into the
  * \`cwd\` input for monorepo subdirectories, and the push-time globs are always
@@ -98,8 +111,11 @@ function realDeepest(p) {
  */
 function repoRelativePath(rawPath, root) {
   const realRoot = realDeepest(root);
+  if (realRoot === null) return null;
   const absolute = isAbsolute(rawPath) ? rawPath : resolve(realRoot, rawPath);
-  const rel = relative(realRoot, realDeepest(absolute)).replace(/\\\\/g, "/");
+  const realTarget = realDeepest(absolute);
+  if (realTarget === null) return null;
+  const rel = relative(realRoot, realTarget).replace(/\\\\/g, "/");
   if (rel === "" || rel === ".." || rel.startsWith("../")) return null;
   // on Windows, path.relative returns an ABSOLUTE path when the two roots
   // differ (another drive letter, or a UNC share). Such a path must be a
@@ -116,6 +132,12 @@ function repoRelativePath(rawPath, root) {
  * become a pass.
  */
 function refuseWrite(policy, rawPath, root) {
+  // No Terraform file needs a newline, a NUL or another control character in its
+  // name, and each is a way to make a path read differently to the matcher, to
+  // git's quoted output and to the file system. Refuse rather than interpret.
+  if (typeof rawPath !== "string" || /[\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]/.test(rawPath)) {
+    return "write blocked (protected-paths guardrail): the path is not a string or contains a control character, which no Terraform file name needs. Use a plain file name.";
+  }
   const rel = repoRelativePath(rawPath, root);
   if (rel === null) {
     return "write blocked (protected-paths guardrail): '" + rawPath +
