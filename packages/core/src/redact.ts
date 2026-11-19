@@ -123,29 +123,38 @@ const BEARER = /\b(bearer\s+)[A-Za-z0-9._~+/-]{8,}=*/gi;
 const BASIC_AUTH = /(\bauthorization\s*[:=]\s*["']?basic\s+)[A-Za-z0-9+/_-]{8,}=*/gi;
 
 // `scheme://user:password@host` — the password in a URL's userinfo, whatever the scheme.
-const URL_USERINFO = /(\b[a-z][a-z0-9+.-]*:\/\/[^\s:@/'"]+:)[^\s@/'"]+(@)/gi;
+// Every quantifier is bounded: this runs over arbitrary log text, and an unbounded run
+// before a literal that never arrives is how a regex goes quadratic.
+const URL_USERINFO = /(\b[a-z][a-z0-9+.-]{0,31}:\/\/[^\s:@/'"]{1,256}:)[^\s@/'"]{1,4096}(@)/gi;
 
 // `password=…`, `token: …`, `client_secret=…`: a key whose NAME ends in a credential word,
 // followed by `=` or `:` and a value. The name must END with the word, so `max_tokens: 4096`
 // and `author: x` stay readable. A value that already carries the mask is left alone, which
 // keeps the scheme-preserving masks above (`token=iwvr_***`) and makes this idempotent.
+//
+// Bounded so it stays linear on hostile input: the name starts at a word boundary (the
+// lookbehind) and has at most 128 characters before the credential word, the separator
+// allows at most 8 spaces each side, and the "already masked" lookahead looks at most 4096
+// characters in. The value itself is a single class run, so it is linear and is masked to
+// its end however long it is.
 const KEY_VALUE =
-  /\b([A-Za-z0-9_.-]*(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key))(\s*[=:]\s*)(?![^\s"',;&]*\*\*\*)([^\s"',;&]{3,})/gi;
+  /(?<![A-Za-z0-9_.-])([A-Za-z0-9_.-]{0,128}?(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key))(\s{0,8}[=:]\s{0,8})(?![^\s"',;&]{0,4096}\*\*\*)([^\s"',;&]{3,})/gi;
 
 // A bare JWT (header.payload.signature, each base64url; the header always starts `eyJ`).
-const JWT = /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*/g;
+const JWT = /\beyJ[A-Za-z0-9_-]{8,4096}\.[A-Za-z0-9_-]{8,4096}\.[A-Za-z0-9_-]{0,4096}/g;
 
 // A PEM private key block. An END marker that never arrives (a line cut off by the sink)
-// masks to the end of the text, which fails closed.
+// masks to the end of the text, which fails closed. The body is capped at 16 KiB (a 4096-bit
+// RSA key is about 3 KiB) so many BEGIN markers with no END cannot each scan to the end.
 const PEM_PRIVATE_KEY =
-  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)/g;
+  /-----BEGIN [A-Z0-9 ]{0,32}PRIVATE KEY-----[\s\S]{0,16384}?(?:-----END [A-Z0-9 ]{0,32}PRIVATE KEY-----|$)/g;
 
 // A JSON string property `"NAME":"VALUE"`; VALUE is masked only when NAME is
 // judged sensitive (see `isSensitiveJsonKey`). Tolerates escaped quotes inside
 // the value.
 // A hyphen is allowed in the name: `"x-api-key"` and `"proxy-authorization"` are ordinary
 // header spellings, and `isSensitiveJsonKey` already strips hyphens when it compares.
-const JSON_STRING_PROP = /"([A-Za-z_][A-Za-z0-9_-]*)"\s*:\s*"(?:[^"\\]|\\.)*"/g;
+const JSON_STRING_PROP = /"([A-Za-z_][A-Za-z0-9_-]{0,127})"\s*:\s*"(?:[^"\\]|\\.)*"/g;
 
 // JSON property names that ARE the credential, in the spellings a JSON payload
 // actually uses. `isSensitiveEnvName` alone is not enough here: it was written
@@ -200,6 +209,29 @@ function isSensitiveJsonKey(key: string): boolean {
 }
 
 /**
+ * The shape patterns are run over windows of at most this many characters, cut at a line
+ * break where there is one, so the work stays proportional to the input however long a
+ * single log line is. A secret that straddles a hard cut (a line over 64 KiB with no break)
+ * is the cost; registered literals and PEM blocks are matched over the whole text first.
+ */
+const SHAPE_WINDOW = 64 * 1024;
+
+function maskShapes(text: string): string {
+  let out = text;
+  out = out.replace(JSON_STRING_PROP, (full, key: string) =>
+    isSensitiveJsonKey(key) ? `"${key}":"${REDACTED}"` : full,
+  );
+  out = out.replace(BEARER, (_m, scheme: string) => `${scheme}${REDACTED}`);
+  out = out.replace(tokenShapesPattern(), (_m, scheme: string) => `${scheme}${REDACTED}`);
+  out = out.replace(AWS_ACCESS_KEY, REDACTED);
+  out = out.replace(BASIC_AUTH, (_m, head: string) => `${head}${REDACTED}`);
+  out = out.replace(URL_USERINFO, (_m, head: string, at: string) => `${head}${REDACTED}${at}`);
+  out = out.replace(JWT, REDACTED);
+  out = out.replace(KEY_VALUE, (_m, key: string, sep: string) => `${key}${sep}${REDACTED}`);
+  return out;
+}
+
+/**
  * Redact secret-shaped substrings from an already-formatted log line. Idempotent,
  * allocation-light on the common (no-secret) path, and never throws.
  */
@@ -215,16 +247,17 @@ export function redactSecrets(text: string): string {
   }
 
   out = out.replace(PEM_PRIVATE_KEY, REDACTED);
-  out = out.replace(JSON_STRING_PROP, (full, key: string) =>
-    isSensitiveJsonKey(key) ? `"${key}":"${REDACTED}"` : full,
-  );
-  out = out.replace(BEARER, (_m, scheme: string) => `${scheme}${REDACTED}`);
-  out = out.replace(tokenShapesPattern(), (_m, scheme: string) => `${scheme}${REDACTED}`);
-  out = out.replace(AWS_ACCESS_KEY, REDACTED);
-  out = out.replace(BASIC_AUTH, (_m, head: string) => `${head}${REDACTED}`);
-  out = out.replace(URL_USERINFO, (_m, head: string, at: string) => `${head}${REDACTED}${at}`);
-  out = out.replace(JWT, REDACTED);
-  out = out.replace(KEY_VALUE, (_m, key: string, sep: string) => `${key}${sep}${REDACTED}`);
 
-  return out;
+  if (out.length <= SHAPE_WINDOW) return maskShapes(out);
+  const parts: string[] = [];
+  for (let start = 0; start < out.length; ) {
+    let end = Math.min(start + SHAPE_WINDOW, out.length);
+    if (end < out.length) {
+      const nl = out.lastIndexOf("\n", end - 1);
+      if (nl > start) end = nl + 1;
+    }
+    parts.push(maskShapes(out.slice(start, end)));
+    start = end;
+  }
+  return parts.join("");
 }

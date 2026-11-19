@@ -214,3 +214,35 @@ describe("registerSecret — ordering and multi-line values", () => {
     expect(redactSecrets("saw first-line-of-secret only")).toBe("saw *** only");
   });
 });
+
+describe("redactSecrets — linear on hostile input", () => {
+  // each string is shaped to make an unbounded run before a literal that never arrives
+  // rescan the rest of the text from every start position
+  const hostile: [string, string][] = [
+    ["a long key-like run with no credential word", "a.".repeat(100_000)],
+    ["many key-like words each followed by a separator", "xtoken:".repeat(30_000)],
+    ["a key-like run ending in a credential word and no separator", `${"a".repeat(100_000)}token`],
+    ["a scheme-like run with no ://", "ab+".repeat(60_000)],
+    ["many schemes and user runs with no @", "http://u:".repeat(20_000)],
+    ["a JWT header with no dots", `eyJ${"A".repeat(100_000)}`],
+    ["many JWT-looking prefixes", "eyJAAAAAAAA.".repeat(15_000)],
+    ["many PEM BEGIN markers and no END", "-----BEGIN PRIVATE KEY-----\n".repeat(5_000)],
+    ["a very long single line of tokens", "password=x ".repeat(40_000)],
+  ];
+  for (const [name, input] of hostile) {
+    it(`finishes quickly on ${name}`, () => {
+      const started = performance.now();
+      redactSecrets(input);
+      expect(performance.now() - started).toBeLessThan(1500);
+    });
+  }
+
+  it("still masks a long value and a credential in a very large text", () => {
+    const filler = "log line with nothing to hide\n".repeat(20_000);
+    const text = `${filler}password=${"p".repeat(10_000)}\n${filler}Authorization: Bearer abc+def/ghijklmnop==\n`;
+    const out = redactSecrets(text);
+    expect(out).toContain("password=***\n");
+    expect(out).not.toContain("ppppp");
+    expect(out).toContain("Authorization: Bearer ***");
+  });
+});
