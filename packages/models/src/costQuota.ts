@@ -79,6 +79,17 @@ export interface RunCostQuota {
   /** The operator-facing sentence. Stable text — the error renderer and the
    *  tests both key on it. */
   gap(): string;
+  /**
+   * How many observations carried no usable cost (`undefined`, `NaN`, a non-number).
+   * Each was charged as $0, so a run where this is not zero may have spent more than
+   * {@link used} says: report "cost unknown" rather than a small number.
+   */
+  unusable(): number;
+}
+
+/** Whether a provider-reported cost figure is a finite number. */
+function isUsableUsd(totalUsd: number): boolean {
+  return typeof totalUsd === "number" && Number.isFinite(totalUsd);
 }
 
 /** Clamp a provider-reported cost figure. Negative and non-finite values are
@@ -113,6 +124,7 @@ function unlimitedCostQuota(): RunCostQuota {
     unlimited: true,
     normalize: sanitizeUsd,
     gap: costGap,
+    isUsable: isUsableUsd,
   });
 }
 
@@ -129,6 +141,7 @@ export function createCostQuota(limit: number): RunCostQuota {
     unlimited: false,
     normalize: sanitizeUsd,
     gap: costGap,
+    isUsable: isUsableUsd,
   });
 }
 
@@ -149,6 +162,25 @@ export function parseRunCostQuota(raw: string | undefined): number | undefined {
   if (!/^\d+(\.\d+)?$/.test(trimmed)) return undefined;
   const n = Number.parseFloat(trimmed);
   return Number.isFinite(n) ? n : undefined;
+}
+
+/** What a `max_run_cost_usd` input said: nothing, something unreadable, or a limit. */
+export type RunQuotaInput =
+  | { kind: "absent" }
+  | { kind: "invalid"; raw: string }
+  | { kind: "ok"; value: number };
+
+/**
+ * {@link parseRunCostQuota} with the three outcomes kept apart. `parseRunCostQuota` returns
+ * `undefined` for an unset input and for `"$5"` alike, and `resolveRunCostQuota` then applies
+ * the default to both, so a caller cannot warn about the second without re-reading the raw
+ * string. A malformed limit becomes the default, never "no limit" — `"$5"` is 40 times looser
+ * than written — so a host should fail the run, or at least say so, on `invalid`.
+ */
+export function inspectRunCostQuota(raw: string | undefined): RunQuotaInput {
+  if (raw === undefined || raw.trim() === "") return { kind: "absent" };
+  const value = parseRunCostQuota(raw);
+  return value === undefined ? { kind: "invalid", raw } : { kind: "ok", value };
 }
 
 /** Resolve the effective limit from the parsed input, applying the default. */

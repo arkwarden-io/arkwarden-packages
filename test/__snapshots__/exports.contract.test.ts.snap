@@ -256,6 +256,7 @@ exports[`published export surface > @infraweaver-io/models/costQuota 1`] = `
   "CostQuotaExceededError",
   "RUN_COST_QUOTA_INPUT",
   "createCostQuota",
+  "inspectRunCostQuota",
   "parseRunCostQuota",
   "resolveRunCostQuota",
 ]
@@ -273,6 +274,7 @@ exports[`published export surface > @infraweaver-io/models/tokenQuota 1`] = `
   "RUN_TOKEN_QUOTA_INPUT",
   "TokenQuotaExceededError",
   "createTokenQuota",
+  "inspectRunTokenQuota",
   "parseRunTokenQuota",
   "resolveRunTokenQuota",
 ]

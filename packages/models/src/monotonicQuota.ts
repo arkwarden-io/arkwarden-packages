@@ -21,6 +21,8 @@ interface MonotonicQuota<TObserved> {
   observe(source: string, total: TObserved): boolean;
   exhausted(): boolean;
   gap(): string;
+  /** Observations whose figure was missing or not a usable number (see `isUsable`). */
+  unusable(): number;
 }
 
 /**
@@ -42,15 +44,24 @@ export function createMonotonicQuota<TObserved>(params: {
   normalize: (total: TObserved) => number;
   /** The operator-facing sentence, built from the final counters. */
   gap: (used: number, limit: number) => string;
+  /**
+   * Whether a reported figure is something the quota could price. An observation that
+   * is not (a harness that cannot price its model reports `undefined` or `NaN`) is
+   * charged as nothing and COUNTED, so the host can say "cost unknown" instead of
+   * reading a zero as a cheap run.
+   */
+  isUsable?: (total: TObserved) => boolean;
 }): MonotonicQuota<TObserved> {
   const { limit, unlimited, normalize } = params;
   let used = 0;
+  let unusable = 0;
   let latched = false;
   const seen = new Map<string, number>();
   return {
     limit,
     used: () => used,
     observe(source, total) {
+      if (params.isUsable && !params.isUsable(total)) unusable++;
       const t = normalize(total);
       const prev = seen.get(source) ?? 0;
       if (t > prev) {
@@ -61,6 +72,7 @@ export function createMonotonicQuota<TObserved>(params: {
       return latched;
     },
     exhausted: () => latched,
+    unusable: () => unusable,
     gap: () => (unlimited ? "" : params.gap(used, limit)),
   };
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   CostQuotaExceededError,
   createCostQuota,
+  inspectRunCostQuota,
   parseRunCostQuota,
   RUN_COST_QUOTA_INPUT,
   resolveRunCostQuota,
@@ -138,5 +139,27 @@ describe("CostQuotaExceededError", () => {
     expect(err).toBeInstanceOf(CostQuotaExceededError);
     expect(err.code).toBe("COST_QUOTA_EXCEEDED");
     expect(new Error("stopped")).not.toBeInstanceOf(CostQuotaExceededError);
+  });
+});
+
+describe("input inspection, and numbers that are not numbers", () => {
+  it("keeps absent, invalid and ok apart", () => {
+    expect(inspectRunCostQuota(undefined)).toEqual({ kind: "absent" });
+    expect(inspectRunCostQuota("  ")).toEqual({ kind: "absent" });
+    expect(inspectRunCostQuota("12.50")).toEqual({ kind: "ok", value: 12.5 });
+    expect(inspectRunCostQuota("0")).toEqual({ kind: "ok", value: 0 });
+    for (const raw of ["$5", "5 USD", "5,00", "1e2", ".5", "-1"]) {
+      expect(inspectRunCostQuota(raw), raw).toEqual({ kind: "invalid", raw });
+    }
+  });
+
+  it("counts observations it could not price", () => {
+    const quota = createCostQuota(10);
+    quota.observe("a", 1);
+    expect(quota.unusable()).toBe(0);
+    quota.observe("a", undefined as unknown as number);
+    quota.observe("b", Number.NaN);
+    expect(quota.unusable()).toBe(2);
+    expect(quota.used()).toBe(1);
   });
 });

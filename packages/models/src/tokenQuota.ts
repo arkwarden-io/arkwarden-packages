@@ -31,6 +31,7 @@
  * same call TC-0.2 made for `tools_network`).
  */
 
+import type { RunQuotaInput } from "./costQuota.ts";
 import { createMonotonicQuota } from "./monotonicQuota.ts";
 
 /**
@@ -106,6 +107,18 @@ export interface RunTokenQuota {
   /** The operator-facing sentence. Stable text — the error renderer and the
    *  tests both key on it. */
   gap(): string;
+  /**
+   * How many observations carried no usable figure (`undefined`, `NaN`, a non-number).
+   * Each was charged as nothing, so a run where this is not zero may have used more than
+   * {@link used} says.
+   */
+  unusable(): number;
+}
+
+/** Whether a reported total is a finite number, or a component breakdown. */
+function isUsableTotal(total: TokenComponents | number): boolean {
+  if (typeof total === "number") return Number.isFinite(total);
+  return typeof total === "object" && total !== null;
 }
 
 /** A source's running total, as either a component breakdown or a pre-summed
@@ -145,6 +158,7 @@ function unlimitedTokenQuota(): RunTokenQuota {
     unlimited: true,
     normalize: normalizeTotal,
     gap: tokenGap,
+    isUsable: isUsableTotal,
   });
 }
 
@@ -161,6 +175,7 @@ export function createTokenQuota(limit: number): RunTokenQuota {
     unlimited: false,
     normalize: normalizeTotal,
     gap: tokenGap,
+    isUsable: isUsableTotal,
   });
 }
 
@@ -182,6 +197,18 @@ export function parseRunTokenQuota(raw: string | undefined): number | undefined 
   if (!/^\d+$/.test(trimmed)) return undefined;
   const n = Number.parseInt(trimmed, 10);
   return Number.isSafeInteger(n) ? n : undefined;
+}
+
+/**
+ * {@link parseRunTokenQuota} with "not set" and "not parseable" kept apart, so a host can fail
+ * the run, or say so, when `max_run_tokens` was written but unreadable (`"2M"`, `"2e6"`)
+ * instead of silently getting the default. The result type is shared with
+ * `inspectRunCostQuota`.
+ */
+export function inspectRunTokenQuota(raw: string | undefined): RunQuotaInput {
+  if (raw === undefined || raw.trim() === "") return { kind: "absent" };
+  const value = parseRunTokenQuota(raw);
+  return value === undefined ? { kind: "invalid", raw } : { kind: "ok", value };
 }
 
 /** Resolve the effective limit from the parsed input, applying the default. */

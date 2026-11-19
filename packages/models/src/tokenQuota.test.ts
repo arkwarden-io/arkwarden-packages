@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   CACHE_READ_NOTE,
   createTokenQuota,
+  inspectRunTokenQuota,
   parseRunTokenQuota,
   RUN_TOKEN_QUOTA_INPUT,
   resolveRunTokenQuota,
@@ -175,5 +176,24 @@ describe("parseRunTokenQuota / resolveRunTokenQuota", () => {
     // The default is internal to the module, so the number is pinned here.
     expect(resolveRunTokenQuota(undefined)).toBeGreaterThan(0);
     expect(createTokenQuota(resolveRunTokenQuota(undefined)).limit).toBe(10_000_000);
+  });
+});
+
+describe("input inspection, and numbers that are not numbers", () => {
+  it("keeps absent, invalid and ok apart", () => {
+    expect(inspectRunTokenQuota(undefined)).toEqual({ kind: "absent" });
+    expect(inspectRunTokenQuota("")).toEqual({ kind: "absent" });
+    expect(inspectRunTokenQuota("2_000_000")).toEqual({ kind: "ok", value: 2_000_000 });
+    for (const raw of ["2M", "2,000,000", "2e6", "2000000.0"]) {
+      expect(inspectRunTokenQuota(raw), raw).toEqual({ kind: "invalid", raw });
+    }
+  });
+
+  it("counts observations it could not read", () => {
+    const quota = createTokenQuota(1000);
+    quota.observe("a", 10);
+    quota.observe("a", Number.NaN);
+    expect(quota.unusable()).toBe(1);
+    expect(quota.used()).toBe(10);
   });
 });
