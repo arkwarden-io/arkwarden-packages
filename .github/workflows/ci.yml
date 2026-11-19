@@ -10,11 +10,14 @@ permissions: {}
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A second push to main must not cancel the test run of the first: the release
+  # workflow publishes from main, and a cancelled run is a commit nobody tested.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -31,9 +34,8 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # Lint only — the formatter is not enforced in CI, same stance as the
-      # Action repo. Run `pnpm format` locally if you want it.
-      - run: pnpm lint:rules
+      # Lint and formatting: `biome ci` reports nothing over the whole tree.
+      - run: pnpm lint:ci
 
       - run: pnpm typecheck
 

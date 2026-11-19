@@ -11,15 +11,15 @@ it before extracting anything. This file is only what an agent must know before 
 ## Gates
 
 ```bash
-pnpm lint:rules && pnpm typecheck && pnpm test:run && pnpm build
+pnpm lint:ci && pnpm typecheck && pnpm test:run && pnpm build
 ```
 
 That mirrors CI (`.github/workflows/ci.yml`, which runs `test:coverage`). `build` is the publish
 gate — a package that doesn't emit doesn't ship.
 
-**CI runs `lint:rules` (lint only), NOT `lint:ci`** — the formatter is enabled in `biome.json`
-but is not gated. Never run `pnpm format` or `pnpm lint:fix` over the tree: it rewrites hundreds
-of unrelated files on a CRLF checkout. Format only the files you changed.
+**CI runs `lint:ci`** (lint and formatting) over the whole tree, which reports nothing today, so
+`pnpm lint:fix` and `pnpm format` are safe on a changed file and a no-op elsewhere (`.gitattributes`
+sets `eol=lf`). Keep it that way: format the files you change.
 
 Tests live beside their sources in `packages/*/src/**`, so they are linted and typechecked like
 everything else. `sandbox` and `ci` spawn **real subprocesses** in their tests, on purpose —

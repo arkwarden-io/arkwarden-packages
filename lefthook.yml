@@ -1,8 +1,6 @@
 # Git hooks, installed by lefthook's postinstall (`pnpm exec lefthook install` by hand).
 #
-# Biome checks only the STAGED files: the tree predates its Biome config, so a
-# whole-tree check would block every commit on files nobody touched. Touching a
-# file means bringing that one file up to the config.
+# Biome checks only the STAGED files, which is fast; CI runs `biome ci` over the whole tree.
 pre-commit:
   commands:
     biome:

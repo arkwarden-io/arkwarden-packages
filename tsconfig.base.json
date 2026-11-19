@@ -34,8 +34,10 @@
     "skipLibCheck": true,
     "stripInternal": true,
     "declaration": true,
-    "declarationMap": true,
-    "sourceMap": true
+    // No source or declaration maps: they point at ../src/*.ts and src/ is not in the
+    // published `files`, so every map in a tarball would dangle.
+    "declarationMap": false,
+    "sourceMap": false
   }
 
   // DELIBERATELY NO `paths` HERE. The build configs extend this file, and a

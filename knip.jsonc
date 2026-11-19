@@ -7,5 +7,7 @@
   },
   // Run by scripts/check-packages.ts through `pnpm exec`, which knip cannot see
   // inside a command string.
-  "ignoreDependencies": ["publint", "@arethetypeswrong/cli"]
+  // `lefthook` is run by git hooks, which knip cannot see; without this it reports
+  // it unused whenever `CI` is not set.
+  "ignoreDependencies": ["publint", "@arethetypeswrong/cli", "lefthook"]
 }

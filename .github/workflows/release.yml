@@ -26,6 +26,7 @@ jobs:
   # publishes on an ordinary push.
   release-please:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
       pull-requests: write
@@ -53,14 +54,47 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
-  # One job per released package. `paths_released` is a JSON array of package
-  # directories, so a release that touches only `core` publishes only `core`.
-  publish:
+  # The tests, on the commit about to be published. ci.yml runs on the same push but
+  # nothing made publishing wait for it, and a published version cannot be withdrawn.
+  # Same condition as `publish`, so on an ordinary push it is skipped, and a failure
+  # here skips `publish` (a skipped or failed `needs` skips the dependent job).
+  verify:
     needs: release-please
     if: >-
       needs.release-please.outputs.releases_created == 'true' ||
       github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint:ci
+      - run: pnpm typecheck
+      - run: pnpm test:run
+      - run: pnpm build
+      - run: pnpm check:packages
+
+  # One job per released package. `paths_released` is a JSON array of package
+  # directories, so a release that touches only `core` publishes only `core`.
+  publish:
+    needs: [release-please, verify]
+    if: >-
+      needs.release-please.outputs.releases_created == 'true' ||
+      github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       packages: write
@@ -78,7 +112,9 @@ jobs:
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 24
-          cache: pnpm
+          # No `cache: pnpm` here: this job holds `packages: write`, and restoring a cache
+          # that other workflows (pull requests included) can write would put their
+          # content in front of the publish.
           # Writes the auth line for the GitHub Packages registry into the
           # runner's .npmrc; GITHUB_TOKEN below is the only credential involved.
           registry-url: https://npm.pkg.github.com
@@ -114,6 +150,7 @@ jobs:
       needs.release-please.outputs.releases_created == 'true' &&
       contains(fromJSON(needs.release-please.outputs.paths_released), 'packages/models')
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions: {}
     steps:
       - name: dispatch infraweaver-action catalog drift check
@@ -124,7 +161,8 @@ jobs:
             echo "::warning::ACTION_REPO_DISPATCH_TOKEN not set — skipping catalog-drift dispatch. The daily schedule still covers it."
             exit 0
           fi
-          curl -sS -o /dev/null -w "%{http_code}\n" \
+          # --fail-with-body: an expired token must fail this job, not print 401 and pass
+          curl -sS --fail-with-body -o /dev/null -w "%{http_code}\n" \
             -X POST \
             -H "Authorization: Bearer $TOKEN" \
             -H "Accept: application/vnd.github+json" \
