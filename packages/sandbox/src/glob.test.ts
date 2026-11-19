@@ -111,6 +111,29 @@ describe("`..` segments and case", () => {
     expect(isPathAllowed("a/./b/../../prod/x.tf", ["prod/**"])).toBe(true);
   });
 
+  it("never lets `..` pop the root or an empty segment (`/../x`, `a//../b`, `../x`)", () => {
+    // `/../x` is `/x` on a real file system, an absolute path, not the relative `x`
+    expect(isPathAllowed("/../x", ["x"])).toBe(false);
+    expect(isPathAllowed("/../x", ["**/x"])).toBe(false);
+    expect(isPathAllowed("/../x", ["**"])).toBe(false);
+    expect(isPathDenied("/../x", ["**"])).toBe(false);
+    // `a//../b` is `b`: the empty segment is dropped, `..` removes `a`
+    expect(isPathAllowed("a//../b", ["b"])).toBe(true);
+    expect(isPathAllowed("a//../b", ["a/b"])).toBe(false);
+    // a relative path that climbs out of its root matches nothing, even `**`
+    expect(isPathAllowed("../x", ["x"])).toBe(false);
+    expect(isPathAllowed("../x", ["**"])).toBe(false);
+    expect(isPathAllowed("a/../../x", ["**/x"])).toBe(false);
+    expect(isPathAllowed("..\\x", ["**"])).toBe(false);
+    expect(isPathDenied("../prod/main.tf", ["**"])).toBe(false);
+  });
+
+  it("collapses empty segments and keeps an absolute path absolute", () => {
+    expect(isPathAllowed("prod//main.tf", ["prod/*"])).toBe(true);
+    expect(isPathAllowed("/prod/main.tf", ["prod/**"])).toBe(false);
+    expect(isPathAllowed("/prod/main.tf", ["/prod/**"])).toBe(true);
+  });
+
   it("keeps a leading `..` so an escape matches no repo-relative glob", () => {
     expect(isPathAllowed("../prod/main.tf", ["prod/**"])).toBe(false);
     expect(isPathAllowed("a/../../prod/main.tf", ["prod/**"])).toBe(false);

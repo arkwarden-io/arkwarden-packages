@@ -55,24 +55,40 @@ export function globToRegex(glob: string): RegExp {
 }
 
 /**
- * Windows separators to `/`, a leading `./` dropped, and `.` / `..` segments folded
- * (`modules/../prod/main.tf` is `prod/main.tf`), so a path cannot dodge a deny glob
- * by spelling its directory the long way round. A leading `..` is kept: it names
- * something outside the repository and matches no repo-relative glob.
+ * Windows separators to `/`, then empty and `.` segments dropped and `..` folded
+ * (`modules/../prod/main.tf` and `modules//../prod/main.tf` are both `prod/main.tf`), so
+ * a path cannot dodge a deny glob by spelling its directory the long way round.
+ *
+ * Returns null when a `..` has nothing left to climb out of (`../x`, `a/../../x`, and
+ * `/../x` at the root of an absolute path): the path escapes its root, so it names
+ * nothing a repo-relative glob could describe and matches no glob at all. A `..` never
+ * pops the root or an empty segment, which would turn an escape into an in-tree path.
+ * An absolute path keeps its leading `/`, so it never matches a relative glob either.
  */
-function normalizeRelativePath(path: string): string {
+function normalizeRelativePath(path: string): string | null {
+  const slashed = path.replace(/\\/g, "/");
   const out: string[] = [];
-  for (const part of path.replace(/\\/g, "/").split("/")) {
-    if (part === ".") continue;
-    if (part === ".." && out.length > 0 && out[out.length - 1] !== "..") out.pop();
-    else out.push(part);
+  for (const part of slashed.split("/")) {
+    if (part === "" || part === ".") continue;
+    if (part === "..") {
+      if (out.length === 0) return null;
+      out.pop();
+    } else {
+      out.push(part);
+    }
   }
-  return out.join("/");
+  const joined = out.join("/");
+  const trailing = joined !== "" && slashed.endsWith("/") ? "/" : "";
+  return (slashed.startsWith("/") ? "/" : "") + joined + trailing;
 }
 
-/** Whether `path` matches any glob. Normalises Windows separators, `./` and `..` segments. */
+/**
+ * Whether `path` matches any glob. Normalises Windows separators, `./`, empty and `..`
+ * segments; a path that escapes its root (`../x`, `/../x`) matches nothing.
+ */
 export function isPathAllowed(path: string, globs: string[]): boolean {
   const normalized = normalizeRelativePath(path);
+  if (normalized === null) return false;
   return globs.some((g) => globToRegex(g).test(normalized));
 }
 
@@ -85,6 +101,8 @@ export function isPathAllowed(path: string, globs: string[]): boolean {
  */
 export function isPathDenied(path: string, globs: string[]): boolean {
   if (isPathAllowed(path, globs)) return true;
-  const lower = normalizeRelativePath(path).toLowerCase();
+  const normalized = normalizeRelativePath(path);
+  if (normalized === null) return false;
+  const lower = normalized.toLowerCase();
   return globs.some((g) => globToRegex(g.toLowerCase()).test(lower));
 }
