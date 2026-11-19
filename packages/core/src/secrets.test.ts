@@ -31,6 +31,7 @@ const INJECTED = [
   "GITHUB_PATH",
   "GITHUB_OUTPUT",
   "GITHUB_STEP_SUMMARY",
+  "GITHUB_STATE",
 ];
 
 afterEach(() => {
@@ -227,7 +228,20 @@ describe("secret names the first list missed", () => {
   });
 
   it("treats a URL with a password in its userinfo as sensitive whatever it is called", () => {
-    expect(hasCredentialInValue("redis://:hunter2@cache:6379")).toBe(false); // empty user: not matched
+    // an empty username still carries a password
+    expect(hasCredentialInValue("redis://:hunter2@cache:6379")).toBe(true);
+    expect(hasCredentialInValue("https://:pw@h")).toBe(true);
+    // a prefixed scheme, which `new URL` reads as an opaque path
+    expect(hasCredentialInValue("jdbc:postgresql://app:s3cret@db.example.com/x")).toBe(true);
+    expect(hasCredentialInValue("jdbc:postgresql://:s3cret@db/x")).toBe(true);
+    expect(hasCredentialInValue("git+https://u:p@host/x.git")).toBe(true);
+    // no scheme at all
+    expect(hasCredentialInValue("user:pass@host:5432")).toBe(true);
+    expect(hasCredentialInValue("  svc:pw@host  ")).toBe(true);
+    // an empty password is not a password
+    expect(hasCredentialInValue("https://user:@host")).toBe(false);
+    expect(hasCredentialInValue("jdbc:postgresql://db.example.com:5432/x")).toBe(false);
+    expect(hasCredentialInValue("name@example.com")).toBe(false);
     expect(hasCredentialInValue("mongodb://app:s3cret@db.example.com/x")).toBe(true);
     expect(hasCredentialInValue("https://deploy:S3cretPassw0rd@proxy.example.com:3128")).toBe(true);
     expect(hasCredentialInValue("https://api.github.com")).toBe(false);
@@ -254,6 +268,31 @@ describe("secret names the first list missed", () => {
 });
 
 describe("the runner's command files are not passed to children", () => {
+  const FILES = [
+    "GITHUB_ENV",
+    "GITHUB_PATH",
+    "GITHUB_OUTPUT",
+    "GITHUB_STATE",
+    "GITHUB_STEP_SUMMARY",
+  ];
+
+  it("drops all five in inherit mode, where nothing else would", () => {
+    for (const name of FILES) process.env[name] = "/runner/file_commands/x";
+    process.env.MY_CUSTOM_VALUE = "kept";
+    const inherited = resolveEnv("inherit");
+    for (const name of FILES) expect(inherited[name], name).toBeUndefined();
+    expect(inherited.MY_CUSTOM_VALUE).toBe("kept");
+  });
+
+  it("lets the allowlist opt one in, in inherit mode too", () => {
+    process.env.GITHUB_OUTPUT = "/runner/out";
+    process.env.GITHUB_ENV = "/runner/env";
+    setEnvAllowlist("GITHUB_OUTPUT");
+    const inherited = resolveEnv("inherit");
+    expect(inherited.GITHUB_OUTPUT).toBe("/runner/out");
+    expect(inherited.GITHUB_ENV).toBeUndefined();
+  });
+
   it("drops GITHUB_ENV, GITHUB_PATH, GITHUB_OUTPUT and GITHUB_STEP_SUMMARY by default", () => {
     for (const name of ["GITHUB_ENV", "GITHUB_PATH", "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"]) {
       process.env[name] = "/runner/file_commands/x";

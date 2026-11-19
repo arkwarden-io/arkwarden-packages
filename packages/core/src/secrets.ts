@@ -87,13 +87,25 @@ const SENSITIVE_ENV_NAMES = new Set([
   "NETRC",
 ]);
 
-// `scheme://user:password@host`: a connection string or proxy URL whose NAME says nothing
-// (`REDIS_URL`, `MONGODB_URI`, `HTTPS_PROXY`) but whose value carries a password.
-const URL_WITH_PASSWORD = /^[a-z][a-z0-9+.-]*:\/\/[^\s:@/]+:[^\s@/]+@/i;
+// A password in a URL's userinfo: a connection string or proxy URL whose NAME says nothing
+// (`REDIS_URL`, `MONGODB_URI`, `HTTPS_PROXY`) but whose value carries one. A value is checked
+// two ways. `new URL()` handles the well-formed cases, including an empty username
+// (`https://:pw@h`). The pattern covers what it cannot: a scheme with a prefix (`jdbc:`,
+// `git+https:`), and a bare `user:password@host` with no scheme. The username may be empty
+// in both, and every run is bounded because this reads arbitrary environment values.
+const AUTHORITY_WITH_PASSWORD = /(?:^|[^A-Za-z0-9])\/\/[^\s:@/]{0,256}:[^\s@/]{1,4096}@/;
+const BARE_USERINFO = /^[^\s:@/]{1,256}:[^\s@/]{1,4096}@[^\s@/]+/;
 
 /** Whether the VALUE is a URL with a password in its userinfo, whatever the variable is called. */
 export function hasCredentialInValue(value: string): boolean {
-  return URL_WITH_PASSWORD.test(value.trim());
+  const trimmed = value.trim();
+  if (!trimmed.includes("@")) return false;
+  try {
+    if (new URL(trimmed).password !== "") return true;
+  } catch {
+    // not a URL `new URL` accepts; the patterns below cover the other forms
+  }
+  return AUTHORITY_WITH_PASSWORD.test(trimmed) || BARE_USERINFO.test(trimmed);
 }
 
 /** Whether an environment entry is secret-bearing by its name OR by what its value holds. */
@@ -222,6 +234,20 @@ export function setEnvAllowlist(raw: string): void {
   _userAllowlist = new Set(names);
 }
 
+/**
+ * The runner's command files: each names a file the runner reads after the step. A child
+ * that appends to GITHUB_ENV or GITHUB_PATH sets variables and PATH entries for every later
+ * step, and GITHUB_OUTPUT, GITHUB_STATE and GITHUB_STEP_SUMMARY write step outputs, saved
+ * state and the job summary. Denied in every mode unless the host allowlists one by name.
+ */
+const RUNNER_COMMAND_FILES = new Set([
+  "GITHUB_ENV",
+  "GITHUB_PATH",
+  "GITHUB_OUTPUT",
+  "GITHUB_STATE",
+  "GITHUB_STEP_SUMMARY",
+]);
+
 function isSafeEnvVar(key: string): boolean {
   if (SAFE_ENV_NAMES.has(key)) return true;
   if (SAFE_GITHUB_ENV_NAMES.has(key)) return true;
@@ -235,6 +261,7 @@ export function filterEnv(): Record<string, string> {
     if (value === undefined) continue;
     const userAllowed = _userAllowlist?.has(key) ?? false;
     if (isSensitiveEnvEntry(key, value) && !userAllowed) continue;
+    if (RUNNER_COMMAND_FILES.has(key) && !userAllowed) continue;
     if (isSafeEnvVar(key) || userAllowed) {
       filtered[key] = value;
     }
@@ -259,6 +286,7 @@ function inheritEnv(): Record<string, string> {
     if (value === undefined) continue;
     const userAllowed = _userAllowlist?.has(key) ?? false;
     if (isSensitiveEnvEntry(key, value) && !userAllowed) continue;
+    if (RUNNER_COMMAND_FILES.has(key) && !userAllowed) continue;
     inherited[key] = value;
   }
   return inherited;
