@@ -150,12 +150,19 @@ export function rejectUnsafePattern(pattern: string): string | null {
 /** Compiled `matches` patterns, keyed by source — `valueSatisfies` runs once per
  *  resolved value and recompiling for each was pure waste. */
 const patternCache = new Map<string, RegExp>();
+/** Patterns are text an org writes, so the cache must not grow with every one a tenant saves. */
+const MAX_CACHED_PATTERNS = 256;
 
 function compiledPattern(pattern: string): RegExp | null {
   const hit = patternCache.get(pattern);
   if (hit) return hit;
   if (rejectUnsafePattern(pattern) !== null) return null;
   const re = new RegExp(pattern);
+  // evict the oldest entry (a Map iterates in insertion order) rather than growing for ever
+  if (patternCache.size >= MAX_CACHED_PATTERNS) {
+    const oldest = patternCache.keys().next().value;
+    if (oldest !== undefined) patternCache.delete(oldest);
+  }
   patternCache.set(pattern, re);
   return re;
 }
@@ -175,10 +182,16 @@ export function validateSpec(spec: PolicyRuleSpec): string[] {
   const errs: string[] = [];
   if (!ID_RE.test(spec.id ?? ""))
     errs.push(`id '${spec.id}' must be kebab-case (a-z, 0-9, hyphens)`);
-  if (!spec.title?.trim()) errs.push("title is empty");
-  if (!spec.source_requirement?.trim())
+  // typeof first: a non-string `title` (a number, an object from hand-edited JSON) used to
+  // throw `spec.title?.trim is not a function` out of validation instead of returning an error
+  if (typeof spec.title !== "string") errs.push("title must be a string");
+  else if (!spec.title.trim()) errs.push("title is empty");
+  if (typeof spec.source_requirement !== "string")
+    errs.push("source_requirement must be a string — every rule must cite the prose it came from");
+  else if (!spec.source_requirement.trim())
     errs.push("source_requirement is empty — every rule must cite the prose it came from");
-  if (!spec.message?.trim()) errs.push("message is empty");
+  if (typeof spec.message !== "string") errs.push("message must be a string");
+  else if (!spec.message.trim()) errs.push("message is empty");
   if (!RESOURCE_TYPE_RE.test(spec.resource_type ?? ""))
     errs.push(`resource_type '${spec.resource_type}' is not a Terraform resource type`);
   if (!ATTRIBUTE_RE.test(spec.attribute ?? ""))

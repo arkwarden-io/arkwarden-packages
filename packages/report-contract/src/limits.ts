@@ -73,5 +73,15 @@ export function capWire(text: string, max: number): string {
   // A cap with no room for the marker cannot carry one; clipping bare still
   // beats returning something longer than the server will accept.
   if (max < TRUNCATION_MARKER.length) return text.slice(0, Math.max(0, max));
-  return text.slice(0, max - TRUNCATION_MARKER.length) + TRUNCATION_MARKER;
+  let cut = max - TRUNCATION_MARKER.length;
+  // `slice` counts UTF-16 units, so a cut can land between the two halves of a surrogate
+  // pair and leave a lone high surrogate before the marker. That string is not well formed,
+  // and Postgres rejects it in JSON, which would lose the whole snapshot the cap exists to
+  // save. Step back one unit so the pair is dropped whole.
+  if (cut > 0 && isHighSurrogate(text.charCodeAt(cut - 1))) cut--;
+  return text.slice(0, cut) + TRUNCATION_MARKER;
+}
+
+function isHighSurrogate(unit: number): boolean {
+  return unit >= 0xd800 && unit <= 0xdbff;
 }

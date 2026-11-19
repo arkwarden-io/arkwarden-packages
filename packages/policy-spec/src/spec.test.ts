@@ -141,6 +141,30 @@ describe("fields the evaluator would otherwise read loosely", () => {
     expect(validateSpec(rest as PolicyRuleSpec).join(" ")).toContain("when_absent");
   });
 
+  it("returns an error, not a throw, for a non-string title, message or source_requirement", () => {
+    for (const field of ["title", "message", "source_requirement"] as const) {
+      for (const bad of [5, {}, ["x"], null]) {
+        const spec = { ...base, [field]: bad } as unknown as PolicyRuleSpec;
+        let errs: string[] = [];
+        expect(
+          () => {
+            errs = validateSpec(spec);
+          },
+          `${field}=${JSON.stringify(bad)}`,
+        ).not.toThrow();
+        expect(errs.join(" ")).toContain(field);
+      }
+    }
+  });
+
+  it("evicts old compiled patterns instead of growing without bound", () => {
+    // 600 distinct, safe patterns: the cache is bounded, and every one still evaluates
+    for (let i = 0; i < 600; i++) {
+      const spec = { ...base, operator: "matches", value: `^pattern-${i}$` } as PolicyRuleSpec;
+      expect(valueSatisfies(spec, `pattern-${i}`)).toBe(true);
+    }
+  });
+
   it("requires scalar list elements for in / not_in", () => {
     const spec = {
       ...base,

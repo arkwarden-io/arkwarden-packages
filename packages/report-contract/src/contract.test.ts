@@ -274,3 +274,26 @@ describe("capWire", () => {
     expect(capWire("abcdef", 0)).toBe("");
   });
 });
+
+describe("capWire never leaves half a surrogate pair", () => {
+  it("drops a pair the cut would split, and stays within the cap", () => {
+    const text = `${"x".repeat(1998)}\u{1F600}tail`;
+    const capped = capWire(text, 2000);
+    expect(capped.length).toBeLessThanOrEqual(2000);
+    expect(capped.endsWith("…")).toBe(true);
+    // well formed: no lone surrogate anywhere
+    expect(capped.isWellFormed()).toBe(true);
+    expect(capped).toBe(`${"x".repeat(1998)}…`);
+  });
+
+  it("keeps a pair that fits whole", () => {
+    expect(capWire(`ab\u{1F600}cdefgh`, 6)).toBe("ab\u{1F600}c…");
+    expect(capWire(`ab\u{1F600}cdefgh`, 6).isWellFormed()).toBe(true);
+  });
+
+  it("is well formed at every cap over text full of astral characters", () => {
+    const text = "\u{1F600}".repeat(50);
+    for (let max = 1; max <= 100; max++)
+      expect(capWire(text, max).isWellFormed(), `${max}`).toBe(true);
+  });
+});
