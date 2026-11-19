@@ -106,3 +106,27 @@ export function isPathDenied(path: string, globs: string[]): boolean {
   const lower = normalized.toLowerCase();
   return globs.some((g) => globToRegex(g.toLowerCase()).test(lower));
 }
+
+/**
+ * Why a glob does not mean what a reader of `.gitignore`, CODEOWNERS or a glob library would
+ * expect, or null when it is fine. This dialect has `*`, `**` and `?` only: braces, brackets,
+ * a leading `!` and a trailing `/` are matched as LITERAL characters (pinned by
+ * `contracts/glob-semantics.json`). On an allow list a pattern that matches nothing fails
+ * closed and someone notices; on a protected-paths list it fails OPEN, so `prod/` protects
+ * nothing and nothing says so. A consumer should reject or warn with this when it loads its
+ * lists. Pure.
+ */
+export function validateGlob(glob: string): string | null {
+  if (glob === "") return "is empty and matches only the empty path";
+  if (glob.startsWith("!"))
+    return "starts with `!`: negation is not supported, it would match a literal `!`";
+  if (/[{}]/.test(glob))
+    return "uses braces: `{a,b}` is not supported, list each pattern separately";
+  if (/[[\]]/.test(glob))
+    return "uses brackets: character classes are not supported, `[` and `]` match themselves";
+  if (glob.endsWith("/"))
+    return "ends in `/`: it matches no file, write `dir/**` to cover a directory";
+  if (!/[*?]/.test(glob) && !/\.[A-Za-z0-9]+$/.test(glob.split("/").pop() ?? ""))
+    return "has no wildcard and no file extension, so it names one path: write `dir/**` to cover a directory";
+  return null;
+}

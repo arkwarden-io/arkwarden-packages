@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { globToRegex, isPathAllowed, isPathDenied } from "./glob.ts";
+import { globToRegex, isPathAllowed, isPathDenied, validateGlob } from "./glob.ts";
 
 describe("globToRegex", () => {
   it("matches **/*.tf at any depth", () => {
@@ -145,5 +145,29 @@ describe("`..` segments and case", () => {
     expect(isPathDenied("Prod/Evil\n.tf", ["prod/**"])).toBe(true);
     expect(isPathDenied("staging/main.tf", ["prod/**"])).toBe(false);
     expect(isPathDenied("main.tf", [])).toBe(false);
+  });
+});
+
+describe("validateGlob", () => {
+  it("flags the forms that are matched literally here", () => {
+    expect(validateGlob("*.{tf,tfvars}")).toMatch(/braces/);
+    expect(validateGlob("[env].tf")).toMatch(/brackets/);
+    expect(validateGlob("!x.tf")).toMatch(/negation/);
+    expect(validateGlob("prod/")).toMatch(/ends in/);
+    expect(validateGlob("prod")).toMatch(/no wildcard/);
+    expect(validateGlob("")).toMatch(/empty/);
+  });
+
+  it("accepts the supported forms", () => {
+    for (const glob of [
+      "prod/**",
+      "**/*.tf",
+      "*.tfvars",
+      "env?.tf",
+      "main.tf",
+      "modules/net/vpc.tf",
+    ]) {
+      expect(validateGlob(glob), glob).toBeNull();
+    }
   });
 });

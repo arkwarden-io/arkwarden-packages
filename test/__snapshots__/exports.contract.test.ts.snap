@@ -367,6 +367,7 @@ exports[`published export surface > @infraweaver-io/sandbox/glob 1`] = `
   "globToRegex",
   "isPathAllowed",
   "isPathDenied",
+  "validateGlob",
 ]
 `;
 
