@@ -96,3 +96,16 @@ describe("silentLogger", () => {
     expect(stderr.mock.calls[1]?.[0]).toContain('{"a":1}');
   });
 });
+
+describe("silentLogger formatting never throws", () => {
+  it("falls back to String for a cycle, a BigInt and a function", () => {
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const cyclic: Record<string, unknown> = {};
+    cyclic.self = cyclic;
+    expect(() => silentLogger.warning(cyclic)).not.toThrow();
+    expect(() => silentLogger.warning(10n)).not.toThrow();
+    expect(() => silentLogger.warning(() => 1)).not.toThrow();
+    expect(stderr.mock.calls[1]?.[0]).toContain("10");
+    stderr.mockRestore();
+  });
+});

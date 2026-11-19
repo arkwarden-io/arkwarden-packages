@@ -1,5 +1,8 @@
 import { isAbsolute, normalize, resolve } from "node:path";
 
+/** Lines a read returns when the call names no `limit`, for both agent read tools. */
+export const DEFAULT_READ_LIMIT = 2000;
+
 export type DiffLineRange = {
   startLine: number;
   endLine: number;
@@ -282,11 +285,12 @@ function resolveReadRange(params: {
     }
   }
 
-  let endLine = totalLines;
-  if (params.limit !== undefined) {
-    if (params.limit <= 0) return null;
-    endLine = clampLine({ value: startLine + params.limit - 1, totalLines });
-  }
+  // A read with no `limit` is not a read to the end of the file: both agent read tools return
+  // at most DEFAULT_READ_LIMIT lines then. Counting it as the whole file recorded one bare read
+  // of a 9,000-line diff as 100% coverage, which is the approval this report exists to stop.
+  const limit = params.limit ?? DEFAULT_READ_LIMIT;
+  if (limit <= 0) return null;
+  const endLine = clampLine({ value: startLine + limit - 1, totalLines });
 
   if (endLine < startLine) return null;
   return { startLine, endLine };

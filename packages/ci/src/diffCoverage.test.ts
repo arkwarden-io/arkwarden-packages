@@ -4,6 +4,7 @@ import {
   countLines,
   countLinesInRanges,
   createDiffCoverageState,
+  DEFAULT_READ_LIMIT,
   getDiffCoverageBreakdown,
   parseDiffTocEntries,
   recordDiffReadFromToolUse,
@@ -464,5 +465,22 @@ describe("diff coverage line checker", () => {
       breakdown: getDiffCoverageBreakdown({ state }),
     });
     expect(rendered).toContain("- empty.ts (toc lines 5-4): 0/0 lines read (100%)");
+  });
+});
+
+describe("a read with no limit", () => {
+  it("is credited with the default read limit, not the whole file", () => {
+    const lines = 9000;
+    const state = createDiffCoverageState({ diffPath, totalLines: lines, toc });
+    recordDiffReadFromToolUse({ state, toolName: "Read", input: { path: diffPath }, cwd: "/" });
+    const breakdown = getDiffCoverageBreakdown({ state });
+    expect(breakdown.coveredLines).toBe(DEFAULT_READ_LIMIT);
+    expect(breakdown.unreadLines).toBe(lines - DEFAULT_READ_LIMIT);
+  });
+
+  it("still credits a short file whole", () => {
+    const state = createDiffCoverageState({ diffPath, totalLines: 30, toc });
+    recordDiffReadFromToolUse({ state, toolName: "Read", input: { path: diffPath }, cwd: "/" });
+    expect(getDiffCoverageBreakdown({ state }).unreadLines).toBe(0);
   });
 });

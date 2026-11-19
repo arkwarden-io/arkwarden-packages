@@ -126,6 +126,9 @@ export function verifyBytes(
   try {
     const data = typeof bytes === "string" ? Buffer.from(bytes, "utf8") : bytes;
     const publicKey = createPublicKey(publicKeyPem);
+    // Ed25519 only: `verify(null, ...)` would also accept an RSA or ECDSA key, and a result of
+    // "true" is then reported as verifying under an Ed25519 key it never used
+    if (publicKey.asymmetricKeyType !== "ed25519") return false;
     return cryptoVerify(null, data, publicKey, Buffer.from(signatureB64.trim(), "base64"));
   } catch {
     return false;

@@ -1,4 +1,4 @@
-import { generateKeyPairSync } from "node:crypto";
+import { createSign, generateKeyPairSync } from "node:crypto";
 import { isSensitiveEnvName } from "@infraweaver-io/core/secrets";
 import { describe, expect, it } from "vitest";
 import {
@@ -118,5 +118,14 @@ describe("secret hygiene", () => {
     // reads the env, so the contract it must uphold is that any name a host
     // picks for the key stays maskable — hence the suffix convention.
     expect(isSensitiveEnvName(SIGNING_KEY_ENV)).toBe(true);
+  });
+});
+
+describe("verifyBytes refuses a key that is not Ed25519", () => {
+  it("returns false for an RSA key even with a valid RSA signature", () => {
+    const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+    const signature = createSign("sha256").update("bundle").sign(privateKey).toString("base64");
+    const pem = publicKey.export({ type: "spki", format: "pem" }).toString();
+    expect(verifyBytes("bundle", signature, pem)).toBe(false);
   });
 });

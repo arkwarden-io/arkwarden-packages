@@ -351,3 +351,35 @@ describe("parseRetryAfter", () => {
     expect(parseRetryAfter("soon")).toBeUndefined();
   });
 });
+
+describe("default retry predicate on message text", () => {
+  const run = async (message: string) => {
+    let calls = 0;
+    await retry(
+      async () => {
+        calls++;
+        throw new Error(message);
+      },
+      { maxAttempts: 2, delaysMs: [0] },
+    ).catch(() => {});
+    return calls;
+  };
+
+  it("retries a message that reads as an HTTP status", async () => {
+    for (const message of [
+      "HTTP 502",
+      "request failed with status 503",
+      "status code: 504",
+      "429 Too Many Requests",
+      "502 Bad Gateway",
+    ]) {
+      expect(await run(message), message).toBe(2);
+    }
+  });
+
+  it("does not retry a message that merely contains the digits", async () => {
+    for (const message of ["PR #502 not found", "line 429 of the plan", "issue 503 is closed"]) {
+      expect(await run(message), message).toBe(1);
+    }
+  });
+});

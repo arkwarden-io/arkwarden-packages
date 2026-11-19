@@ -65,6 +65,12 @@ describe("parseProgressComment", () => {
     expect(parseProgressComment({ id: "not-a-number", type: "issue" })).toBeUndefined();
   });
 
+  it("rejects an id with trailing text and a type that is neither issue nor review", () => {
+    expect(parseProgressComment({ id: "12abc", type: "issue" })).toBeUndefined();
+    expect(parseProgressComment({ id: "1.5", type: "issue" })).toBeUndefined();
+    expect(parseProgressComment({ id: "7", type: "pull" as "issue" })).toBeUndefined();
+  });
+
   it("rejects absent, empty and null payloads", () => {
     expect(parseProgressComment(null)).toBeUndefined();
     expect(parseProgressComment(undefined)).toBeUndefined();

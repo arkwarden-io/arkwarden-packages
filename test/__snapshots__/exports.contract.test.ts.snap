@@ -61,6 +61,7 @@ exports[`published export surface > @infraweaver-io/attest/verifyEvidence 1`] = 
 
 exports[`published export surface > @infraweaver-io/ci/diffCoverage 1`] = `
 [
+  "DEFAULT_READ_LIMIT",
   "countLines",
   "countLinesInRanges",
   "createDiffCoverageState",

@@ -116,6 +116,12 @@ export function parseRetryAfter(value: string | null | undefined): number | unde
 // Statuses worth retrying: rate-limit (429) + transient server errors (502/503/504).
 const RETRYABLE_STATUSES = new Set([429, 502, 503, 504]);
 
+// A status in a MESSAGE counts only when it reads as one: `HTTP 502`, `status: 503`, or the code
+// with its reason phrase. A bare number is not enough, because "PR #502 not found" and "line
+// 429 of the plan" are not server errors and used to be retried.
+const RETRYABLE_MESSAGE =
+  /\b(?:HTTP|status(?: code)?)[\s:=/.\d]*?\b(?:429|502|503|504)\b|\b(?:429 Too Many Requests|502 Bad Gateway|503 Service Unavailable|504 Gateway Time-?out)\b/i;
+
 const defaultShouldRetry = (error: unknown): boolean => {
   const status = statusOf(error);
   if (status !== undefined && RETRYABLE_STATUSES.has(status)) return true;
@@ -125,7 +131,7 @@ const defaultShouldRetry = (error: unknown): boolean => {
     error.message.includes("fetch failed") ||
     error.message.includes("ECONNRESET") ||
     error.message.includes("ETIMEDOUT") ||
-    /\b(429|502|503|504)\b/.test(error.message)
+    RETRYABLE_MESSAGE.test(error.message)
   );
 };
 

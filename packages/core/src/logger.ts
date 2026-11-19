@@ -32,7 +32,13 @@ function format(args: unknown[]): string {
     .map((arg) => {
       if (typeof arg === "string") return arg;
       if (arg instanceof Error) return `${arg.message}\n${arg.stack}`;
-      return JSON.stringify(arg);
+      try {
+        // `JSON.stringify` returns undefined for a function or symbol, and throws on a
+        // cycle or a BigInt; a log call must never be the thing that throws
+        return JSON.stringify(arg) ?? String(arg);
+      } catch {
+        return String(arg);
+      }
     })
     .join(" ");
 }

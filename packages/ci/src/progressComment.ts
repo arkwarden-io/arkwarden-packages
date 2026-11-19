@@ -27,8 +27,12 @@ export function parseProgressComment(
   raw: { id: string; type: ProgressCommentType } | null | undefined,
 ): ProgressComment | undefined {
   if (!raw?.id) return undefined;
-  const id = parseInt(raw.id, 10);
-  if (Number.isNaN(id) || id <= 0) return undefined;
+  // the type picks every later endpoint, so anything but the two known values is refused rather
+  // than treated as an issue comment, and `parseInt` would read "12abc" as 12
+  if (raw.type !== "issue" && raw.type !== "review") return undefined;
+  if (!/^\d+$/.test(raw.id)) return undefined;
+  const id = Number(raw.id);
+  if (!Number.isSafeInteger(id) || id <= 0) return undefined;
   return { id, type: raw.type };
 }
 
