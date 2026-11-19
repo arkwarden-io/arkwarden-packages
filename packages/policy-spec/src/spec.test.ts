@@ -201,6 +201,12 @@ describe("vocabularies come from the shared packages", () => {
   });
 });
 
+/** `base` without its operand, for the operators that take none. */
+function noOperand(over: Partial<PolicyRuleSpec>): PolicyRuleSpec {
+  const { value: _value, ...rest } = base;
+  return { ...rest, ...over } as PolicyRuleSpec;
+}
+
 describe("the vacuity refusal — the reason this module exists", () => {
   it("passes a rule that denies at least one of its own fixtures", () => {
     const report = selfTestSpec(base);
@@ -229,10 +235,81 @@ describe("ReDoS refusal on `matches`", () => {
     }
   });
 
+  it("refuses a repeated group nested inside another group", () => {
+    // a flat scan of the source cannot follow these
+    for (const p of [
+      "((a+))+$",
+      "((a)+)+$",
+      "(?:(?:a|b)+c)*",
+      "(x(a*))*",
+      "(ab){2,}",
+      "(ab){2,5}",
+    ]) {
+      expect(rejectUnsafePattern(p), p).not.toBeNull();
+    }
+  });
+
   it("accepts ordinary patterns", () => {
-    for (const p of ["^AES256$", "^arn:aws:[a-z0-9-]+", "\\d{3}"]) {
+    for (const p of [
+      "^AES256$",
+      "^arn:aws:[a-z0-9-]+",
+      "\\d{3}",
+      "^acme-(dev|stage|prod)-[a-z0-9]{2,8}$",
+      "^(?<env>dev|prod)-\\w+$",
+      "^[\\w.-]+@[\\w.-]+\\.[a-z]{2,}$",
+      "^(a|b){3}$",
+      "^\\x41\\/\\.$",
+    ]) {
       expect(rejectUnsafePattern(p), p).toBeNull();
     }
+  });
+
+  it("refuses syntax RE2 does not share, because the emitted policy is RE2", () => {
+    const cases: Record<string, string> = {
+      "(?=x)y": "lookahead",
+      "(?!x)y": "lookahead",
+      "(?<=a)b": "lookbehind",
+      "(?<!a)b": "lookbehind",
+      "(a)\\1": "backreference",
+      "(?<n>a)\\k<n>": "backreference",
+      "\\p{Lu}+": "\\p",
+      "\\P{Lu}": "\\P",
+      "\\u0041": "\\u",
+      "\\cJ": "\\c",
+      "^\\Afoo\\z": "\\A",
+      "foo\\Z": "\\Z",
+      "\\x{41}": "\\x",
+      "[\\b]": "inside a character class",
+      "[[:alpha:]]": "POSIX",
+      "[]a": "empty character class",
+      "[^]": "empty character class",
+    };
+    for (const [p, mentions] of Object.entries(cases)) {
+      const why = rejectUnsafePattern(p);
+      expect(why, p).not.toBeNull();
+      expect(why, p).toContain(mentions);
+    }
+  });
+
+  it("does not mistake an escaped or classed metacharacter for syntax", () => {
+    // an escaped paren is not a group, a quantifier inside a class is not one
+    for (const p of ["\\(a+\\)+", "[+*|]+", "[(]a", "a\\\\(b)", "\\[(?=a)"]) {
+      const why = rejectUnsafePattern(p);
+      // the last is a literal `[` then a real lookahead, so only that one is refused
+      expect(why === null, p).toBe(p !== "\\[(?=a)");
+    }
+  });
+
+  it("makes validateSpec return the refusal for a lookaround rule", () => {
+    const { value: _v, ...rest } = base;
+    const spec = {
+      ...rest,
+      operator: "matches",
+      value: "(?=x)y",
+      example_compliant: "xy",
+      example_violating: "z",
+    } as PolicyRuleSpec;
+    expect(validateSpec(spec).join("\n")).toContain("lookahead");
   });
 
   it("refuses a pattern that does not compile", () => {
@@ -283,6 +360,35 @@ describe("path resolution is universal over lists", () => {
       expect(evaluateSpec(spec, { tags: {} }).violates, key).toBe(true);
     }
     expect(resolvePath({ tags: { toString: "x" } }, "tags.toString")).toEqual(["x"]);
+  });
+
+  it("keeps a present-but-empty list distinct from an absent one for non_empty", () => {
+    // default: a leaf list flattens into its elements, so an empty one is nothing
+    expect(resolvePath({ a: [] }, "a")).toEqual([]);
+    expect(resolvePath({ a: [] }, "a", { keepEmptyList: true })).toEqual([[]]);
+    // only the LEAF is kept; an absent key, a null and an empty parent still resolve to nothing
+    expect(resolvePath({}, "a", { keepEmptyList: true })).toEqual([]);
+    expect(resolvePath({ a: null }, "a", { keepEmptyList: true })).toEqual([]);
+    expect(resolvePath({ a: [] }, "a.b", { keepEmptyList: true })).toEqual([]);
+    expect(resolvePath({ a: [{ b: [] }, { b: [1] }] }, "a.b", { keepEmptyList: true })).toEqual([
+      [],
+      1,
+    ]);
+  });
+
+  it("fails non_empty on an empty list whatever when_absent says", () => {
+    for (const when_absent of ["compliant", "violation"] as const) {
+      const spec = noOperand({ attribute: "security_groups", operator: "non_empty", when_absent });
+      expect(evaluateSpec(spec, { security_groups: [] }).violates, when_absent).toBe(true);
+      expect(evaluateSpec(spec, { security_groups: ["sg-1"] }).violates, when_absent).toBe(false);
+      // a key that is not there at all is still decided by when_absent
+      expect(evaluateSpec(spec, {}).violates, when_absent).toBe(when_absent === "violation");
+    }
+  });
+
+  it("leaves other operators reading an empty list as absent (an unwritten block is `[]` in plan JSON)", () => {
+    const present = noOperand({ operator: "present", when_absent: "violation" });
+    expect(evaluateSpec(present, { block: [] }).violates).toBe(true);
   });
 
   it("decides an absent attribute with when_absent, never a guess", () => {
@@ -407,6 +513,17 @@ describe("self-test builds a usable fixture pair for every operator", () => {
 describe("fixtures and ids", () => {
   it("nests a dotted path around its leaf", () => {
     expect(nestValue("a.b.c", 1)).toEqual({ a: { b: { c: 1 } } });
+  });
+
+  it("adds an empty-list fixture for non_empty only, and the self-test runs it", () => {
+    const nonEmpty = noOperand({ operator: "non_empty" });
+    const empty = buildFixtures(nonEmpty).find((f) => f.kind === "empty");
+    expect(empty?.values).toEqual(nestValue(base.attribute, []));
+    expect(empty?.expect_violation).toBe(true);
+    expect(buildFixtures(base).some((f) => f.kind === "empty")).toBe(false);
+    const report = selfTestSpec(nonEmpty);
+    expect(report.cases.map((c) => c.kind)).toContain("empty");
+    expect(report.passed).toBe(true);
   });
 
   it("builds a compliant and a violating fixture for a rule", () => {

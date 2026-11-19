@@ -125,10 +125,110 @@ const MAX_PATTERN_LENGTH = 512;
 /** Longest planned value a `matches` rule is run against. */
 export const MAX_MATCH_SUBJECT = 4096;
 
-/** A quantifier applied to a group that itself repeats or alternates — the shape
- *  behind `(a+)+`, `(a*)*`, `(a|aa)+`, `(\w+\s?)+`. Conservative: it refuses some
- *  safe patterns, which is the right direction to be wrong in. */
-const NESTED_QUANTIFIER = /\((?![?]:?[=!<])[^)]*[*+{|][^)]*\)\s*[*+]|\)\s*\{\d+,\d*\}/;
+/** An escape that means the same thing in a JavaScript regex and in RE2. */
+const SHARED_ESCAPE = /[dDsSwWtnrfv]/;
+
+/** `{n}`, `{n,}` or `{n,m}` at the start of `rest`: whether it is a quantifier, and whether it has a comma. */
+function braceQuantifier(rest: string): { length: number; ranged: boolean } | null {
+  const m = /^\{\d+(,\d*)?\}/.exec(rest);
+  return m ? { length: m[0].length, ranged: m[1] !== undefined } : null;
+}
+
+type PatternScan = {
+  /** The first construct JavaScript reads one way and RE2 another (or not at all), or null. */
+  notRe2: string | null;
+  /** A repeated group whose body repeats or alternates — the shape behind `(a+)+`. */
+  nestedRepeat: boolean;
+};
+
+/**
+ * One pass over a pattern that has already compiled as a JavaScript regex.
+ *
+ * Two questions, both about SYNTAX the `RegExp` constructor cannot answer:
+ *
+ * 1. Is every construct one that RE2 reads the way JavaScript does? The pattern
+ *    is self-tested here as a JavaScript regex but enforced as RE2 — Rego's
+ *    `regex.match` is Go's RE2-syntax engine and tfpolicy's `core::regex` is
+ *    RE2 as well. Lookaround and backreferences do not exist in RE2 (a rule using
+ *    them fails to compile there, and in Rego a built-in error makes the rule
+ *    undefined: it denies nothing). Other escapes exist in both and mean
+ *    different things: with no `u` flag JavaScript reads `\p{Lu}` as the text
+ *    `p{Lu}` and `\A` as the letter A, where RE2 reads a Unicode class and
+ *    start-of-text. So escapes are WHITELISTED, not blacklisted: a letter escape
+ *    outside `d D s S w W t n r f v b B` (and `\xHH`) is refused, whatever it is.
+ *    Not covered, because it is semantics and not syntax: JavaScript's `\s`,
+ *    `\d`, `\w` and `.` are broader than RE2's on non-ASCII and line-terminator
+ *    input.
+ * 2. Does a group that repeats or alternates sit under an unbounded quantifier?
+ *    Nested groups count (`((a+))+`), which a flat regex over the source cannot
+ *    follow. A group is "repeating" if its body has `*`, `+`, a brace quantifier,
+ *    an alternation, or a repeating group. Conservative on purpose.
+ */
+function scanPattern(pattern: string): PatternScan {
+  let notRe2: string | null = null;
+  let nestedRepeat = false;
+  const flag = (why: string) => {
+    notRe2 ??= why;
+  };
+  const groups: { repeats: boolean }[] = [];
+  const markRepeating = () => {
+    const top = groups[groups.length - 1];
+    if (top) top.repeats = true;
+  };
+  let inClass = false;
+
+  for (let i = 0; i < pattern.length; i++) {
+    const c = pattern[i] as string;
+    if (c === "\\") {
+      const e = pattern[i + 1] ?? "";
+      if (/[0-9]/.test(e)) flag(`\\${e} (a backreference or octal escape)`);
+      else if (e === "k") flag("\\k<name> (a named backreference)");
+      else if (e === "x") {
+        if (!/^[0-9A-Fa-f]{2}/.test(pattern.slice(i + 2, i + 4)))
+          flag("\\x without two hex digits");
+      } else if (e === "b" || e === "B") {
+        if (inClass) flag(`\\${e} inside a character class`);
+      } else if (/[A-Za-z]/.test(e) && !SHARED_ESCAPE.test(e)) {
+        flag(`\\${e} (RE2 and JavaScript read it differently or not at all)`);
+      }
+      i++; // the escaped character is never syntax
+      continue;
+    }
+    if (inClass) {
+      if (c === "]") inClass = false;
+      else if (c === "[" && pattern[i + 1] === ":") flag("a POSIX class like [[:alpha:]]");
+      continue;
+    }
+    if (c === "[") {
+      inClass = true;
+      const first = pattern[i + 1] === "^" ? pattern[i + 2] : pattern[i + 1];
+      if (first === "]") flag("an empty character class ([] or [^])");
+    } else if (c === "(") {
+      if (pattern[i + 1] === "?") {
+        const k = pattern[i + 2];
+        if (k === "=" || k === "!") flag(`lookahead (?${k}`);
+        else if (k === "<" && (pattern[i + 3] === "=" || pattern[i + 3] === "!"))
+          flag(`lookbehind (?<${pattern[i + 3]}`);
+        i++; // the `?` introduces the group; it is not a quantifier
+      }
+      groups.push({ repeats: false });
+    } else if (c === ")") {
+      const group = groups.pop();
+      const rest = pattern.slice(i + 1).trimStart();
+      const brace = braceQuantifier(rest);
+      const unbounded = rest[0] === "*" || rest[0] === "+" || brace?.ranged === true;
+      // `){n,m}` is refused even over a plain body, as it always was.
+      if (group && (unbounded && group.repeats ? true : brace?.ranged === true))
+        nestedRepeat = true;
+      if (group?.repeats || unbounded) markRepeating();
+    } else if (c === "*" || c === "+" || c === "|") {
+      markRepeating();
+    } else if (c === "{") {
+      if (braceQuantifier(pattern.slice(i))) markRepeating();
+    }
+  }
+  return { notRe2, nestedRepeat };
+}
 
 /** Why this pattern must not be accepted, or null when it is fine. Pure. */
 export function rejectUnsafePattern(pattern: string): string | null {
@@ -139,7 +239,14 @@ export function rejectUnsafePattern(pattern: string): string | null {
   } catch (e) {
     return `operator 'matches' regex does not compile: ${(e as Error).message}`;
   }
-  if (NESTED_QUANTIFIER.test(pattern))
+  const scan = scanPattern(pattern);
+  if (scan.notRe2)
+    return (
+      `operator 'matches' regex uses ${scan.notRe2}, which RE2 does not read the way JavaScript does — ` +
+      "the emitted Rego and tfpolicy are RE2, so the rule would fail to compile there or mean something else. " +
+      "Stick to the common subset: classes, groups, alternation, quantifiers, anchors and \\d \\s \\w"
+    );
+  if (scan.nestedRepeat)
     return (
       "operator 'matches' regex nests a quantifier inside a repeated group (e.g. `(a+)+`), " +
       "which can backtrack exponentially and hang the run — rewrite it without the inner repeat"
@@ -246,8 +353,20 @@ export function validateSpec(spec: PolicyRuleSpec): string[] {
  * each segment an array contributes each element as a candidate parent. An empty
  * result means the path resolved to nothing — which is what `when_absent`
  * decides on.
+ *
+ * A list at the LEAF flattens into its elements, so an empty one yields nothing
+ * and reads as absent. That is right for most operators — and Terraform plan JSON
+ * renders a nested block that was not written as `[]`, so `present` and
+ * `when_absent` depend on it. It is wrong for `non_empty`, whose whole question
+ * is whether the list has anything in it. `keepEmptyList` keeps an empty leaf
+ * list as one value (the list itself) so "present but empty" is distinct from
+ * "absent"; `evaluateSpec` sets it for `non_empty` only.
  */
-export function resolvePath(root: unknown, path: string): unknown[] {
+export function resolvePath(
+  root: unknown,
+  path: string,
+  opts: { keepEmptyList?: boolean } = {},
+): unknown[] {
   let level: unknown[] = [root];
   for (const segment of path.split(".")) {
     const next: unknown[] = [];
@@ -266,6 +385,10 @@ export function resolvePath(root: unknown, path: string): unknown[] {
   }
   const out: unknown[] = [];
   for (const node of level) {
+    if (opts.keepEmptyList && Array.isArray(node) && node.length === 0) {
+      out.push(node);
+      continue;
+    }
     for (const member of Array.isArray(node) ? node : [node]) {
       if (member === null) continue;
       out.push(member);
@@ -325,7 +448,9 @@ type SpecVerdict = { violates: boolean; reason: string };
 /** Evaluate a spec against ONE resource's planned values. Universal over the
  *  resolved values: a list where one element is wrong is a violation. */
 export function evaluateSpec(spec: PolicyRuleSpec, values: unknown): SpecVerdict {
-  const resolved = resolvePath(values, spec.attribute);
+  const resolved = resolvePath(values, spec.attribute, {
+    keepEmptyList: spec.operator === "non_empty",
+  });
   if (resolved.length === 0) {
     return spec.when_absent === "violation"
       ? {
@@ -422,15 +547,18 @@ export function nestValue(path: string, leaf: unknown): Record<string, unknown> 
 }
 
 type PolicyFixture = {
-  kind: "compliant" | "violating" | "absent";
+  kind: "compliant" | "violating" | "absent" | "empty";
   values: Record<string, unknown>;
   expect_violation: boolean;
 };
 
 /**
- * The three fixtures every authored rule is tested against. The `absent` case
- * matters most: it is both the commonest real shape (an optional block simply
- * not written) and the one a hand-written policy most often gets wrong.
+ * The fixtures every authored rule is tested against: compliant, violating and
+ * absent, plus `empty` for `non_empty`. The `absent` case matters most: it is
+ * both the commonest real shape (an optional block simply not written) and the
+ * one a hand-written policy most often gets wrong. `empty` is its neighbour for
+ * `non_empty`: the list IS there, with nothing in it, and must fail whatever
+ * `when_absent` says — the one input the rule was written for.
  */
 export function buildFixtures(spec: PolicyRuleSpec): PolicyFixture[] {
   const fixtures: PolicyFixture[] = [];
@@ -449,6 +577,13 @@ export function buildFixtures(spec: PolicyRuleSpec): PolicyFixture[] {
     fixtures.push({
       kind: "violating",
       values: nestValue(spec.attribute, violatingValue(spec)),
+      expect_violation: true,
+    });
+  }
+  if (spec.operator === "non_empty") {
+    fixtures.push({
+      kind: "empty",
+      values: nestValue(spec.attribute, []),
       expect_violation: true,
     });
   }

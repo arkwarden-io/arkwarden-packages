@@ -13,7 +13,7 @@ import { validateSpec, selfTestSpec, evaluateSpec } from "@infraweaver-io/policy
 | `selfTestSpec` | Runs a rule against fixtures it generates from itself; reports `passed` and `denies_something` |
 | `evaluateSpec` / `valueSatisfies` / `resolvePath` | The verdict, universal over list-valued paths |
 | `buildFixtures` / `nestValue` | The compliant/violating pair a self-test needs |
-| `rejectUnsafePattern` / `MAX_MATCH_SUBJECT` | The ReDoS refusal for `matches` |
+| `rejectUnsafePattern` / `MAX_MATCH_SUBJECT` | The ReDoS and non-RE2-syntax refusal for `matches` (lookaround, backreferences, `\p`, other JS-only escapes) |
 | `authoredRuleId` / `AUTHORED_RULE_PREFIX` | The fully-qualified rule id |
 
 ## Why this exists
