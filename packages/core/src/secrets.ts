@@ -41,6 +41,18 @@ const SENSITIVE_PATTERNS = [
   /^DATABASE_URL$/i,
   // A Sentry DSN is a write credential for the project's ingest endpoint.
   /_DSN$/i,
+  // Further spellings of the same families that ordinary tooling uses: a short password
+  // (`DB_PASS`, `SMTP_PASS`), a passphrase (`GPG_PASSPHRASE`), a webhook URL, which is
+  // itself the credential for posting to a channel (`SLACK_WEBHOOK_URL`), a registry auth
+  // blob (`DOCKER_AUTH_CONFIG`), an Azure SAS token, and a session or cookie value.
+  /_PASS$/i,
+  /_PASSPHRASE$/i,
+  /_WEBHOOK$/i,
+  /_WEBHOOK_URL$/i,
+  /_AUTH_CONFIG$/i,
+  /_SAS$/i,
+  /_COOKIE$/i,
+  /_SESSION$/i,
 ];
 
 // secret-bearing names the suffix patterns miss, because the credential sits in
@@ -68,7 +80,26 @@ const SENSITIVE_ENV_NAMES = new Set([
   "TOKEN",
   "APIKEY",
   "CREDENTIALS",
+  // not secrets themselves, but each one is the way to a credential: the ssh agent socket
+  // signs as the user, and the other two name files that hold logins.
+  "SSH_AUTH_SOCK",
+  "KUBECONFIG",
+  "NETRC",
 ]);
+
+// `scheme://user:password@host`: a connection string or proxy URL whose NAME says nothing
+// (`REDIS_URL`, `MONGODB_URI`, `HTTPS_PROXY`) but whose value carries a password.
+const URL_WITH_PASSWORD = /^[a-z][a-z0-9+.-]*:\/\/[^\s:@/]+:[^\s@/]+@/i;
+
+/** Whether the VALUE is a URL with a password in its userinfo, whatever the variable is called. */
+export function hasCredentialInValue(value: string): boolean {
+  return URL_WITH_PASSWORD.test(value.trim());
+}
+
+/** Whether an environment entry is secret-bearing by its name OR by what its value holds. */
+export function isSensitiveEnvEntry(key: string, value: string): boolean {
+  return isSensitiveEnvName(key) || hasCredentialInValue(value);
+}
 
 export function isSensitiveEnvName(key: string): boolean {
   const upper = key.toUpperCase();
@@ -86,6 +117,10 @@ const SAFE_ENV_PREFIXES = ["RUNNER_", "JAVA_HOME_", "GOROOT_"];
 // the runner injects is well-known and closed, so listing them explicitly fails
 // closed on any unknown/future GITHUB_* var (e.g. a sensitive one that doesn't
 // end in _TOKEN/_KEY/_SECRET and would otherwise slip through the prefix).
+// GITHUB_ENV, GITHUB_PATH, GITHUB_OUTPUT and GITHUB_STEP_SUMMARY are absent too: each is a
+// FILE the runner reads after the step, and a child that appends to the first two sets
+// variables and PATH entries for every later step in the job. A host that wants one in a
+// child's environment opts in through the allowlist.
 // GITHUB_TOKEN/GH_TOKEN are intentionally absent; isSensitiveEnvName() also
 // catches them via the _TOKEN suffix. Users can opt any var in via the allowlist.
 const SAFE_GITHUB_ENV_NAMES = new Set([
@@ -97,14 +132,11 @@ const SAFE_GITHUB_ENV_NAMES = new Set([
   "GITHUB_ACTOR_ID",
   "GITHUB_API_URL",
   "GITHUB_BASE_REF",
-  "GITHUB_ENV",
   "GITHUB_EVENT_NAME",
   "GITHUB_EVENT_PATH",
   "GITHUB_GRAPHQL_URL",
   "GITHUB_HEAD_REF",
   "GITHUB_JOB",
-  "GITHUB_OUTPUT",
-  "GITHUB_PATH",
   "GITHUB_REF",
   "GITHUB_REF_NAME",
   "GITHUB_REF_PROTECTED",
@@ -119,7 +151,6 @@ const SAFE_GITHUB_ENV_NAMES = new Set([
   "GITHUB_RUN_NUMBER",
   "GITHUB_SERVER_URL",
   "GITHUB_SHA",
-  "GITHUB_STEP_SUMMARY",
   "GITHUB_TRIGGERING_ACTOR",
   "GITHUB_WORKFLOW",
   "GITHUB_WORKFLOW_REF",
@@ -203,7 +234,7 @@ export function filterEnv(): Record<string, string> {
   for (const [key, value] of Object.entries(process.env)) {
     if (value === undefined) continue;
     const userAllowed = _userAllowlist?.has(key) ?? false;
-    if (isSensitiveEnvName(key) && !userAllowed) continue;
+    if (isSensitiveEnvEntry(key, value) && !userAllowed) continue;
     if (isSafeEnvVar(key) || userAllowed) {
       filtered[key] = value;
     }
@@ -227,7 +258,7 @@ function inheritEnv(): Record<string, string> {
   for (const [key, value] of Object.entries(process.env)) {
     if (value === undefined) continue;
     const userAllowed = _userAllowlist?.has(key) ?? false;
-    if (isSensitiveEnvName(key) && !userAllowed) continue;
+    if (isSensitiveEnvEntry(key, value) && !userAllowed) continue;
     inherited[key] = value;
   }
   return inherited;

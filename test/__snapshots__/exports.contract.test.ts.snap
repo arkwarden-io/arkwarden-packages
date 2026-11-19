@@ -182,6 +182,8 @@ exports[`published export surface > @infraweaver-io/core/retry 1`] = `
 exports[`published export surface > @infraweaver-io/core/secrets 1`] = `
 [
   "filterEnv",
+  "hasCredentialInValue",
+  "isSensitiveEnvEntry",
   "isSensitiveEnvName",
   "resolveEnv",
   "setEnvAllowlist",

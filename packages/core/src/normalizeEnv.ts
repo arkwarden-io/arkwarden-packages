@@ -1,6 +1,6 @@
 import { log } from "./logger.ts";
 import { registerSecret } from "./redact.ts";
-import { isSensitiveEnvName } from "./secrets.ts";
+import { isSensitiveEnvEntry } from "./secrets.ts";
 
 /**
  * How a sanitised secret is announced to the host's masking layer.
@@ -116,9 +116,9 @@ export function normalizeEnv(options?: { maskSecret?: MaskSecret }): void {
   // trim + mask sensitive values after case normalisation so each key is
   // visited exactly once with its final, canonical value
   for (const key of Object.keys(process.env)) {
-    if (!isSensitiveEnvName(key)) continue;
     const value = process.env[key];
     if (typeof value !== "string" || value.length === 0) continue;
+    if (!isSensitiveEnvEntry(key, value)) continue;
     const sanitized = sanitizeSecret(key, value, options);
     if (sanitized !== null) process.env[key] = sanitized;
   }

@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { filterEnv, isSensitiveEnvName, resolveEnv, setEnvAllowlist } from "./secrets.ts";
+import {
+  filterEnv,
+  hasCredentialInValue,
+  isSensitiveEnvEntry,
+  isSensitiveEnvName,
+  resolveEnv,
+  setEnvAllowlist,
+} from "./secrets.ts";
 
 // keys this suite injects into process.env — cleaned up after each test so we
 // don't leak state into other tests sharing the worker.
@@ -16,6 +23,14 @@ const INJECTED = [
   "ACTIONS_ID_TOKEN_REQUEST_URL",
   "ACTIONS_ID_TOKEN_REQUEST_TOKEN",
   "TF_TOKEN_app_terraform_io",
+  "DB_PASS",
+  "GPG_PASSPHRASE",
+  "REDIS_URL",
+  "PLAIN_URL",
+  "GITHUB_ENV",
+  "GITHUB_PATH",
+  "GITHUB_OUTPUT",
+  "GITHUB_STEP_SUMMARY",
 ];
 
 afterEach(() => {
@@ -176,5 +191,79 @@ describe("resolveEnv", () => {
     expect(env.EXTRA_VAR).toBe("1");
     expect(env.GITHUB_WORKSPACE).toBe("/work"); // restricted base survives
     expect(env.ANTHROPIC_API_KEY).toBeUndefined(); // secrets still filtered
+  });
+});
+
+describe("secret names the first list missed", () => {
+  it("flags short passwords, passphrases, webhooks, auth blobs and session values", () => {
+    for (const name of [
+      "DB_PASS",
+      "SMTP_PASS",
+      "GPG_PASSPHRASE",
+      "SLACK_WEBHOOK_URL",
+      "TEAMS_WEBHOOK",
+      "DOCKER_AUTH_CONFIG",
+      "STORAGE_SAS",
+      "LOGIN_COOKIE",
+      "AUTH_SESSION",
+      "SSH_AUTH_SOCK",
+      "KUBECONFIG",
+      "NETRC",
+    ]) {
+      expect(isSensitiveEnvName(name), name).toBe(true);
+    }
+  });
+
+  it("does not sweep up names that merely contain those words", () => {
+    for (const name of [
+      "PASSTHROUGH",
+      "BYPASS_CACHE",
+      "XDG_SESSION_ID",
+      "COOKIE_JAR_DIR",
+      "PATH",
+    ]) {
+      expect(isSensitiveEnvName(name), name).toBe(false);
+    }
+  });
+
+  it("treats a URL with a password in its userinfo as sensitive whatever it is called", () => {
+    expect(hasCredentialInValue("redis://:hunter2@cache:6379")).toBe(false); // empty user: not matched
+    expect(hasCredentialInValue("mongodb://app:s3cret@db.example.com/x")).toBe(true);
+    expect(hasCredentialInValue("https://deploy:S3cretPassw0rd@proxy.example.com:3128")).toBe(true);
+    expect(hasCredentialInValue("https://api.github.com")).toBe(false);
+    expect(hasCredentialInValue("https://user@host.example.com/x")).toBe(false);
+    expect(hasCredentialInValue("plain value with a:b@c in it")).toBe(false);
+    expect(isSensitiveEnvEntry("REDIS_URL", "redis://u:p@h")).toBe(true);
+    expect(isSensitiveEnvEntry("REDIS_URL", "redis://h")).toBe(false);
+  });
+
+  it("filterEnv and the inherit mode drop them, and the allowlist can still opt one in", () => {
+    process.env.DB_PASS = "pw";
+    process.env.GPG_PASSPHRASE = "phrase";
+    process.env.REDIS_URL = "redis://u:p@h:6379";
+    process.env.PLAIN_URL = "https://example.com";
+    expect(filterEnv().DB_PASS).toBeUndefined();
+    const inherited = resolveEnv("inherit");
+    expect(inherited.DB_PASS).toBeUndefined();
+    expect(inherited.GPG_PASSPHRASE).toBeUndefined();
+    expect(inherited.REDIS_URL).toBeUndefined();
+    expect(inherited.PLAIN_URL).toBe("https://example.com");
+    setEnvAllowlist("DB_PASS");
+    expect(filterEnv().DB_PASS).toBe("pw");
+  });
+});
+
+describe("the runner's command files are not passed to children", () => {
+  it("drops GITHUB_ENV, GITHUB_PATH, GITHUB_OUTPUT and GITHUB_STEP_SUMMARY by default", () => {
+    for (const name of ["GITHUB_ENV", "GITHUB_PATH", "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"]) {
+      process.env[name] = "/runner/file_commands/x";
+      expect(filterEnv()[name], name).toBeUndefined();
+    }
+  });
+
+  it("lets a host opt one in through the allowlist", () => {
+    process.env.GITHUB_STEP_SUMMARY = "/runner/summary";
+    setEnvAllowlist("GITHUB_STEP_SUMMARY");
+    expect(filterEnv().GITHUB_STEP_SUMMARY).toBe("/runner/summary");
   });
 });
