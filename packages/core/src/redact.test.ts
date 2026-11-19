@@ -141,3 +141,76 @@ describe("redactSecrets — registered literals", () => {
     expect(redactSecrets("short string")).toBe("short string");
   });
 });
+
+describe("redactSecrets — shapes beyond the four token families", () => {
+  const cases: [string, string, string][] = [
+    ["a hyphenated JSON header key", '{"x-api-key":"abc123def456"}', '{"x-api-key":"***"}'],
+    [
+      "a Basic authorization header",
+      "AUTHORIZATION: basic eC1hY2Nlc3MtdG9rZW46Z2hzX3h4eA==",
+      "AUTHORIZATION: basic ***",
+    ],
+    [
+      "a URL with a password in its userinfo",
+      "cloning https://deploy:S3cretPassw0rd@git.example.com/x.git",
+      "cloning https://deploy:***@git.example.com/x.git",
+    ],
+    ["password=", "connect password=hunter2hunter2 now", "connect password=*** now"],
+    ["token: value", "token: abcdef123456", "token: ***"],
+    ["a longer key ending in a credential word", "DB_PASS_TOKEN=abcdefgh", "DB_PASS_TOKEN=***"],
+    ["an OpenAI project key", "key sk-proj-abcdefghijklmnop1234", "key sk-proj-***"],
+    ["a Google API key", "AIzaSyA-abcdefghijklmnopqrstuvwxyz012345", "AIza***"],
+    ["a Slack bot token", "xoxb-1234567890-abcdefghijkl", "xoxb-***"],
+    [
+      "a bare JWT",
+      "jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dBjftJeZ4CVPmB92K27uhbUJU1p1r_wW1gFWFOEjXk next",
+      "jwt *** next",
+    ],
+    [
+      "a bearer that is standard base64",
+      "Authorization: Bearer abc+def/ghijklmnop==",
+      "Authorization: Bearer ***",
+    ],
+  ];
+  for (const [name, input, expected] of cases) {
+    it(`masks ${name}`, () => {
+      expect(redactSecrets(input)).toBe(expected);
+      // idempotent: a second pass over the output changes nothing
+      expect(redactSecrets(expected)).toBe(expected);
+    });
+  }
+
+  it("masks a PEM private key block, and everything after an unterminated first line", () => {
+    const pem =
+      "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQ\n-----END PRIVATE KEY-----";
+    expect(redactSecrets(`key:\n${pem}\ndone`)).toBe("key:\n***\ndone");
+    expect(redactSecrets("-----BEGIN RSA PRIVATE KEY-----\nMIIEow")).toBe("***");
+  });
+
+  it("leaves ordinary text and usage counters readable", () => {
+    for (const text of [
+      "max_tokens: 4096",
+      "tokens: 12345",
+      "author: Ada Lovelace",
+      "a basic configuration is used",
+      "see https://example.com/path and http://host:8080/x",
+      "input_tokens=1200 output_tokens=300",
+    ]) {
+      expect(redactSecrets(text)).toBe(text);
+    }
+  });
+});
+
+describe("registerSecret — ordering and multi-line values", () => {
+  it("replaces the longer of two overlapping secrets whole, whatever the registration order", () => {
+    registerSecret("password1");
+    registerSecret("password12345678XYZ");
+    expect(redactSecrets("value=password12345678XYZ")).toBe("value=***");
+  });
+
+  it("masks each line of a multi-line secret on its own", () => {
+    registerSecret("first-line-of-secret\nsecond-line-of-secret");
+    expect(redactSecrets("saw second-line-of-secret only")).toBe("saw *** only");
+    expect(redactSecrets("saw first-line-of-secret only")).toBe("saw *** only");
+  });
+});

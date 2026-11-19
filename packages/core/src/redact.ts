@@ -32,6 +32,8 @@ const REDACTED = "***";
 // Literal secret values to scrub on sight — the sink-independent companion to
 // core.setSecret, seeded by mint/auth code that already registers with @actions/core.
 const registeredSecrets = new Set<string>();
+// the same values, longest first, rebuilt lazily after a registration
+let orderedSecrets: string[] | null = null;
 
 /**
  * Register a literal secret value for sink-independent log redaction. Safe to call with
@@ -39,13 +41,24 @@ const registeredSecrets = new Set<string>();
  * Complements `core.setSecret` (call both) — this one also masks on stderr/local sinks.
  */
 export function registerSecret(value: string | undefined | null): void {
-  if (typeof value === "string" && value.length >= 8) registeredSecrets.add(value);
+  if (typeof value !== "string") return;
+  if (value.length >= 8) registeredSecrets.add(value);
+  // a multi-line secret (a PEM key, a kubeconfig) is logged a line at a time as often
+  // as whole, and a line of it is just as live
+  if (value.includes("\n")) {
+    for (const line of value.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (trimmed.length >= 8) registeredSecrets.add(trimmed);
+    }
+  }
+  orderedSecrets = null;
 }
 
 /** Test-only: clear the literal registry between cases. Does NOT clear token
  *  prefixes — those are installed once at startup, not per-operation. */
 export function _resetRegisteredSecrets(): void {
   registeredSecrets.clear();
+  orderedSecrets = null;
 }
 
 // Token-shaped secrets: a recognizable scheme prefix (kept, so the line still reads)
@@ -56,7 +69,13 @@ export function _resetRegisteredSecrets(): void {
 //
 // This is a regex ALTERNATION FRAGMENT, not a list of literals — `gh[pousr]_` is a
 // character class. Host-registered prefixes are escaped before being appended.
-const BUILTIN_TOKEN_SCHEMES = "tmpx_|gh[pousr]_|github_pat_|sk-ant-";
+//
+// The third-party shapes beyond the first four are the providers a consumer's models
+// and tools are likely to hold a key for: OpenAI project and service-account keys
+// (`sk-proj-`, `sk-svcacct-`, `sk-admin-`), Google API keys (`AIza`), Slack (`xox?-`) and
+// GitLab (`glpat-`) tokens. The bare OpenAI `sk-` stays out, as above.
+const BUILTIN_TOKEN_SCHEMES =
+  "tmpx_|gh[pousr]_|github_pat_|sk-ant-|sk-proj-|sk-svcacct-|sk-admin-|AIza|xox[abeprs]-|glpat-";
 
 const registeredPrefixes = new Set<string>();
 let tokenShapes: RegExp | null = null;
@@ -95,12 +114,38 @@ const AWS_ACCESS_KEY = /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g;
 
 // `Authorization: Bearer <token>` / bare `bearer <token>` — mask the credential, keep
 // the scheme word. Catches JWTs and any bearer that the prefix patterns don't.
-const BEARER = /\b(bearer\s+)[A-Za-z0-9._-]{8,}/gi;
+// The class is RFC 6750's b64token: standard base64 (`+`, `/`, trailing `=`) as well as the
+// URL-safe alphabet, so a bearer that is plain base64 is not cut short at the first `+`.
+const BEARER = /\b(bearer\s+)[A-Za-z0-9._~+/-]{8,}=*/gi;
+
+// `Authorization: Basic <base64>` — the form actions/checkout writes into git config. Keyed
+// on the header name, because "basic" alone is an ordinary word.
+const BASIC_AUTH = /(\bauthorization\s*[:=]\s*["']?basic\s+)[A-Za-z0-9+/_-]{8,}=*/gi;
+
+// `scheme://user:password@host` — the password in a URL's userinfo, whatever the scheme.
+const URL_USERINFO = /(\b[a-z][a-z0-9+.-]*:\/\/[^\s:@/'"]+:)[^\s@/'"]+(@)/gi;
+
+// `password=…`, `token: …`, `client_secret=…`: a key whose NAME ends in a credential word,
+// followed by `=` or `:` and a value. The name must END with the word, so `max_tokens: 4096`
+// and `author: x` stay readable. A value that already carries the mask is left alone, which
+// keeps the scheme-preserving masks above (`token=iwvr_***`) and makes this idempotent.
+const KEY_VALUE =
+  /\b([A-Za-z0-9_.-]*(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key))(\s*[=:]\s*)(?![^\s"',;&]*\*\*\*)([^\s"',;&]{3,})/gi;
+
+// A bare JWT (header.payload.signature, each base64url; the header always starts `eyJ`).
+const JWT = /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*/g;
+
+// A PEM private key block. An END marker that never arrives (a line cut off by the sink)
+// masks to the end of the text, which fails closed.
+const PEM_PRIVATE_KEY =
+  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)/g;
 
 // A JSON string property `"NAME":"VALUE"`; VALUE is masked only when NAME is
 // judged sensitive (see `isSensitiveJsonKey`). Tolerates escaped quotes inside
 // the value.
-const JSON_STRING_PROP = /"([A-Za-z_][A-Za-z0-9_]*)"\s*:\s*"(?:[^"\\]|\\.)*"/g;
+// A hyphen is allowed in the name: `"x-api-key"` and `"proxy-authorization"` are ordinary
+// header spellings, and `isSensitiveJsonKey` already strips hyphens when it compares.
+const JSON_STRING_PROP = /"([A-Za-z_][A-Za-z0-9_-]*)"\s*:\s*"(?:[^"\\]|\\.)*"/g;
 
 // JSON property names that ARE the credential, in the spellings a JSON payload
 // actually uses. `isSensitiveEnvName` alone is not enough here: it was written
@@ -134,6 +179,7 @@ const SENSITIVE_JSON_KEYS = new Set([
   "passwd",
   "password",
   "privatekey",
+  "proxyauthorization",
   "pwd",
   "refresh",
   "refreshtoken",
@@ -148,7 +194,8 @@ const SENSITIVE_JSON_KEYS = new Set([
  *  (so `{"GITHUB_TOKEN":"…"}` still masks by key) with the JSON-native
  *  spellings above. */
 function isSensitiveJsonKey(key: string): boolean {
-  if (isSensitiveEnvName(key)) return true;
+  // a hyphenated header spelling (`x-api-key`) reads as the env var it mirrors
+  if (isSensitiveEnvName(key) || isSensitiveEnvName(key.replace(/-/g, "_"))) return true;
   return SENSITIVE_JSON_KEYS.has(key.replace(/[_-]/g, "").toLowerCase());
 }
 
@@ -160,16 +207,24 @@ export function redactSecrets(text: string): string {
   if (!text) return text;
   let out = text;
 
-  for (const secret of registeredSecrets) {
+  // longest first: when one registered value is a prefix of another, replacing the short
+  // one first would leave the long one's tail in the output (`***12345678XYZ`)
+  orderedSecrets ??= [...registeredSecrets].sort((a, b) => b.length - a.length);
+  for (const secret of orderedSecrets) {
     if (out.includes(secret)) out = out.split(secret).join(REDACTED);
   }
 
+  out = out.replace(PEM_PRIVATE_KEY, REDACTED);
   out = out.replace(JSON_STRING_PROP, (full, key: string) =>
     isSensitiveJsonKey(key) ? `"${key}":"${REDACTED}"` : full,
   );
   out = out.replace(BEARER, (_m, scheme: string) => `${scheme}${REDACTED}`);
   out = out.replace(tokenShapesPattern(), (_m, scheme: string) => `${scheme}${REDACTED}`);
   out = out.replace(AWS_ACCESS_KEY, REDACTED);
+  out = out.replace(BASIC_AUTH, (_m, head: string) => `${head}${REDACTED}`);
+  out = out.replace(URL_USERINFO, (_m, head: string, at: string) => `${head}${REDACTED}${at}`);
+  out = out.replace(JWT, REDACTED);
+  out = out.replace(KEY_VALUE, (_m, key: string, sep: string) => `${key}${sep}${REDACTED}`);
 
   return out;
 }
