@@ -1,7 +1,9 @@
+import { execFile } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { promisify } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type GitAuthServer, startGitAuthServer } from "./gitAuthServer.ts";
 
@@ -256,5 +258,79 @@ describe("github token revocation on replay", () => {
     // the trapped entry is consumed — a second replay is an opaque 404
     const second = await fetch(`http://127.0.0.1:${server.port}/${code}`);
     expect(second.status).toBe(404);
+  });
+});
+
+describe("askpass script host check", () => {
+  // asynchronous on purpose: the script fetches the token from the server in THIS
+  // process, so a synchronous exec would block the event loop the server runs on.
+  async function ask(
+    scriptPath: string,
+    prompt: string,
+  ): Promise<{ status: number; stdout: string }> {
+    try {
+      const { stdout } = await promisify(execFile)(process.execPath, [scriptPath, prompt], {
+        encoding: "utf8",
+      });
+      return { status: 0, stdout };
+    } catch (err) {
+      const e = err as { code: number; stdout: string };
+      return { status: e.code, stdout: e.stdout };
+    }
+  }
+
+  async function scriptFor(allowedHost?: string): Promise<string> {
+    if (server) await server.close();
+    server = await startGitAuthServer(makeTmpdir(), { userAgent: "test-agent" });
+    const code = server.register("ghs_test_token_12345");
+    return server.writeAskpassScript(code, allowedHost);
+  }
+
+  it("answers the username and password prompts for the expected https host", async () => {
+    const script = await scriptFor("github.com");
+    expect(await ask(script, "Username for 'https://github.com': ")).toEqual({
+      status: 0,
+      stdout: "x-access-token\n",
+    });
+    expect(await ask(script, "Password for 'https://x-access-token@github.com': ")).toEqual({
+      status: 0,
+      stdout: "ghs_test_token_12345\n",
+    });
+  });
+
+  it("defaults to github.com, or the host of GITHUB_SERVER_URL", async () => {
+    expect((await ask(await scriptFor(), "Password for 'https://x@github.com': ")).status).toBe(0);
+    expect(
+      (await ask(await scriptFor(), "Password for 'https://x@ghe.example.com': ")).status,
+    ).toBe(1);
+    vi.stubEnv("GITHUB_SERVER_URL", "https://ghe.example.com:8443");
+    const script = await scriptFor();
+    expect((await ask(script, "Password for 'https://x@ghe.example.com:8443': ")).status).toBe(0);
+    expect((await ask(script, "Password for 'https://x@github.com': ")).status).toBe(1);
+    vi.unstubAllEnvs();
+  });
+
+  it("refuses another host, a look-alike, http, and a prompt it cannot read", async () => {
+    const script = await scriptFor("github.com");
+    for (const prompt of [
+      "Password for 'https://x-access-token@evil.example.com': ",
+      "Password for 'https://x-access-token@github.com.evil.example.com': ",
+      "Password for 'https://github.com@evil.example.com': ",
+      "Password for 'http://x-access-token@github.com': ",
+      "Username for 'https://evil.example.com': ",
+      "Password: ",
+      "",
+    ]) {
+      const result = await ask(script, prompt);
+      expect(result.status, prompt).toBe(1);
+      expect(result.stdout, prompt).not.toContain("ghs_test_token");
+    }
+  });
+
+  it("does not touch the token server for a refused prompt, so no replay trap fires", async () => {
+    const script = await scriptFor("github.com");
+    await ask(script, "Password for 'https://x@evil.example.com': ");
+    // the code is still active: asking for the right host afterwards still works
+    expect((await ask(script, "Password for 'https://x@github.com': ")).status).toBe(0);
   });
 });

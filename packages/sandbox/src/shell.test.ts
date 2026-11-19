@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { $, DEFAULT_MAX_BUFFER, DEFAULT_TIMEOUT_MS } from "./shell.ts";
+import {
+  $,
+  DEFAULT_MAX_BUFFER,
+  DEFAULT_TIMEOUT_MS,
+  GIT_CONFIG_ISOLATION_ENV,
+  gitExec,
+} from "./shell.ts";
 
 // these tests spawn real subprocesses on purpose: `$` is the primitive under
 // every git/checkout/guardrail call, and its failure modes (timeout, output
@@ -126,5 +132,24 @@ describe("$ subprocess primitive", () => {
     } finally {
       delete process.env.FAKE_EXFIL_TOKEN;
     }
+  });
+});
+
+describe("gitExec", () => {
+  it("isolates git from the user and system config", () => {
+    expect(GIT_CONFIG_ISOLATION_ENV).toMatchObject({
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_CONFIG_COUNT: "0",
+      GIT_CONFIG_PARAMETERS: "",
+    });
+    expect(Object.isFrozen(GIT_CONFIG_ISOLATION_ENV)).toBe(true);
+  });
+
+  it("runs git and reports its output", () => {
+    expect(gitExec(["--version"], { log: false })).toMatch(/^git version/);
+  });
+
+  it("passes safe.directory on the command line for the working directory", () => {
+    expect(gitExec(["config", "--get-all", "safe.directory"], { log: false })).toBe(process.cwd());
   });
 });

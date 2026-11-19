@@ -75,6 +75,7 @@ exports[`published export surface > @infraweaver-io/ci/gitAuth 1`] = `
 [
   "$git",
   "$gitFetchWithDeepen",
+  "DEFAULT_GIT_TIMEOUT_MS",
   "resolveGit",
   "setGitAuthServer",
   "verifiedGitPath",
@@ -83,6 +84,7 @@ exports[`published export surface > @infraweaver-io/ci/gitAuth 1`] = `
 
 exports[`published export surface > @infraweaver-io/ci/gitAuthServer 1`] = `
 [
+  "defaultGitHost",
   "startGitAuthServer",
 ]
 `;
@@ -385,6 +387,8 @@ exports[`published export surface > @infraweaver-io/sandbox/shell 1`] = `
   "$",
   "DEFAULT_MAX_BUFFER",
   "DEFAULT_TIMEOUT_MS",
+  "GIT_CONFIG_ISOLATION_ENV",
+  "gitExec",
 ]
 `;
 

@@ -39,10 +39,32 @@ export type GitAuthServer = {
   port: number;
   register: (token: string) => string;
   revoke: (code: string) => void;
-  writeAskpassScript: (code: string) => string;
+  /**
+   * `allowedHost` is the only host (with its port, when it is not the default) the script
+   * will answer for, and only over https. It defaults to the host of `GITHUB_SERVER_URL`,
+   * or `github.com`. Any other prompt exits 1 without fetching the token.
+   */
+  writeAskpassScript: (code: string, allowedHost?: string) => string;
   close: () => Promise<void>;
   [Symbol.asyncDispose]: () => Promise<void>;
 };
+
+/**
+ * The one host the askpass script serves when the caller names none: the host (with a
+ * non-default port) of `GITHUB_SERVER_URL`, which is how a GitHub Enterprise Server run is
+ * told apart, or `github.com`.
+ */
+export function defaultGitHost(): string {
+  const raw = process.env.GITHUB_SERVER_URL;
+  if (raw) {
+    try {
+      return new URL(raw).host;
+    } catch {
+      // an unparseable value falls back to public GitHub rather than to "any host"
+    }
+  }
+  return "github.com";
+}
 
 function revokeGitHubToken(token: string, userAgent: string): void {
   // honor GITHUB_API_URL so the tamper-trap revocation also works on GitHub
@@ -148,7 +170,8 @@ export async function startGitAuthServer(
     entry.timeout.unref();
   }
 
-  function writeAskpassScript(code: string): string {
+  function writeAskpassScript(code: string, allowedHost?: string): string {
+    const host = (allowedHost ?? defaultGitHost()).toLowerCase();
     const scriptId = randomUUID();
     const scriptName = `askpass-${scriptId}.js`;
     const scriptPath = join(tmpdir, scriptName);
@@ -162,9 +185,18 @@ export async function startGitAuthServer(
     // why neither the script nor the code is single-use. cleanup happens
     // in $git()'s finally.
     // 409 = code was already revoked by $git()'s finally (replay attempt).
+    //
+    // the prompt names the URL git is talking to ("Password for 'https://user@host':").
+    // the script answers only when that is https and the expected host, because the
+    // remote, an `insteadOf` rule or a redirect can all point git somewhere else, and the
+    // prompt is the one place the real destination is visible.
     const content = [
       `#!/usr/bin/env node`,
       `var a=process.argv[2]||"";`,
+      `var H=${JSON.stringify(host)};`,
+      `var m=/'(https?):\\/\\/(?:[^@'\\/]*@)?([^\\/'?#]+)/i.exec(a);`,
+      `if(!m||m[1].toLowerCase()!=="https"||m[2].toLowerCase()!==H){`,
+      `process.stderr.write("askpass: refusing credentials for a prompt that is not https://"+H+"\\n");process.exit(1)}`,
       `if(/^Username/i.test(a)){process.stdout.write("x-access-token\\n")}`,
       `else{var h=require("http");`,
       `h.get("http://127.0.0.1:${port}/${code}",function(r){`,

@@ -17,7 +17,7 @@ import { readFileSync, realpathSync, unlinkSync } from "node:fs";
 import { errorMessage } from "@infraweaver-io/core/errors";
 import { log } from "@infraweaver-io/core/logger";
 import { filterEnv } from "@infraweaver-io/core/secrets";
-import { $ } from "@infraweaver-io/sandbox/shell";
+import { $, GIT_CONFIG_ISOLATION_ENV } from "@infraweaver-io/sandbox/shell";
 import { spawn } from "@infraweaver-io/sandbox/subprocess";
 import type { GitAuthServer } from "./gitAuthServer.ts";
 
@@ -34,7 +34,19 @@ type GitAuthOptions = {
   // (shell: enabled), where honoring repo hooks (e.g. git-lfs pre-push upload)
   // is intended and the agent could read the token through its shell anyway.
   disableHooks?: boolean;
+  // the only host this call may send the token to (with its port when not the
+  // default). The askpass script reads the host out of git's credential prompt and
+  // refuses any other, and anything but https. Defaults to the host of
+  // GITHUB_SERVER_URL, or github.com.
+  allowedHost?: string;
+  // wall-clock cap for the git process in ms (default 30 minutes). A remote that
+  // accepts the connection and then stalls would otherwise hold the run, with the
+  // askpass code live, until the job limit. Raise it for very large pushes.
+  timeoutMs?: number;
 };
+
+/** generous enough for a large LFS push or a first fetch of a big repository. */
+export const DEFAULT_GIT_TIMEOUT_MS = 30 * 60_000;
 
 type GitResult = {
   stdout: string;
@@ -141,7 +153,7 @@ export async function $git(
   const cwd = options.cwd ?? process.cwd();
 
   const code = authServer.register(options.token);
-  const scriptPath = authServer.writeAskpassScript(code);
+  const scriptPath = authServer.writeAskpassScript(code, options.allowedHost);
 
   // -c flags override local .git/config — defense-in-depth against
   // agent-set config that could spawn subprocesses before ASKPASS runs.
@@ -157,6 +169,14 @@ export async function $git(
     "protocol.file.allow=never",
     "-c",
     "core.sshCommand=ssh",
+    // the credential only ever travels over verified TLS. A local config line that
+    // turns verification off would let anything on the path read it.
+    "-c",
+    "http.sslVerify=true",
+    // the user and system config are not read (see the env below), and the global one
+    // is where actions/checkout records safe.directory, so say it here instead.
+    "-c",
+    `safe.directory=${cwd}`,
     // neutralize git hooks for this authenticated call unless the caller opted
     // out (shell: enabled). a planted `pre-push`/`pre-receive` would otherwise
     // run in the action process with GIT_ASKPASS set and could exfiltrate the
@@ -177,14 +197,15 @@ export async function $git(
         ...filterEnv(),
         GIT_ASKPASS: scriptPath,
         GIT_TERMINAL_PROMPT: "0",
-        // blocks env-based git config injection from outer processes.
-        // GIT_CONFIG_COUNT=0 blocks the newer KEY_n/VALUE_n mechanism.
-        // GIT_CONFIG_PARAMETERS="" clears the legacy quoted-list mechanism.
-        // both are needed — they are independent systems.
-        GIT_CONFIG_COUNT: "0",
-        GIT_CONFIG_PARAMETERS: "",
+        // no ~/.gitconfig, XDG or system config (GIT_CONFIG_GLOBAL, _NOSYSTEM), and no
+        // env-based config injection (GIT_CONFIG_COUNT=0 for the KEY_n/VALUE_n form,
+        // GIT_CONFIG_PARAMETERS="" for the legacy quoted list — independent systems).
+        // Those files can run a program or rewrite the remote; see the constant.
+        ...GIT_CONFIG_ISOLATION_ENV,
       },
       activityTimeout: 0,
+      timeout: options.timeoutMs ?? DEFAULT_GIT_TIMEOUT_MS,
+      killGroup: true,
     });
 
     if (result.stderr.includes("askpass-compromised")) {
@@ -265,13 +286,26 @@ export async function $gitFetchWithDeepen(
     const msg = errorMessage(err);
     const isShallowUnreachable = SHALLOW_UNREACHABLE_PATTERNS.some((p) => p.test(msg));
     if (!isShallowUnreachable) throw err;
+    // in the same directory and with the same pinned binary and isolated config as
+    // the fetch that just failed, not whatever `git` the process cwd and PATH give.
+    const cwd = options.cwd ?? process.cwd();
     const isShallow =
-      $("git", ["rev-parse", "--is-shallow-repository"], { log: false }).trim() === "true";
+      $(
+        verifiedGitPath(),
+        ["-c", `safe.directory=${cwd}`, "rev-parse", "--is-shallow-repository"],
+        { log: false, cwd, env: { ...GIT_CONFIG_ISOLATION_ENV } },
+      ).trim() === "true";
     if (!isShallow) throw err;
     log.info(
       `» ${label ?? "git fetch"} hit shallow-unreachable error, retrying with --deepen=${DEEPEN_RETRY_DEPTH}`,
     );
-    const retryArgs = args.filter((a) => !a.startsWith("--depth="));
+    // both spellings: `--depth=N` and `--depth N` (the value is its own argument)
+    const retryArgs: string[] = [];
+    for (let i = 0; i < args.length; i++) {
+      const a = args[i]!;
+      if (a === "--depth") i++;
+      else if (!a.startsWith("--depth=")) retryArgs.push(a);
+    }
     return await $git("fetch", [`--deepen=${DEEPEN_RETRY_DEPTH}`, ...retryArgs], options);
   }
 }

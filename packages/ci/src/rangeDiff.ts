@@ -1,6 +1,6 @@
 import { errorMessage } from "@infraweaver-io/core/errors";
 import { log } from "@infraweaver-io/core/logger";
-import { $ } from "@infraweaver-io/sandbox/shell";
+import { $, GIT_CONFIG_ISOLATION_ENV } from "@infraweaver-io/sandbox/shell";
 
 /**
  * The synchronous command runner. A structural subset of `@infraweaver-io/sandbox`'s
@@ -11,7 +11,26 @@ import { $ } from "@infraweaver-io/sandbox/shell";
  * policy, or to intercept it in a test) must be able to hand that wrapper in.
  * Hard-wiring the import would silently bypass every such wrapper.
  */
-type ShellExec = (cmd: string, args: string[], options?: { log?: boolean }) => string;
+type ShellExec = (
+  cmd: string,
+  args: string[],
+  options?: { log?: boolean; env?: Record<string, string> },
+) => string;
+
+/** an abbreviated or full object name; anything else could be read by git as an option. */
+const SHA_PATTERN = /^[0-9a-f]{7,64}$/i;
+
+/**
+ * `git commit-tree` refuses to run without a committer identity, and a CI checkout may
+ * have none configured (and the user config is not read here). The synthetic commits are
+ * loose objects that are never pushed, so the name carries no meaning.
+ */
+const SYNTHETIC_IDENTITY: Record<string, string> = {
+  GIT_AUTHOR_NAME: "range-diff",
+  GIT_AUTHOR_EMAIL: "range-diff@invalid",
+  GIT_COMMITTER_NAME: "range-diff",
+  GIT_COMMITTER_EMAIL: "range-diff@invalid",
+};
 
 type ComputeIncrementalDiffParams = {
   baseBranch: string;
@@ -52,6 +71,10 @@ type ComputeIncrementalDiffParams = {
  */
 export function computeIncrementalDiff(params: ComputeIncrementalDiffParams): string | null {
   const exec = params.exec ?? $;
+  if (!SHA_PATTERN.test(params.beforeSha) || !SHA_PATTERN.test(params.headSha)) {
+    log.info("» incremental diff skipped: a PR version is not a commit hash");
+    return null;
+  }
   try {
     // $1=beforeSha, $2=baseBranch, $3=headSha
     const raw = exec(
@@ -68,12 +91,24 @@ export function computeIncrementalDiff(params: ComputeIncrementalDiffParams): st
         params.baseBranch,
         params.headSha,
       ],
-      { log: false },
+      {
+        log: false,
+        env: {
+          ...GIT_CONFIG_ISOLATION_ENV,
+          ...SYNTHETIC_IDENTITY,
+          // the global config, where actions/checkout records safe.directory, is not
+          // read; git accepts the setting from the environment's command-scope config.
+          GIT_CONFIG_COUNT: "1",
+          GIT_CONFIG_KEY_0: "safe.directory",
+          GIT_CONFIG_VALUE_0: process.cwd(),
+        },
+      },
     );
 
     return postProcessRangeDiff(raw);
   } catch (e) {
-    log.debug(`» range-diff failed: ${errorMessage(e)}`);
+    // info, not debug: with debug the feature can be silently off with nothing in the log
+    log.info(`» incremental diff unavailable, falling back to the full diff: ${errorMessage(e)}`);
     return null;
   }
 }

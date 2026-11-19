@@ -24,7 +24,8 @@ vi.mock("@infraweaver-io/sandbox/subprocess", () => ({
   spawn: (params: unknown) => spawnMock(params),
 }));
 
-vi.mock("@infraweaver-io/sandbox/shell", () => ({
+vi.mock("@infraweaver-io/sandbox/shell", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@infraweaver-io/sandbox/shell")>()),
   $: (...args: unknown[]) => shellMock(...args),
 }));
 
@@ -205,7 +206,7 @@ describe("$git invocation hardening", () => {
 
     expect(result).toEqual({ stdout: "ok", stderr: "" });
     expect(authServer.register).toHaveBeenCalledWith("tok");
-    expect(authServer.writeAskpassScript).toHaveBeenCalledWith("code-1234");
+    expect(authServer.writeAskpassScript).toHaveBeenCalledWith("code-1234", undefined);
 
     const spawnParams = spawnMock.mock.calls[0]?.[0] as {
       args: string[];
@@ -223,6 +224,10 @@ describe("$git invocation hardening", () => {
       "-c",
       "core.sshCommand=ssh",
       "-c",
+      "http.sslVerify=true",
+      "-c",
+      "safe.directory=/work/repo",
+      "-c",
       "core.hooksPath=/dev/null",
       "fetch",
       "origin",
@@ -232,6 +237,13 @@ describe("$git invocation hardening", () => {
     expect(spawnParams.env.GIT_TERMINAL_PROMPT).toBe("0");
     expect(spawnParams.env.GIT_CONFIG_COUNT).toBe("0");
     expect(spawnParams.env.GIT_CONFIG_PARAMETERS).toBe("");
+    // the user and system config are not read
+    expect(spawnParams.env.GIT_CONFIG_NOSYSTEM).toBe("1");
+    expect(spawnParams.env.GIT_CONFIG_GLOBAL).toBe(
+      process.platform === "win32" ? "NUL" : "/dev/null",
+    );
+    // a stalled remote is bounded, and killed as a group
+    expect(spawnParams).toMatchObject({ timeout: 30 * 60_000, killGroup: true });
     // token must never appear in the subprocess env
     expect(Object.values(spawnParams.env)).not.toContain("tok");
   });
@@ -329,9 +341,16 @@ describe("$gitFetchWithDeepen", () => {
     await expect(gitAuth.$gitFetchWithDeepen(["origin", "main"], { token: "tok" })).rejects.toThrow(
       /Could not read/,
     );
-    expect(shellMock).toHaveBeenCalledWith("git", ["rev-parse", "--is-shallow-repository"], {
-      log: false,
-    });
+    // the pinned binary, in the fetch's directory, with the user config switched off
+    expect(shellMock).toHaveBeenCalledWith(
+      "/usr/libexec/git-core/git",
+      ["-c", `safe.directory=${process.cwd()}`, "rev-parse", "--is-shallow-repository"],
+      expect.objectContaining({
+        log: false,
+        cwd: process.cwd(),
+        env: expect.objectContaining({ GIT_CONFIG_NOSYSTEM: "1" }),
+      }),
+    );
     expect(spawnMock).toHaveBeenCalledTimes(1);
   });
 

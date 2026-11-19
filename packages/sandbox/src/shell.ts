@@ -154,3 +154,48 @@ export function $(cmd: string, args: string[], options?: ShellOptions): string {
 
   return stdout.trim();
 }
+
+/**
+ * Environment that makes git read no user or system configuration.
+ *
+ * `HOME` and `XDG_CONFIG_HOME` are in the default safe list, so a bare git child reads
+ * `~/.gitconfig` and `$XDG_CONFIG_HOME/git/config`, and the system file. Any of them can
+ * run a program (`core.fsmonitor`, `core.gitProxy`, `gpg.program`) or move a credential
+ * (`url.<base>.insteadOf`, `http.proxy`, `http.sslVerify`, `include.path`), and whatever
+ * can write one of them as the same user has made the call do its bidding.
+ * `GIT_CONFIG_GLOBAL` replaces BOTH the home and the XDG file, `GIT_CONFIG_NOSYSTEM`
+ * drops the system one, and the other two block configuration injected through the
+ * environment (the `KEY_n`/`VALUE_n` form and the legacy quoted list). The repository's
+ * own `.git/config` is still read: pass `-c` overrides, as `gitExec` does for
+ * `safe.directory`, for anything that must not come from there.
+ */
+export const GIT_CONFIG_ISOLATION_ENV: Readonly<Record<string, string>> = Object.freeze({
+  GIT_CONFIG_GLOBAL: process.platform === "win32" ? "NUL" : "/dev/null",
+  GIT_CONFIG_NOSYSTEM: "1",
+  GIT_CONFIG_COUNT: "0",
+  GIT_CONFIG_PARAMETERS: "",
+});
+
+interface GitExecOptions extends Omit<ShellOptions, "env"> {
+  /** extra environment, merged over the restricted base and the isolation set. */
+  env?: Record<string, string>;
+  /** the git executable; defaults to `git` from `PATH`. Pass a verified path when one exists. */
+  gitPath?: string;
+}
+
+/**
+ * Run git through `$` with the user and system configuration switched off.
+ *
+ * Use this instead of `$("git", ...)`: that form lets `~/.gitconfig` run a program or
+ * rewrite a remote. `actions/checkout` records `safe.directory` in the global file, which
+ * is now ignored, so it is passed on the command line, where git accepts it.
+ */
+export function gitExec(args: string[], options: GitExecOptions = {}): string {
+  const { gitPath, env, ...rest } = options;
+  const cwd = options.cwd ?? process.cwd();
+  return $(gitPath ?? "git", ["-c", `safe.directory=${cwd}`, ...args], {
+    ...rest,
+    cwd,
+    env: { ...GIT_CONFIG_ISOLATION_ENV, ...env },
+  });
+}
