@@ -504,11 +504,11 @@ export const providers = {
         openRouterResolve: "openrouter/moonshotai/kimi-k3",
         subagentModel: "kimi-k2",
       },
-      // Zen still serves the K2.6 deployment (K2.7-code is not on its list).
+      // Zen dropped K2.6 and now lists K2.7-code as its K2 deployment.
       "kimi-k2": {
         displayName: "Kimi K2",
-        resolve: "opencode/kimi-k2.6",
-        openRouterResolve: "openrouter/moonshotai/kimi-k2.6",
+        resolve: "opencode/kimi-k2.7-code",
+        openRouterResolve: "openrouter/moonshotai/kimi-k2.7-code",
       },
       "minimax-m3": {
         displayName: "MiniMax M3",
@@ -682,10 +682,13 @@ export const providers = {
         openRouterResolve: "openrouter/openai/gpt-5.1-codex-mini",
         fallback: "openrouter/gpt-luna",
       },
+      // OpenRouter no longer lists openai/o4-mini (only the :batch variant) — retired
+      // alongside the other pre-6 minis.
       "o4-mini": {
         displayName: "O4 Mini",
         resolve: "openrouter/openai/o4-mini",
         openRouterResolve: "openrouter/openai/o4-mini",
+        fallback: "openrouter/gpt-luna",
       },
       "gemini-pro": {
         displayName: "Gemini Pro",
