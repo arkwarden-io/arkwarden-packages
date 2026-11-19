@@ -2,6 +2,9 @@ import os from "node:os";
 
 type ExitSignalHandler = (signal: "SIGINT" | "SIGTERM") => void | Promise<void>;
 
+/** How long the exit handlers get to finish before the process exits anyway. */
+const HANDLER_DEADLINE_MS = 10_000;
+
 const handlers = new Set<ExitSignalHandler>();
 let installed = false;
 
@@ -22,7 +25,18 @@ function installSignalHandlers(): void {
   installed = true;
 
   async function handleSignal(signal: "SIGINT" | "SIGTERM") {
-    await Promise.allSettled([...handlers].map((h) => Promise.try(h, signal)));
+    // a handler that never settles must not keep the process alive after a signal
+    // asked it to stop, so the handlers get a bounded time.
+    let timer: NodeJS.Timeout | undefined;
+    const deadline = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, HANDLER_DEADLINE_MS);
+      timer.unref();
+    });
+    await Promise.race([
+      Promise.allSettled([...handlers].map((h) => Promise.try(h, signal))),
+      deadline,
+    ]);
+    clearTimeout(timer);
     exitWithSignal(signal);
   }
 

@@ -20,13 +20,20 @@ export const SPAWN_ACTIVITY_TIMEOUT_CODE = "E_SPAWN_ACTIVITY_TIMEOUT";
 
 export class SpawnTimeoutError extends Error {
   readonly code: typeof SPAWN_TIMEOUT_CODE | typeof SPAWN_ACTIVITY_TIMEOUT_CODE;
+  /** What the child had written to stdout before it was killed (the retained tail). */
+  readonly stdout: string;
+  /** What the child had written to stderr before it was killed (the retained tail). */
+  readonly stderr: string;
   constructor(
     message: string,
     code: typeof SPAWN_TIMEOUT_CODE | typeof SPAWN_ACTIVITY_TIMEOUT_CODE,
+    output: { stdout?: string; stderr?: string } = {},
   ) {
     super(message);
     this.name = "SpawnTimeoutError";
     this.code = code;
+    this.stdout = output.stdout ?? "";
+    this.stderr = output.stderr ?? "";
   }
 }
 
@@ -68,6 +75,10 @@ let handlersInstalled = false;
 function installSignalHandler(): void {
   if (handlersInstalled) return;
   handlersInstalled = true;
+  // a plain exit or an uncaught exception ends the process without a signal, and
+  // would otherwise leave detached process groups running with nobody to wait for
+  // them. Only synchronous work is allowed here, which a SIGKILL is.
+  process.once("exit", killTrackedChildren);
   onExitSignal((signal) => {
     const count = activeChildren.size;
     if (count > 0) {
@@ -100,16 +111,24 @@ type RetainMode = "tail" | "none";
 
 export const DEFAULT_MAX_RETAINED_BYTES = 8 * 1024 * 1024;
 
+/** How long a child gets to act on SIGTERM before it is sent SIGKILL. */
+const SIGKILL_GRACE_MS = 5000;
+
 export interface SpawnOptions {
   cmd: string;
   args: string[];
   env?: NodeJS.ProcessEnv;
   input?: string;
   timeout?: number;
-  // activity timeout: kill process if no stdout for this many ms (default:
-  // DEFAULT_ACTIVITY_TIMEOUT_MS, 0 to disable). only stdout resets the timer —
-  // stderr (e.g. provider error retries) does not count as progress.
+  // activity timeout: kill process if no output for this many ms (default:
+  // DEFAULT_ACTIVITY_TIMEOUT_MS, 0 to disable). stdout resets the timer, and so
+  // does stderr unless `stderrIsActivity` is false. A stream that is not a pipe
+  // cannot reset it, so the timer is not armed at all when no counted stream is one.
+  // The child is sent SIGTERM first and SIGKILL if it is still there 5 s later.
   activityTimeout?: number;
+  // whether stderr output counts as activity (default true). Set false for an agent
+  // harness whose stderr is retry noise and only stdout is real progress.
+  stderrIsActivity?: boolean;
   // fired synchronously when the activity timeout kills the process. used by
   // callers to tear down shared resources like an MCP HTTP server so that
   // lingering SSE reconnects don't keep an outer activity timer alive after
@@ -162,7 +181,11 @@ export class TailBuffer {
   append(chunk: string): void {
     if (this.cap <= 0) return;
     this.buffer += chunk;
-    if (this.buffer.length > this.cap) {
+    // Trim lazily, only once the buffer has grown to twice the cap. Slicing on every
+    // append copied the whole tail for each 64 KiB chunk (about 4 ms apiece at the
+    // default cap); `toString` cuts the survivors to the cap, so what a caller reads
+    // is the same last `cap` code units either way.
+    if (this.buffer.length > this.cap * 2) {
       const drop = this.buffer.length - this.cap;
       this.truncatedBytes += drop;
       this.buffer = this.buffer.slice(drop);
@@ -170,9 +193,11 @@ export class TailBuffer {
   }
 
   toString(): string {
-    if (this.truncatedBytes === 0) return this.buffer;
-    const mib = (this.truncatedBytes / 1024 / 1024).toFixed(1);
-    return `... [${mib} MiB truncated by retain:tail cap] ...\n${this.buffer}`;
+    const excess = Math.max(0, this.buffer.length - this.cap);
+    const truncated = this.truncatedBytes + excess;
+    if (truncated === 0) return this.buffer;
+    const mib = (truncated / 1024 / 1024).toFixed(1);
+    return `... [${mib} MiB truncated by retain:tail cap] ...\n${excess > 0 ? this.buffer.slice(excess) : this.buffer}`;
   }
 }
 
@@ -249,6 +274,20 @@ export async function spawn(options: SpawnOptions): Promise<SpawnResult> {
 
     let timeoutId: NodeJS.Timeout | undefined;
     let sigkillEscalatorId: NodeJS.Timeout | undefined;
+    // `child.killed` is true as soon as ANY signal was delivered, so after the
+    // SIGTERM it can never say whether the child is still running. This flag is
+    // set only when the process has really gone.
+    let hasExited = false;
+
+    // SIGTERM now, SIGKILL after a grace period if the child ignores it. Tracked so
+    // a prompt exit clears it instead of keeping node alive for the grace period.
+    const terminate = (): void => {
+      killSelf("SIGTERM");
+      if (sigkillEscalatorId) return;
+      sigkillEscalatorId = setTimeout(() => {
+        if (!hasExited) killSelf("SIGKILL");
+      }, SIGKILL_GRACE_MS);
+    };
     let activityCheckIntervalId: NodeJS.Timeout | undefined;
     let isTimedOut = false;
     let isActivityTimedOut = false;
@@ -263,24 +302,24 @@ export async function spawn(options: SpawnOptions): Promise<SpawnResult> {
     if (options.timeout) {
       timeoutId = setTimeout(() => {
         isTimedOut = true;
-        killSelf("SIGTERM");
-
-        // track the escalator so a graceful SIGTERM response (close fires
-        // before the 5s elapses) can clear it. without capture, this timer
-        // was orphaned in the event loop and kept node alive for up to 5s
-        // past a timed-out subprocess's clean exit.
-        sigkillEscalatorId = setTimeout(() => {
-          if (!child.killed) {
-            killSelf("SIGKILL");
-          }
-        }, 5000);
+        terminate();
       }, options.timeout);
     }
 
-    // activity timeout: kill if no output for too long
-    if (activityTimeoutMs > 0) {
+    // activity timeout: kill if no output for too long. Armed only when a stream
+    // that counts as activity is actually piped; otherwise nothing could ever
+    // reset it and a healthy child would be killed at the budget.
+    const stderrIsActivity = options.stderrIsActivity ?? true;
+    const activityObservable = Boolean(child.stdout) || (stderrIsActivity && Boolean(child.stderr));
+    if (activityTimeoutMs > 0 && activityObservable) {
       log.debug(
         `spawn activity timer: pid=${child.pid} cmd=${options.cmd} timeout=${activityTimeoutMs}ms`,
+      );
+      // a budget shorter than the check interval could not be honoured, so check
+      // at a quarter of the budget when that is sooner.
+      const checkIntervalMs = Math.min(
+        DEFAULT_ACTIVITY_CHECK_INTERVAL_MS,
+        Math.max(50, Math.floor(activityTimeoutMs / 4)),
       );
       activityCheckIntervalId = setInterval(() => {
         const idleMs = performance.now() - lastActivityTime;
@@ -292,9 +331,9 @@ export async function spawn(options: SpawnOptions): Promise<SpawnResult> {
           killedAtIdleMs = idleMs;
           const idleSec = Math.round(idleMs / 1000);
           log.info(
-            `no output for ${idleSec}s from pid=${child.pid} (${options.cmd}), killing process${killGroup ? " group" : ""}`,
+            `no output for ${idleSec}s from pid=${child.pid} (${options.cmd}), stopping process${killGroup ? " group" : ""}`,
           );
-          killSelf("SIGKILL");
+          terminate();
           clearInterval(activityCheckIntervalId);
           try {
             options.onActivityTimeout?.();
@@ -302,7 +341,7 @@ export async function spawn(options: SpawnOptions): Promise<SpawnResult> {
             log.debug(`spawn onActivityTimeout handler threw: ${errorMessage(err)}`);
           }
         }
-      }, DEFAULT_ACTIVITY_CHECK_INTERVAL_MS);
+      }, checkIntervalMs);
     }
 
     // caller-driven abort. SIGKILL rather than SIGTERM because the reasons for
@@ -357,6 +396,7 @@ export async function spawn(options: SpawnOptions): Promise<SpawnResult> {
     if (child.stderr) {
       child.stderr.on("data", (data: Buffer) => {
         try {
+          if (stderrIsActivity) updateActivity();
           const chunk = stderrDecoder.write(data);
           if (!chunk) return; // whole buffer was a partial multi-byte char
           stderrBuffer?.append(chunk);
@@ -395,6 +435,7 @@ export async function spawn(options: SpawnOptions): Promise<SpawnResult> {
     child.on("close", (exitCode, signal) => {
       const durationMs = performance.now() - startTime;
 
+      hasExited = true;
       flushDecoders();
       untrackChild(child);
       if (timeoutId) clearTimeout(timeoutId);
@@ -412,7 +453,11 @@ export async function spawn(options: SpawnOptions): Promise<SpawnResult> {
 
       if (isTimedOut) {
         reject(
-          new SpawnTimeoutError(`process timed out after ${options.timeout}ms`, SPAWN_TIMEOUT_CODE),
+          new SpawnTimeoutError(
+            `process timed out after ${options.timeout}ms`,
+            SPAWN_TIMEOUT_CODE,
+            { stdout: stdoutBuffer?.toString() ?? "", stderr: stderrBuffer?.toString() ?? "" },
+          ),
         );
         return;
       }
@@ -429,6 +474,7 @@ export async function spawn(options: SpawnOptions): Promise<SpawnResult> {
           new SpawnTimeoutError(
             `activity timeout: no output for ${idleSec}s`,
             SPAWN_ACTIVITY_TIMEOUT_CODE,
+            { stdout: stdoutBuffer?.toString() ?? "", stderr: stderrBuffer?.toString() ?? "" },
           ),
         );
         return;
@@ -458,6 +504,7 @@ export async function spawn(options: SpawnOptions): Promise<SpawnResult> {
     child.on("error", (error) => {
       const durationMs = performance.now() - startTime;
 
+      hasExited = true;
       flushDecoders();
       untrackChild(child);
       if (timeoutId) clearTimeout(timeoutId);
@@ -483,7 +530,10 @@ export async function spawn(options: SpawnOptions): Promise<SpawnResult> {
       });
     });
 
-    if (options.input && child.stdin && options.stdio?.[0] !== "ignore") {
+    if (child.stdin && options.stdio?.[0] !== "ignore") {
+      // The write end is ended whether or not there is anything to write. Left
+      // open, any child that reads stdin to end of file (cat, a tool that switches
+      // to "read from stdin" when it is not a terminal) waits for ever.
       // A child that exits before draining stdin (crash on startup, an
       // immediately-exiting hook) makes this write emit EPIPE on the stream.
       // An unhandled stream 'error' throws and kills the whole process,
@@ -493,7 +543,7 @@ export async function spawn(options: SpawnOptions): Promise<SpawnResult> {
       child.stdin.on("error", (e: Error) => {
         log.debug(`spawn stdin write failed: ${e.message}`);
       });
-      child.stdin.write(options.input);
+      if (options.input) child.stdin.write(options.input);
       child.stdin.end();
     }
   });

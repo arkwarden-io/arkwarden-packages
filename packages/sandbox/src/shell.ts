@@ -20,7 +20,23 @@ interface ShellOptions {
    * or provide a custom env object (merged with restricted base)
    */
   env?: EnvMode;
-  onError?: (result: { status: number; stdout: string; stderr: string }) => void;
+  /**
+   * Called when the command exits non-zero, and when it could not complete. The
+   * return value is ignored: `$` still returns the trimmed stdout for an ordinary
+   * non-zero exit, but it THROWS after calling this for a timeout (`ETIMEDOUT`) or an
+   * output-cap overflow (`ENOBUFS`), because the output is then cut off and
+   * returning it as the result would pass a truncated file off as a whole one.
+   * `error` carries the spawn error code (`ETIMEDOUT`, `ENOBUFS`, `ENOENT`, ...) and
+   * `signal` the signal that ended the child, so a handler can tell those causes
+   * from an exit status.
+   */
+  onError?: (result: {
+    status: number;
+    stdout: string;
+    stderr: string;
+    error?: string;
+    signal?: string;
+  }) => void;
   /** wall-clock cap in ms; defaults to DEFAULT_TIMEOUT_MS. a stalled remote or
    * wedged repo hook would otherwise hang until the run-level idle watchdog. */
   timeoutMs?: number;
@@ -30,8 +46,8 @@ interface ShellOptions {
   maxBuffer?: number;
 }
 
-/** every `$` caller is a git invocation; the longest legitimate one is a
- * clone/fetch of a large repo, well under this. */
+/** the longest legitimate `$` call is a git clone/fetch of a large repo, well
+ * under this. */
 export const DEFAULT_TIMEOUT_MS = 10 * 60_000;
 /** big-PR `git diff` output can far exceed node's 1 MiB default. */
 export const DEFAULT_MAX_BUFFER = 64 * 1024 * 1024;
@@ -63,6 +79,10 @@ export function $(cmd: string, args: string[], options?: ShellOptions): string {
     cwd: options?.cwd,
     env,
     timeout,
+    // spawnSync sends SIGTERM by default and then waits for the child, so a child
+    // that ignores it holds this (synchronous) call, and the host's event loop,
+    // well past `timeoutMs`.
+    killSignal: "SIGKILL",
     maxBuffer: options?.maxBuffer ?? DEFAULT_MAX_BUFFER,
   });
 
@@ -91,21 +111,25 @@ export function $(cmd: string, args: string[], options?: ShellOptions): string {
 
   // Handle errors
   if (result.status !== 0) {
-    const errorResult = {
-      status: result.status ?? -1,
-      stdout,
-      stderr,
-    };
-
-    if (options?.onError) {
-      options.onError(errorResult);
-      return stdout.trim();
-    }
-
     // spawn-level failures (timeout, output-cap overflow, missing binary)
     // report through result.error with status null — name the cause instead
     // of a generic failure so the caller can react (narrow the diff, retry).
     const code = (result.error as NodeJS.ErrnoException | undefined)?.code;
+    const errorResult = {
+      status: result.status ?? -1,
+      stdout,
+      stderr,
+      ...(code ? { error: code } : {}),
+      ...(result.signal ? { signal: result.signal } : {}),
+    };
+
+    if (options?.onError) {
+      options.onError(errorResult);
+      // a timeout or an output overflow leaves stdout cut off; handing that back as
+      // the command's result is how a truncated `git show` read as a whole file.
+      if (code !== "ETIMEDOUT" && code !== "ENOBUFS") return stdout.trim();
+    }
+
     if (code === "ETIMEDOUT") {
       throw new Error(`Command timed out after ${timeout}ms: ${cmd} ${args.join(" ")}`);
     }

@@ -60,6 +60,41 @@ describe("$ subprocess primitive", () => {
     ).toThrowError(/output exceeded the 65536-byte cap/);
   });
 
+  it("calls onError and still throws on a timeout, so a cut-off result is never returned", () => {
+    const onError = vi.fn();
+    expect(() =>
+      node("process.stdout.write('half'); setInterval(() => {}, 1000)", {
+        timeoutMs: 300,
+        onError,
+      }),
+    ).toThrowError(/timed out after 300ms/);
+    expect(onError).toHaveBeenCalledWith(
+      expect.objectContaining({ status: -1, error: "ETIMEDOUT" }),
+    );
+  });
+
+  it("calls onError and still throws when output exceeds maxBuffer", () => {
+    const onError = vi.fn();
+    expect(() =>
+      node("process.stdout.write('x'.repeat(2 * 1024 * 1024))", {
+        maxBuffer: 64 * 1024,
+        onError,
+      }),
+    ).toThrowError(/output exceeded the 65536-byte cap/);
+    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ error: "ENOBUFS" }));
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "kills a child that ignores SIGTERM at timeoutMs instead of waiting for it",
+    () => {
+      const started = Date.now();
+      expect(() =>
+        node("process.on('SIGTERM', () => {}); setTimeout(() => {}, 5000)", { timeoutMs: 300 }),
+      ).toThrowError(/timed out/);
+      expect(Date.now() - started).toBeLessThan(3000);
+    },
+  );
+
   it("has generous defaults (10 min wall clock, 64 MiB output)", () => {
     // pinned so a future "tidy-up" can't silently reintroduce node's 1 MiB
     // spawnSync default that truncated big-PR diffs.

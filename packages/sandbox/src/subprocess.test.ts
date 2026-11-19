@@ -1,6 +1,6 @@
 import { performance } from "node:perf_hooks";
 import { describe, expect, it } from "vitest";
-import { spawn, TailBuffer } from "./subprocess.ts";
+import { SpawnTimeoutError, spawn, TailBuffer } from "./subprocess.ts";
 
 describe("spawn error path", () => {
   it("surfaces ENOENT-style spawn failures in stderr so callers can diagnose", async () => {
@@ -205,6 +205,133 @@ describe("spawn error path", () => {
       expect(result.exitCode).toBe(0);
       expect(result.stdout).toContain("fine");
     });
+  });
+
+  const env = { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "" };
+
+  describe("timeouts and stdin, against children that misbehave", () => {
+    it.skipIf(process.platform === "win32")(
+      "escalates to SIGKILL for a child that ignores SIGTERM, without killGroup",
+      async () => {
+        const started = performance.now();
+        const err = await spawn({
+          cmd: process.execPath,
+          args: ["-e", "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000);"],
+          env,
+          activityTimeout: 0,
+          timeout: 300,
+        }).catch((e) => e);
+        expect(err).toBeInstanceOf(SpawnTimeoutError);
+        // 300 ms to the timeout, 5 s of grace, then SIGKILL: settled, not hung
+        expect(performance.now() - started).toBeLessThan(9000);
+      },
+      15_000,
+    );
+
+    it.skipIf(process.platform === "win32")(
+      "escalates to SIGKILL for a child that ignores SIGTERM, with killGroup",
+      async () => {
+        const err = await spawn({
+          cmd: process.execPath,
+          args: ["-e", "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000);"],
+          env,
+          activityTimeout: 0,
+          timeout: 300,
+          killGroup: true,
+        }).catch((e) => e);
+        expect(err).toBeInstanceOf(SpawnTimeoutError);
+      },
+      15_000,
+    );
+
+    it("ends stdin when no input is given, so a child that reads to EOF finishes", async () => {
+      const read =
+        "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>console.log('eof:'+d.length));";
+      for (const input of [undefined, ""]) {
+        const result = await spawn({
+          cmd: process.execPath,
+          args: ["-e", read],
+          env,
+          activityTimeout: 0,
+          timeout: 10_000,
+          ...(input === undefined ? {} : { input }),
+        });
+        expect(result.stdout.trim()).toBe("eof:0");
+      }
+    });
+
+    it("still delivers input and then ends stdin", async () => {
+      const read = "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>console.log('got:'+d));";
+      const result = await spawn({
+        cmd: process.execPath,
+        args: ["-e", read],
+        env,
+        activityTimeout: 0,
+        timeout: 10_000,
+        input: "hello",
+      });
+      expect(result.stdout.trim()).toBe("got:hello");
+    });
+
+    it("counts stderr as activity, so a child that only logs to stderr is not killed as idle", async () => {
+      const script =
+        "let n=0;const t=setInterval(()=>{console.error('tick');if(++n===5){clearInterval(t)}},300);";
+      const result = await spawn({
+        cmd: process.execPath,
+        args: ["-e", script],
+        env,
+        activityTimeout: 800,
+      });
+      expect(result.exitCode).toBe(0);
+      expect(result.stderr).toContain("tick");
+    });
+
+    it("does not count stderr when stderrIsActivity is false", async () => {
+      const err = await spawn({
+        cmd: process.execPath,
+        args: ["-e", "setInterval(()=>console.error('noise'),200);"],
+        env,
+        activityTimeout: 800,
+        stderrIsActivity: false,
+      }).catch((e) => e);
+      expect(err).toBeInstanceOf(SpawnTimeoutError);
+      expect(err.code).toBe("E_SPAWN_ACTIVITY_TIMEOUT");
+    });
+
+    it("does not arm the idle timer when stdout is not a pipe and stderr is not counted", async () => {
+      const result = await spawn({
+        cmd: process.execPath,
+        args: ["-e", "setTimeout(()=>{},1500);"],
+        env,
+        activityTimeout: 400,
+        stdio: ["ignore", "ignore", "pipe"],
+        stderrIsActivity: false,
+      });
+      expect(result.exitCode).toBe(0);
+    });
+
+    it("attaches what the child printed to the timeout error", async () => {
+      const err = await spawn({
+        cmd: process.execPath,
+        args: ["-e", "console.log('before');console.error('warned');setInterval(()=>{},1000);"],
+        env,
+        activityTimeout: 0,
+        timeout: 800,
+      }).catch((e) => e);
+      expect(err).toBeInstanceOf(SpawnTimeoutError);
+      expect(err.stdout).toContain("before");
+      expect(err.stderr).toContain("warned");
+    });
+  });
+
+  it("TailBuffer keeps exactly the last `cap` units however the appends are split", () => {
+    const whole = "0123456789abcdefghijklmnopqrstuvwxyz";
+    for (const step of [1, 3, 7, 36]) {
+      const buf = new TailBuffer(10);
+      for (let i = 0; i < whole.length; i += step) buf.append(whole.slice(i, i + step));
+      expect(buf.toString()).toContain("QRSTUVWXYZ".toLowerCase());
+      expect(buf.toString().endsWith("\nqrstuvwxyz")).toBe(true);
+    }
   });
 
   it("TailBuffer drops oldest bytes once the cap is exceeded", () => {
