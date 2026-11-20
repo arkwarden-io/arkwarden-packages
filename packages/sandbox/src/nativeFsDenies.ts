@@ -7,7 +7,7 @@
 // tool, bypassing the shell sandbox entirely. See docs/security-model.md
 // "Sandbox isolation" for the layer this sits in.
 //
-// WRITES are denied across ALL of .git, READS only on .git/config:
+// WRITES are denied across ALL of .git, READS only on the git config files:
 //   - nothing legitimately WRITES under .git via native tools — real commits
 //     go through the MCP git tools, which run in the action process OUTSIDE
 //     this permission gate. so a blanket write-deny is free, and it robustly
@@ -17,9 +17,11 @@
 //     exec vectors) plus .git/hooks/* and .git/info/attributes. the deny also
 //     covers the `.git` gitfile itself and nested `*/.git` gitfiles (worktree /
 //     submodule layouts), whose `gitdir:` pointer is the same exec surface.
-//   - READS stay narrow (.git/config only) because over-blocking .git reads
-//     would break legit native orientation reads (.git/HEAD, refs), and the
-//     read threat is low — ASKPASS keeps live tokens out of .git/config.
+//   - READS stay narrow (the repo config, the per-submodule configs under
+//     .git/modules, and a nested checkout's config) because over-blocking .git
+//     reads would break legit native orientation reads (.git/HEAD, refs).
+//     ASKPASS keeps live tokens out of .git/config, but older checkouts with
+//     submodules keep credentials in .git/modules/*/config.
 //
 // The two agents express denies differently, so the surfaces are encoded once
 // here and formatted per-agent:
@@ -53,19 +55,33 @@ export const GIT_NATIVE_WRITE_DENY_OPENCODE: Record<string, "deny"> = {
   "*/.git/*": "deny",
 };
 
-/** worktree-relative narrow READ deny (`.git/config` only), in OpenCode
- * Wildcard dialect. spread into the `read` ruleset after the `"*": "allow"`
- * baseline. */
+/** worktree-relative narrow READ deny, in OpenCode Wildcard dialect: the root
+ * `.git/config`, the submodule configs under `.git/modules`, and the same two
+ * for a nested checkout. spread into the `read` ruleset after the
+ * `"*": "allow"` baseline. */
 export const GIT_NATIVE_READ_DENY_OPENCODE: Record<string, "deny"> = {
   ".git/config": "deny",
+  ".git/modules/*/config": "deny",
+  "*/.git/config": "deny",
+  "*/.git/modules/*/config": "deny",
 };
 
 /** native FS tools Claude exposes that can read or enumerate files. */
 const CLAUDE_READ_TOOLS = ["Read", "Grep", "Glob"] as const;
 
-/** native FS tools Claude exposes that can create or modify a file (Edit
- * modifies an existing file; Write creates/overwrites one). */
-const CLAUDE_WRITE_TOOLS = ["Edit", "Write"] as const;
+/** native write-capable tool names as they appear in permission rules: Edit
+ * modifies an existing file, Write creates/overwrites one, and MultiEdit /
+ * NotebookEdit are the variants the PreToolUse gate also intercepts, so no deny
+ * can be dodged via an alternate tool. every write deny uses this one list. */
+const CLAUDE_WRITE_TOOLS = ["Edit", "Write", "MultiEdit", "NotebookEdit"] as const;
+
+/** worktree-relative patterns for the narrow READ deny: the root and any nested
+ * `.git/config`, and the per-submodule configs under `.git/modules`. */
+const GIT_READ_DENY_PATTERNS = [
+  ".git/config",
+  "**/.git/config",
+  "**/.git/modules/**/config",
+] as const;
 
 /** worktree-relative patterns for the blanket `.git` write deny. `**` is
  * recursive. the exact `.git` entry plus the recursive-prefix gitfile entry
@@ -75,23 +91,18 @@ const CLAUDE_WRITE_TOOLS = ["Edit", "Write"] as const;
 const GIT_WRITE_DENY_PATTERNS = [".git", ".git/**", "**/.git", "**/.git/**"] as const;
 
 /** Claude `permissions.deny` entries for the blanket `.git` WRITE deny across
- * BOTH write-capable native tools — mirrors {@link GIT_NATIVE_WRITE_DENY_OPENCODE}.
+ * EVERY write-capable native tool — mirrors {@link GIT_NATIVE_WRITE_DENY_OPENCODE}.
  * Write is included so the agent can't PLANT a new hook/config file (e.g.
  * `.git/hooks/pre-push`) that an Edit-only deny would miss. */
 export const GIT_NATIVE_WRITE_DENY_CLAUDE: string[] = CLAUDE_WRITE_TOOLS.flatMap((tool) =>
   GIT_WRITE_DENY_PATTERNS.map((pattern) => `${tool}(${pattern})`),
 );
 
-/** Claude `permissions.deny` entries for the narrow `.git/config` READ deny,
- * one per read/enumerate tool — mirrors {@link GIT_NATIVE_READ_DENY_OPENCODE}. */
-export const GIT_NATIVE_READ_DENY_CLAUDE: string[] = CLAUDE_READ_TOOLS.map(
-  (tool) => `${tool}(.git/config)`,
+/** Claude `permissions.deny` entries for the narrow git-config READ deny, one
+ * per read/enumerate tool — mirrors {@link GIT_NATIVE_READ_DENY_OPENCODE}. */
+export const GIT_NATIVE_READ_DENY_CLAUDE: string[] = CLAUDE_READ_TOOLS.flatMap((tool) =>
+  GIT_READ_DENY_PATTERNS.map((pattern) => `${tool}(${pattern})`),
 );
-
-/** Native write-capable tool names as they appear in permission rules —
- * includes the MultiEdit/NotebookEdit variants the PreToolUse gate also
- * intercepts, so a harness-file deny can't be dodged via an alternate tool. */
-const CLAUDE_ALL_WRITE_TOOLS = ["Edit", "Write", "MultiEdit", "NotebookEdit"] as const;
 
 /** An absolute filesystem directory as a Claude permission-rule prefix. A rule
  * path with ONE leading `/` anchors at the settings source (the directory of
@@ -108,15 +119,23 @@ function claudeAbsoluteDir(dir: string): string {
 }
 
 /** Claude `permissions.deny` entries protecting the harness-owned files in the
- * per-run tmpdir (`infraweaver-*`: the PreToolUse gate script, the Stop hook
- * script, the write-policy JSON, the flag settings). The tmpdir doubles as the
+ * per-run tmpdir (`<filePrefix>*`: the PreToolUse gate script, the Stop hook
+ * script, the write-policy JSON, the flag settings). `filePrefix` is the
+ * harness's own file-name prefix, so another product's files get the same
+ * protection; it defaults to `infraweaver-`. The tmpdir doubles as the
  * agent's $HOME, so these paths are discoverable; the hook scripts are
  * re-executed by claude-code with the full process env, which makes
  * overwriting one arbitrary command execution outside every other deny. */
-export function harnessTmpdirWriteDenyClaude(tmpdir: string | undefined): string[] {
+export function harnessTmpdirWriteDenyClaude(
+  tmpdir: string | undefined,
+  filePrefix = "infraweaver-",
+): string[] {
+  if (!/^[^/\\*?[\]]+$/.test(filePrefix)) {
+    throw new Error(`invalid harness file prefix: ${JSON.stringify(filePrefix)}`);
+  }
   if (!tmpdir) return [];
   const dir = claudeAbsoluteDir(tmpdir);
-  return CLAUDE_ALL_WRITE_TOOLS.map((tool) => `${tool}(${dir}/infraweaver-*)`);
+  return CLAUDE_WRITE_TOOLS.map((tool) => `${tool}(${dir}/${filePrefix}*)`);
 }
 
 /** Out-of-workspace files/dirs (relative to the runner's real $HOME) whose
@@ -138,9 +157,21 @@ const RUNNER_HOME_WRITE_TARGETS = [
   ".npmrc",
   ".terraformrc",
   ".terraform.d/**",
+  ".zshenv",
+  ".netrc",
+  ".git-credentials",
+  ".curlrc",
+  ".pypirc",
+  ".yarnrc.yml",
+  ".m2/settings.xml",
+  ".config/gh/**",
+  ".config/pip/**",
+  ".kube/**",
+  ".gradle/init.d/**",
+  ".cargo/**",
 ] as const;
 
-/** Claude `permissions.deny` (Edit+Write) keeping native file writes out of the
+/** Claude `permissions.deny` (every write tool) keeping native file writes out of the
  * out-of-workspace persistence/credential targets above. The agent runs with
  * HOME pointed at a throwaway tmpdir, so the only way a poisoned native write
  * reaches a file a later step trusts is an absolute path under the real runner

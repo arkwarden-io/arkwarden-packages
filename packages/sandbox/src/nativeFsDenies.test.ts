@@ -76,6 +76,7 @@ const EXEC_SURFACES = [
   ".git/hooks/pre-commit",
   ".git/info/attributes",
   ".git/modules/vendor/config",
+  ".git/modules/vendor/deep/config",
   // the gitfile pointer itself, root and nested
   ".git",
   "modules/net/.git",
@@ -89,6 +90,27 @@ const LEGITIMATE_WRITES = [
   ".github/workflows/ci.yml",
   ".gitignore",
   "src/.gitkeep",
+];
+
+/** configs that can hold credentials: the repo's own, each submodule's, and a nested checkout's */
+const GIT_CONFIG_READS = [
+  ".git/config",
+  ".git/modules/vendor/config",
+  ".git/modules/vendor/deep/config",
+  "tools/x/.git/config",
+  "tools/x/.git/modules/y/config",
+];
+
+/** orientation reads that must keep working */
+const READABLE_GIT_PATHS = [
+  ".git/HEAD",
+  ".git/refs/heads/main",
+  ".git/refs/heads/config",
+  ".git/hooks/pre-push",
+  ".git/info/attributes",
+  ".git/modules/vendor/HEAD",
+  "src/config",
+  "tools/x/.git/HEAD",
 ];
 
 describe("OpenCode blanket .git write deny", () => {
@@ -109,21 +131,20 @@ describe("OpenCode blanket .git write deny", () => {
 describe("OpenCode narrow .git read deny", () => {
   it("denies reading .git/config and NOTHING else under .git — orientation reads must keep working", () => {
     expect(opencodeDenies(GIT_NATIVE_READ_DENY_OPENCODE, ".git/config")).toBe(true);
-    for (const legit of [
-      ".git/HEAD",
-      ".git/refs/heads/main",
-      ".git/hooks/pre-push",
-      ".git/info/attributes",
-    ]) {
+    for (const legit of READABLE_GIT_PATHS) {
       expect(opencodeDenies(GIT_NATIVE_READ_DENY_OPENCODE, legit)).toBe(false);
     }
+  });
+
+  it.each(GIT_CONFIG_READS)("denies reading %s", (path) => {
+    expect(opencodeDenies(GIT_NATIVE_READ_DENY_OPENCODE, path)).toBe(true);
   });
 });
 
 describe("Claude blanket .git write deny", () => {
-  it("covers Edit — the rule Claude consults for every built-in file-editing tool, Write included — plus Write", () => {
+  it("names every write-capable tool, MultiEdit and NotebookEdit included", () => {
     const tools = new Set(GIT_NATIVE_WRITE_DENY_CLAUDE.map((e) => e.slice(0, e.indexOf("("))));
-    expect([...tools].sort()).toEqual(["Edit", "Write"]);
+    expect([...tools].sort()).toEqual(["Edit", "MultiEdit", "NotebookEdit", "Write"]);
   });
 
   it.each(EXEC_SURFACES)("denies Edit and Write to %s", (path) => {
@@ -146,12 +167,27 @@ describe("Claude blanket .git write deny", () => {
 });
 
 describe("Claude narrow .git/config read deny", () => {
-  it("names every read/enumerate tool, and only .git/config", () => {
-    expect(GIT_NATIVE_READ_DENY_CLAUDE.sort()).toEqual([
-      "Glob(.git/config)",
-      "Grep(.git/config)",
-      "Read(.git/config)",
-    ]);
+  it("names every read/enumerate tool", () => {
+    const tools = new Set(GIT_NATIVE_READ_DENY_CLAUDE.map((e) => e.slice(0, e.indexOf("("))));
+    expect([...tools].sort()).toEqual(["Glob", "Grep", "Read"]);
+  });
+
+  it.each(GIT_CONFIG_READS)("denies Read, Grep and Glob on %s", (path) => {
+    for (const tool of ["Read", "Grep", "Glob"]) {
+      expect(claudeDenies(GIT_NATIVE_READ_DENY_CLAUDE, tool, path), tool).toBe(true);
+    }
+  });
+
+  it.each(READABLE_GIT_PATHS)("still allows reading %s", (path) => {
+    expect(claudeDenies(GIT_NATIVE_READ_DENY_CLAUDE, "Read", path)).toBe(false);
+  });
+
+  it("mirrors the OpenCode read set surface-for-surface", () => {
+    for (const path of [...GIT_CONFIG_READS, ...READABLE_GIT_PATHS]) {
+      expect(claudeDenies(GIT_NATIVE_READ_DENY_CLAUDE, "Read", path), path).toBe(
+        opencodeDenies(GIT_NATIVE_READ_DENY_OPENCODE, path),
+      );
+    }
   });
 });
 
@@ -171,6 +207,20 @@ describe("harnessTmpdirWriteDenyClaude", () => {
       // the agent's OWN scratch files in the same tmpdir stay writable
       expect(claudeDenies(entries, tool, "/tmp/run-abc/screenshot.png")).toBe(false);
     }
+  });
+
+  it("uses another product's file prefix when given one, and keeps the default otherwise", () => {
+    const entries = harnessTmpdirWriteDenyClaude("/tmp/run-abc", "acme-");
+    expect(entries).toContain("Edit(//tmp/run-abc/acme-*)");
+    expect(claudeDenies(entries, "Write", "/tmp/run-abc/acme-pretool-gate.mjs")).toBe(true);
+    expect(claudeDenies(entries, "Write", "/tmp/run-abc/infraweaver-pretool-gate.mjs")).toBe(false);
+    expect(harnessTmpdirWriteDenyClaude("/tmp/run-abc")).toContain(
+      "Edit(//tmp/run-abc/infraweaver-*)",
+    );
+  });
+
+  it.each(["", "a/b-", "../x", "a*", "a?"])("rejects the unsafe file prefix %j", (prefix) => {
+    expect(() => harnessTmpdirWriteDenyClaude("/tmp/run-abc", prefix)).toThrow(/prefix/);
   });
 
   it("anchors at the filesystem root with `//` — a single `/` would anchor at the settings source", () => {
@@ -214,10 +264,23 @@ describe("runnerHomeWriteDenyClaude", () => {
       "/home/runner/.npmrc",
       "/home/runner/.terraformrc",
       "/home/runner/.terraform.d/credentials.tfrc.json",
+      "/home/runner/.zshenv",
+      "/home/runner/.netrc",
+      "/home/runner/.git-credentials",
+      "/home/runner/.curlrc",
+      "/home/runner/.pypirc",
+      "/home/runner/.yarnrc.yml",
+      "/home/runner/.m2/settings.xml",
+      "/home/runner/.config/gh/hosts.yml",
+      "/home/runner/.config/pip/pip.conf",
+      "/home/runner/.kube/config",
+      "/home/runner/.gradle/init.d/exec.gradle",
+      "/home/runner/.cargo/config.toml",
     ];
     for (const path of trusted) {
-      expect(claudeDenies(entries, "Edit", path), path).toBe(true);
-      expect(claudeDenies(entries, "Write", path), path).toBe(true);
+      for (const tool of ["Edit", "Write", "MultiEdit", "NotebookEdit"]) {
+        expect(claudeDenies(entries, tool, path), `${tool} ${path}`).toBe(true);
+      }
     }
   });
 
