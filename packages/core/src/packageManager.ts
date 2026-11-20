@@ -38,6 +38,12 @@ export interface PackageManagerSpec {
    */
   version: string;
   concrete: boolean;
+  /**
+   * the `+sha512.<hex>` integrity suffix of a `packageManager` field, without the
+   * `+`, when the project pinned one. corepack checks the download against it, so it
+   * is passed through to `corepack prepare` instead of being dropped.
+   */
+  integrity?: string;
   /** which package.json field this came from */
   source: "devEngines" | "packageManager";
 }
@@ -59,8 +65,11 @@ function isSupported(name: string): name is SupportedPackageManager {
 
 function parsePackageManagerField(value: string): PackageManagerSpec | null {
   // npm spec form is "name@version[+integrity]" — corepack adds the integrity
-  // suffix; we strip it because it's not a semver.
-  const withoutHash = value.split("+")[0]!;
+  // suffix. It is not part of the semver, so it is held apart and handed back to
+  // corepack, which is what checks the download against it.
+  const plus = value.indexOf("+");
+  const withoutHash = plus === -1 ? value : value.slice(0, plus);
+  const integrity = plus === -1 ? "" : value.slice(plus + 1);
   const at = withoutHash.lastIndexOf("@");
   if (at <= 0) return null;
   const name = withoutHash.slice(0, at);
@@ -73,6 +82,7 @@ function parsePackageManagerField(value: string): PackageManagerSpec | null {
     name,
     version,
     concrete: semver.valid(version) !== null,
+    ...(integrity ? { integrity } : {}),
     source: "packageManager",
   };
 }
@@ -239,7 +249,9 @@ export async function ensurePackageManager(params: EnsurePackageManagerParams): 
     return false;
   }
 
-  const existing = await currentVersion(run, spec.name);
+  // a pinned hash is checked by corepack when it downloads; a binary that is already on
+  // PATH at the right version never went through that check, so it does not count
+  const existing = spec.integrity ? null : await currentVersion(run, spec.name);
   if (existing === spec.version) {
     log.info(`» ${spec.name}@${spec.version} already active`);
     return true;
@@ -267,10 +279,11 @@ export async function ensurePackageManager(params: EnsurePackageManagerParams): 
   // `pnpm` a later `npm i -g pnpm` drops into the node bin dir.
   process.env.PATH = `${params.binDir}${delimiter}${process.env.PATH ?? ""}`;
 
-  const prepare = await runCorepack(run, ["prepare", `${spec.name}@${spec.version}`, "--activate"]);
+  const target = `${spec.name}@${spec.version}${spec.integrity ? `+${spec.integrity}` : ""}`;
+  const prepare = await runCorepack(run, ["prepare", target, "--activate"]);
   if (prepare.exitCode !== 0) {
     log.warning(
-      `» corepack prepare ${spec.name}@${spec.version} failed (exit ${prepare.exitCode}); leaving ${spec.name} from PATH. stderr: ${prepare.stderr.trim() || "(empty)"}`,
+      `» corepack prepare ${target} failed (exit ${prepare.exitCode}); leaving ${spec.name} from PATH. stderr: ${prepare.stderr.trim() || "(empty)"}`,
     );
     return false;
   }

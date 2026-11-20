@@ -100,12 +100,13 @@ describe("resolvePackageManagerSpec", () => {
     await expect(resolvePackageManagerSpec("/repo")).resolves.toBeNull();
   });
 
-  it("parses packageManager field and strips the integrity hash", async () => {
+  it("parses packageManager field and keeps the integrity hash apart from the version", async () => {
     mockPackageJson({ packageManager: "pnpm@11.1.1+sha512.abcdef" });
     await expect(resolvePackageManagerSpec("/repo")).resolves.toEqual({
       name: "pnpm",
       version: "11.1.1",
       concrete: true,
+      integrity: "sha512.abcdef",
       source: "packageManager",
     });
   });
@@ -331,6 +332,34 @@ describe("ensurePackageManager", () => {
     expect(spawnMock).toHaveBeenCalledWith(
       expect.objectContaining({ cmd: "corepack", args: ["prepare", "pnpm@11.1.1", "--activate"] }),
     );
+  });
+
+  it("hands the pinned integrity hash to corepack and does not trust a binary already on PATH", async () => {
+    spawnMock
+      .mockResolvedValueOnce(spawnResult()) // enable ok
+      .mockResolvedValueOnce(spawnResult()) // prepare ok
+      .mockResolvedValueOnce(spawnResult({ stdout: "11.1.1\n" })); // verify
+    await expect(
+      ensurePackageManager({
+        spec: {
+          name: "pnpm",
+          version: "11.1.1",
+          concrete: true,
+          integrity: "sha512.abcdef",
+          source: "packageManager",
+        },
+        binDir,
+        run: spawnMock,
+      }),
+    ).resolves.toBe(true);
+    expect(spawnMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        cmd: "corepack",
+        args: ["prepare", "pnpm@11.1.1+sha512.abcdef", "--activate"],
+      }),
+    );
+    // the probe of the version already on PATH is skipped for a pinned hash: corepack goes first
+    expect(spawnMock.mock.calls[0]?.[0]).toMatchObject({ cmd: "corepack" });
   });
 
   it("returns true but warns when PATH still resolves to another version", async () => {
