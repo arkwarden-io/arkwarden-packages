@@ -107,7 +107,7 @@
   "dependencies": {
     "@infraweaver-io/core": "workspace:^",
     "@sigstore/bundle": "^5.0.0",
-    "@sigstore/sign": "^5.0.0"
+    "@sigstore/sign": "^5.1.0"
   },
   "engines": {
     "node": ">=24"
