@@ -84,6 +84,16 @@ describe("isPathAllowed", () => {
   it("is false for an empty glob list", () => {
     expect(isPathAllowed("main.tf", [])).toBe(false);
   });
+
+  it("gives the same answers when the same globs are checked again", () => {
+    const globs = ["modules/**", "*.tfvars"];
+    for (let round = 0; round < 3; round++) {
+      expect(isPathAllowed("modules/net/vpc.tf", globs)).toBe(true);
+      expect(isPathAllowed("prod.tfvars", globs)).toBe(true);
+      expect(isPathAllowed("prod/main.tf", globs)).toBe(false);
+      expect(isPathDenied("MODULES/net/vpc.tf", globs)).toBe(true);
+    }
+  });
 });
 
 describe("`**` and a name with a line break in it", () => {

@@ -57,9 +57,9 @@ The security posture that governed the move still governs changes: an LLM writes
 code inside this boundary, in customer CI. Review edits here as if hand-built — never bundle
 them into scaffolding or feature work.
 
-When it lands, the cut line is already decided: the policy **mechanism** (allowed paths, refresh,
-gate server, pre-tool interception, filesystem denies) moves; the policy **content** — which
-paths a given product allows — is passed in, and `WRITE_POLICY_FILENAME` becomes a parameter.
+The cut line held: the policy **mechanism** (allowed paths, path safety, the gate's path
+decision, native filesystem denies) lives here; the policy **content** — which paths a given
+product allows — is passed in by the caller. The harness-bound pair above stays with the product.
 
 ## Breaking changes in the next release
 

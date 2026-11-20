@@ -129,6 +129,24 @@ export function globToRegex(glob: string): RegExp {
   return new LinearGlob(`^${re}$`);
 }
 
+// A push checks many paths against the same few globs, so each glob is compiled once and reused.
+// The cache lives here, not in `globToRegex`, because that function is embedded into the gate
+// scripts and must not close over module state. The lists are small and come from one
+// repository's configuration; the cap only stops a long-lived process from growing without bound.
+const COMPILED_GLOB_LIMIT = 512;
+const compiledGlobs = new Map<string, RegExp>();
+
+function compileGlob(glob: string): RegExp {
+  if (typeof glob !== "string") return globToRegex(glob);
+  let compiled = compiledGlobs.get(glob);
+  if (compiled === undefined) {
+    if (compiledGlobs.size >= COMPILED_GLOB_LIMIT) compiledGlobs.clear();
+    compiled = globToRegex(glob);
+    compiledGlobs.set(glob, compiled);
+  }
+  return compiled;
+}
+
 /**
  * Whether `path` matches any glob. Normalises Windows separators, `./`, empty and `..`
  * segments (`normalizeRelativePath`); a path that escapes its root (`../x`, `/../x`)
@@ -137,7 +155,7 @@ export function globToRegex(glob: string): RegExp {
 export function isPathAllowed(path: string, globs: string[]): boolean {
   const normalized = normalizeRelativePath(path);
   if (normalized === null) return false;
-  return matchesAnyGlob(normalized, globs, globToRegex);
+  return matchesAnyGlob(normalized, globs, compileGlob);
 }
 
 /**
@@ -150,7 +168,7 @@ export function isPathAllowed(path: string, globs: string[]): boolean {
 export function isPathDenied(path: string, globs: string[]): boolean {
   const normalized = normalizeRelativePath(path);
   if (normalized === null) return false;
-  return denyMatchesGlob(normalized, globs, globToRegex);
+  return denyMatchesGlob(normalized, globs, compileGlob);
 }
 
 /**
