@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.2.0](https://github.com/infraweaver-io/infraweaver-packages/compare/ci-v0.1.8...ci-v0.2.0) (2026-11-20)
+
+
+### ⚠ BREAKING CHANGES
+
+* attest verifyBytes returns false for any non-Ed25519 key; every package uses an explicit export map instead of "./*".
+
+### Features
+
+* **models:** export the cache read note and describe all eight packages ([#40](https://github.com/infraweaver-io/infraweaver-packages/issues/40)) ([f26ff29](https://github.com/infraweaver-io/infraweaver-packages/commit/f26ff29fd0557c28dec1ee0c9c5d01ca0bc4f848))
+
+
+### Bug Fixes
+
+* **ci:** answer askpass only for the expected https host and isolate git from user config ([#45](https://github.com/infraweaver-io/infraweaver-packages/issues/45)) ([e1db37d](https://github.com/infraweaver-io/infraweaver-packages/commit/e1db37d5c67894d35f2ee1c704f157a52f290d04))
+* mask secrets in what sandbox and ci log or throw, and send stray console output through the logger ([#63](https://github.com/infraweaver-io/infraweaver-packages/issues/63)) ([6fe0bd1](https://github.com/infraweaver-io/infraweaver-packages/commit/6fe0bd1f10bbf1a75857e0cc931dbb1d170681b0))
+* review fixes and remaining tracker items ([#68](https://github.com/infraweaver-io/infraweaver-packages/issues/68)) ([ab71138](https://github.com/infraweaver-io/infraweaver-packages/commit/ab71138a848689a343342c623d23f0f4d8a37d33))
+* stop counting a bare read as a whole-file read, and tighten the retry, progress-comment, logger and verifier edges ([#54](https://github.com/infraweaver-io/infraweaver-packages/issues/54)) ([55736c3](https://github.com/infraweaver-io/infraweaver-packages/commit/55736c329f5472b24cb8fac7b58425eb580f193e))
+
+
+### Documentation
+
+* state what the git guards and keyless signing do not cover, and fix the stale package notes ([#61](https://github.com/infraweaver-io/infraweaver-packages/issues/61)) ([6752aa6](https://github.com/infraweaver-io/infraweaver-packages/commit/6752aa66bd38008998a9a691254e73eae0ab43fc))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @infraweaver-io/core bumped to 0.2.0
+    * @infraweaver-io/sandbox bumped to 0.2.0
+
 ## [0.1.8](https://github.com/infraweaver-io/infraweaver-packages/compare/ci-v0.1.7...ci-v0.1.8) (2026-10-03)
 
 

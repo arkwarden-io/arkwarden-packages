@@ -1,5 +1,26 @@
 # Changelog
 
+## [2.0.0](https://github.com/infraweaver-io/infraweaver-packages/compare/policy-spec-v1.2.0...policy-spec-v2.0.0) (2026-11-20)
+
+
+### ⚠ BREAKING CHANGES
+
+* attest verifyBytes returns false for any non-Ed25519 key; every package uses an explicit export map instead of "./*".
+
+### Bug Fixes
+
+* keep capWire well formed, return validateSpec errors instead of throwing, and bound the pattern cache ([#53](https://github.com/infraweaver-io/infraweaver-packages/issues/53)) ([adc79c7](https://github.com/infraweaver-io/infraweaver-packages/commit/adc79c76a9095d1041c069e401d068387171f718))
+* **policy-spec:** fail non_empty on an empty list and refuse regex syntax RE2 does not share ([#57](https://github.com/infraweaver-io/infraweaver-packages/issues/57)) ([51bfcd6](https://github.com/infraweaver-io/infraweaver-packages/commit/51bfcd6d2ce2ba9a79cc3ac2fb2bb1accf7aca27))
+* review fixes and remaining tracker items ([#68](https://github.com/infraweaver-io/infraweaver-packages/issues/68)) ([ab71138](https://github.com/infraweaver-io/infraweaver-packages/commit/ab71138a848689a343342c623d23f0f4d8a37d33))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @infraweaver-io/crosswalk bumped to 2.0.0
+    * @infraweaver-io/report-contract bumped to 0.2.0
+
 ## [1.2.0](https://github.com/infraweaver-io/infraweaver-packages/compare/policy-spec-v1.1.0...policy-spec-v1.2.0) (2026-10-03)
 
 

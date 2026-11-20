@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.2.0](https://github.com/infraweaver-io/infraweaver-packages/compare/report-contract-v0.1.5...report-contract-v0.2.0) (2026-11-20)
+
+
+### ⚠ BREAKING CHANGES
+
+* attest verifyBytes returns false for any non-Ed25519 key; every package uses an explicit export map instead of "./*".
+
+### Features
+
+* **report-contract:** carry every cap the Cloud enforces in WIRE_LIMITS and add clipField ([#58](https://github.com/infraweaver-io/infraweaver-packages/issues/58)) ([489f81b](https://github.com/infraweaver-io/infraweaver-packages/commit/489f81be1c822617fc1ba0eccc44cad46a47231f))
+
+
+### Bug Fixes
+
+* keep capWire well formed, return validateSpec errors instead of throwing, and bound the pattern cache ([#53](https://github.com/infraweaver-io/infraweaver-packages/issues/53)) ([adc79c7](https://github.com/infraweaver-io/infraweaver-packages/commit/adc79c76a9095d1041c069e401d068387171f718))
+* review fixes and remaining tracker items ([#68](https://github.com/infraweaver-io/infraweaver-packages/issues/68)) ([ab71138](https://github.com/infraweaver-io/infraweaver-packages/commit/ab71138a848689a343342c623d23f0f4d8a37d33))
+
 ## [0.1.5](https://github.com/infraweaver-io/infraweaver-packages/compare/report-contract-v0.1.4...report-contract-v0.1.5) (2026-10-03)
 
 

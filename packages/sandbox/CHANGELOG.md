@@ -1,5 +1,47 @@
 # Changelog
 
+## [0.2.0](https://github.com/infraweaver-io/infraweaver-packages/compare/sandbox-v0.1.8...sandbox-v0.2.0) (2026-11-20)
+
+
+### ⚠ BREAKING CHANGES
+
+* attest verifyBytes returns false for any non-Ed25519 key; every package uses an explicit export map instead of "./*".
+
+### Features
+
+* **models:** export the cache read note and describe all eight packages ([#40](https://github.com/infraweaver-io/infraweaver-packages/issues/40)) ([f26ff29](https://github.com/infraweaver-io/infraweaver-packages/commit/f26ff29fd0557c28dec1ee0c9c5d01ca0bc4f848))
+* **sandbox:** export validateGlob so a consumer can reject globs this dialect reads literally ([#55](https://github.com/infraweaver-io/infraweaver-packages/issues/55)) ([adaaa11](https://github.com/infraweaver-io/infraweaver-packages/commit/adaaa1114b0c7d48e977a88c962b7d4cd3f1ad7e))
+
+
+### Bug Fixes
+
+* **ci:** answer askpass only for the expected https host and isolate git from user config ([#45](https://github.com/infraweaver-io/infraweaver-packages/issues/45)) ([e1db37d](https://github.com/infraweaver-io/infraweaver-packages/commit/e1db37d5c67894d35f2ee1c704f157a52f290d04))
+* mask secrets in what sandbox and ci log or throw, and send stray console output through the logger ([#63](https://github.com/infraweaver-io/infraweaver-packages/issues/63)) ([6fe0bd1](https://github.com/infraweaver-io/infraweaver-packages/commit/6fe0bd1f10bbf1a75857e0cc931dbb1d170681b0))
+* review fixes and remaining tracker items ([#68](https://github.com/infraweaver-io/infraweaver-packages/issues/68)) ([ab71138](https://github.com/infraweaver-io/infraweaver-packages/commit/ab71138a848689a343342c623d23f0f4d8a37d33))
+* **sandbox:** close the dangling-symlink and line-break holes in the path gates ([#42](https://github.com/infraweaver-io/infraweaver-packages/issues/42)) ([ee21267](https://github.com/infraweaver-io/infraweaver-packages/commit/ee21267004d356336692b2bbb64a133c76099466))
+* **sandbox:** deny git credential files at any depth, skip the adoption check without siblings ([#71](https://github.com/infraweaver-io/infraweaver-packages/issues/71)) ([373e7d6](https://github.com/infraweaver-io/infraweaver-packages/commit/373e7d63999a43f5b437f29bbb671ab86e399f85))
+* **sandbox:** do not arm the idle timer unless the caller asks for it ([#65](https://github.com/infraweaver-io/infraweaver-packages/issues/65)) ([5425e24](https://github.com/infraweaver-io/infraweaver-packages/commit/5425e242476af2ff666104f2a8b6dbe1afeed4dc))
+* **sandbox:** make the subprocess wrapper bound what it says it bounds ([#44](https://github.com/infraweaver-io/infraweaver-packages/issues/44)) ([d54712b](https://github.com/infraweaver-io/infraweaver-packages/commit/d54712bd8c49d8b67e75f36a704e7240393efc92))
+* **sandbox:** never let a .. segment pop the root or an empty segment when matching globs ([#43](https://github.com/infraweaver-io/infraweaver-packages/issues/43)) ([d80a8f0](https://github.com/infraweaver-io/infraweaver-packages/commit/d80a8f04f011ad73fa937c6030326685400b282a))
+* **sandbox:** widen the native-FS denies for runner-home credentials and submodule configs ([#67](https://github.com/infraweaver-io/infraweaver-packages/issues/67)) ([a18d91f](https://github.com/infraweaver-io/infraweaver-packages/commit/a18d91f1a99c20112bdd81973860a16e4dcc1835))
+
+
+### Performance
+
+* **sandbox:** compile each glob once per list, pin @types/node to ^24 and update the sandbox README ([#69](https://github.com/infraweaver-io/infraweaver-packages/issues/69)) ([cd30ba8](https://github.com/infraweaver-io/infraweaver-packages/commit/cd30ba8e773a730a0cd97db49bb0bf11e918228a))
+
+
+### Documentation
+
+* state what the git guards and keyless signing do not cover, and fix the stale package notes ([#61](https://github.com/infraweaver-io/infraweaver-packages/issues/61)) ([6752aa6](https://github.com/infraweaver-io/infraweaver-packages/commit/6752aa66bd38008998a9a691254e73eae0ab43fc))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @infraweaver-io/core bumped to 0.2.0
+
 ## [0.1.8](https://github.com/infraweaver-io/infraweaver-packages/compare/sandbox-v0.1.7...sandbox-v0.1.8) (2026-10-03)
 
 

@@ -1,5 +1,16 @@
 # Changelog
 
+## [2.0.0](https://github.com/infraweaver-io/infraweaver-packages/compare/crosswalk-v1.2.0...crosswalk-v2.0.0) (2026-11-20)
+
+
+### ⚠ BREAKING CHANGES
+
+* attest verifyBytes returns false for any non-Ed25519 key; every package uses an explicit export map instead of "./*".
+
+### Bug Fixes
+
+* review fixes and remaining tracker items ([#68](https://github.com/infraweaver-io/infraweaver-packages/issues/68)) ([ab71138](https://github.com/infraweaver-io/infraweaver-packages/commit/ab71138a848689a343342c623d23f0f4d8a37d33))
+
 ## [1.2.0](https://github.com/infraweaver-io/infraweaver-packages/compare/crosswalk-v1.1.0...crosswalk-v1.2.0) (2026-10-03)
 
 

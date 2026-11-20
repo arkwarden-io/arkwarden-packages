@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.2.0](https://github.com/infraweaver-io/infraweaver-packages/compare/models-v0.1.7...models-v0.2.0) (2026-11-20)
+
+
+### ⚠ BREAKING CHANGES
+
+* attest verifyBytes returns false for any non-Ed25519 key; every package uses an explicit export map instead of "./*".
+
+### Features
+
+* **models:** export the cache read note and describe all eight packages ([#40](https://github.com/infraweaver-io/infraweaver-packages/issues/40)) ([f26ff29](https://github.com/infraweaver-io/infraweaver-packages/commit/f26ff29fd0557c28dec1ee0c9c5d01ca0bc4f848))
+* **models:** repoint Zen's Gemini Pro, flag temporary redirects and follow fallbacks in resolveModelSlug ([#56](https://github.com/infraweaver-io/infraweaver-packages/issues/56)) ([57fa955](https://github.com/infraweaver-io/infraweaver-packages/commit/57fa9553bab6f9f92d0d29d45e76abc643a5e451))
+* **models:** tell an unset spend limit from an unreadable one and count unpriced observations ([#52](https://github.com/infraweaver-io/infraweaver-packages/issues/52)) ([427f7fb](https://github.com/infraweaver-io/infraweaver-packages/commit/427f7fbffab378774e745e47c3bde60e994c6ba5))
+
+
+### Bug Fixes
+
+* **models:** repoint opencode/kimi-k2 to kimi-k2.7-code and retire openrouter/o4-mini ([#60](https://github.com/infraweaver-io/infraweaver-packages/issues/60)) ([e95f24a](https://github.com/infraweaver-io/infraweaver-packages/commit/e95f24aed6054d65397f1cb6f718e59076ce196a))
+* review fixes and remaining tracker items ([#68](https://github.com/infraweaver-io/infraweaver-packages/issues/68)) ([ab71138](https://github.com/infraweaver-io/infraweaver-packages/commit/ab71138a848689a343342c623d23f0f4d8a37d33))
+
+
+### Documentation
+
+* state what the git guards and keyless signing do not cover, and fix the stale package notes ([#61](https://github.com/infraweaver-io/infraweaver-packages/issues/61)) ([6752aa6](https://github.com/infraweaver-io/infraweaver-packages/commit/6752aa66bd38008998a9a691254e73eae0ab43fc))
+
 ## [0.1.7](https://github.com/infraweaver-io/infraweaver-packages/compare/models-v0.1.6...models-v0.1.7) (2026-10-05)
 
 

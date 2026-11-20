@@ -1,10 +1,10 @@
 {
-  "packages/attest": "0.1.7",
-  "packages/ci": "0.1.8",
-  "packages/core": "0.1.5",
-  "packages/models": "0.1.7",
-  "packages/report-contract": "0.1.5",
-  "packages/sandbox": "0.1.8",
-  "packages/crosswalk": "1.2.0",
-  "packages/policy-spec": "1.2.0"
+  "packages/attest": "0.2.0",
+  "packages/ci": "0.2.0",
+  "packages/core": "0.2.0",
+  "packages/models": "0.2.0",
+  "packages/report-contract": "0.2.0",
+  "packages/sandbox": "0.2.0",
+  "packages/crosswalk": "2.0.0",
+  "packages/policy-spec": "2.0.0"
 }
