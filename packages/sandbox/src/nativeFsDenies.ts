@@ -17,11 +17,14 @@
 //     exec vectors) plus .git/hooks/* and .git/info/attributes. the deny also
 //     covers the `.git` gitfile itself and nested `*/.git` gitfiles (worktree /
 //     submodule layouts), whose `gitdir:` pointer is the same exec surface.
-//   - READS stay narrow (the repo config, the per-submodule configs under
-//     .git/modules, and a nested checkout's config) because over-blocking .git
-//     reads would break legit native orientation reads (.git/HEAD, refs).
-//     ASKPASS keeps live tokens out of .git/config, but older checkouts with
-//     submodules keep credentials in .git/modules/*/config.
+//   - READS stay narrow (the repo config and config.worktree, the per-submodule
+//     configs under .git/modules, the linked-worktree configs under
+//     .git/worktrees, .git/credentials* and .git-credentials), at the root and
+//     at any depth, because over-blocking .git reads would break legit native
+//     orientation reads (.git/HEAD, refs). ASKPASS keeps live tokens out of
+//     .git/config, but older checkouts with submodules keep credentials in
+//     .git/modules/*/config, and nested repositories and worktrees carry their
+//     own config and credential files.
 //
 // The two agents express denies differently, so the surfaces are encoded once
 // here and formatted per-agent:
@@ -55,15 +58,29 @@ export const GIT_NATIVE_WRITE_DENY_OPENCODE: Record<string, "deny"> = {
   "*/.git/*": "deny",
 };
 
-/** worktree-relative narrow READ deny, in OpenCode Wildcard dialect: the root
- * `.git/config`, the submodule configs under `.git/modules`, and the same two
- * for a nested checkout. spread into the `read` ruleset after the
- * `"*": "allow"` baseline. */
+/** worktree-relative narrow READ deny, in OpenCode Wildcard dialect: the files
+ * that can hold a credential (the repo config and `config.worktree`, the
+ * submodule configs under `.git/modules`, the linked-worktree configs under
+ * `.git/worktrees`, `.git/credentials*` and `.git-credentials`), for the root
+ * checkout and, via the `*` prefix, for a nested repository or worktree at any
+ * depth. spread into the `read` ruleset after the `"*": "allow"` baseline. */
 export const GIT_NATIVE_READ_DENY_OPENCODE: Record<string, "deny"> = {
   ".git/config": "deny",
+  ".git/config.worktree": "deny",
   ".git/modules/*/config": "deny",
+  ".git/modules/*/config.worktree": "deny",
+  ".git/worktrees/*/config": "deny",
+  ".git/worktrees/*/config.worktree": "deny",
+  ".git/credentials*": "deny",
+  ".git-credentials": "deny",
   "*/.git/config": "deny",
+  "*/.git/config.worktree": "deny",
   "*/.git/modules/*/config": "deny",
+  "*/.git/modules/*/config.worktree": "deny",
+  "*/.git/worktrees/*/config": "deny",
+  "*/.git/worktrees/*/config.worktree": "deny",
+  "*/.git/credentials*": "deny",
+  "*/.git-credentials": "deny",
 };
 
 /** native FS tools Claude exposes that can read or enumerate files. */
@@ -75,12 +92,20 @@ const CLAUDE_READ_TOOLS = ["Read", "Grep", "Glob"] as const;
  * can be dodged via an alternate tool. every write deny uses this one list. */
 const CLAUDE_WRITE_TOOLS = ["Edit", "Write", "MultiEdit", "NotebookEdit"] as const;
 
-/** worktree-relative patterns for the narrow READ deny: the root and any nested
- * `.git/config`, and the per-submodule configs under `.git/modules`. */
+/** worktree-relative patterns for the narrow READ deny, each at the root and at
+ * any depth (`**` also matches zero directories): the repo config and its
+ * per-worktree `config.worktree`, the per-submodule configs under
+ * `.git/modules`, the linked-worktree configs under `.git/worktrees`, a
+ * `.git/credentials*` store, and a `.git-credentials` file. */
 const GIT_READ_DENY_PATTERNS = [
-  ".git/config",
   "**/.git/config",
+  "**/.git/config.worktree",
   "**/.git/modules/**/config",
+  "**/.git/modules/**/config.worktree",
+  "**/.git/worktrees/**/config",
+  "**/.git/worktrees/**/config.worktree",
+  "**/.git/credentials*",
+  "**/.git-credentials",
 ] as const;
 
 /** worktree-relative patterns for the blanket `.git` write deny. `**` is

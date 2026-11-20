@@ -27,10 +27,15 @@ import { describe, expect, it } from "vitest";
  * replaces was useless for exactly one line, `if (present.length === 0) return;`
  * — it skipped itself into permanent green. The rules here:
  *
- *   - Skip only when NO sibling is checked out at all (isolated CI). One missing
- *     sibling is not a licence to declare its imports absent.
- *   - Trust a NEGATIVE (this module has no importer) only with every sibling
- *     present, and say so in the test's own name when it does not run.
+ *   - It needs ALL five siblings checked out beside this repo. With any of them
+ *     missing, a local run skips the guard (a partial corpus cannot clear the
+ *     "scanned a real corpus" floor, and one missing sibling is not a licence to
+ *     declare its imports absent) and says so in the coverage test's own name.
+ *   - CI opts out of that skip: set `ADOPTION_SIBLINGS_REQUIRED=1` (or `true`)
+ *     in any job that checks the siblings out. Then a missing sibling FAILS the
+ *     guard instead of skipping it, so a broken checkout step cannot turn the
+ *     guard into permanent green. No workflow in this repo sets it today,
+ *     because none checks the siblings out; set it in the one that does.
  *   - Assert the scanner actually found files and actually found `@infraweaver-io`
  *     specifiers before believing any count of zero.
  *   - Fail on a STALE allowlist entry too, so an entry is pruned when adoption
@@ -151,7 +156,18 @@ const { files: scannedFiles, importers } =
 const adopted = (module: string) => (importers.get(module) ?? []).length > 0;
 const allowed = new Map(NOT_YET_ADOPTED.map((entry) => [entry.module, entry.reason]));
 
-describe.skipIf(presentSiblings.length === 0)("cross-repo adoption guard", () => {
+/** Set by a CI job that checks every sibling out: a missing one is then a failure, not a skip. */
+const siblingsRequired = ["1", "true"].includes(process.env.ADOPTION_SIBLINGS_REQUIRED ?? "");
+const missingSiblings = SIBLINGS.filter((name) => !presentSiblings.includes(name));
+
+describe.skipIf(!allSiblingsPresent && !siblingsRequired)("cross-repo adoption guard", () => {
+  it("has every sibling checked out", () => {
+    expect(
+      missingSiblings,
+      `ADOPTION_SIBLINGS_REQUIRED is set but these siblings are not checked out beside this repo (${workspaceRoot}): fix the checkout step rather than unset the flag`,
+    ).toEqual([]);
+  });
+
   it("scanned a real corpus (a broken walk would report everything unadopted)", () => {
     expect(modules.length, "found no public modules under packages/*/src").toBeGreaterThan(20);
     expect(scannedFiles, "walked the siblings and found no source files").toBeGreaterThan(100);
@@ -169,8 +185,6 @@ describe.skipIf(presentSiblings.length === 0)("cross-repo adoption guard", () =>
     expect(allowed.size, "duplicate allowlist entries").toBe(NOT_YET_ADOPTED.length);
   });
 
-  // A POSITIVE finding — a module IS imported — is true whatever subset of
-  // siblings is checked out, so this direction needs no full-checkout guard.
   it("no allowlist entry is stale", () => {
     const stale = NOT_YET_ADOPTED.filter(({ module }) => adopted(module)).map(
       ({ module }) => `${module} (now imported by ${importers.get(module)!.join(", ")})`,
@@ -182,30 +196,24 @@ describe.skipIf(presentSiblings.length === 0)("cross-repo adoption guard", () =>
     ).toEqual([]);
   });
 
-  it(
-    allSiblingsPresent
-      ? "every public module has an importer in a sibling checkout"
-      : `SKIPPED — only ${presentSiblings.join(", ")} checked out; a negative needs all of ${SIBLINGS.join(", ")}`,
-    (ctx) => {
-      if (!allSiblingsPresent) return ctx.skip();
-      const orphans = modules.filter((m) => !adopted(m) && !allowed.has(m));
-      expect(
-        orphans,
-        "These modules are published to every consumer and imported by none of them, which is " +
-          "the failure extraction rule 3 exists to prevent — two live implementations of the " +
-          "same logic, one here and one still in the product. Two honest ways out: migrate the " +
-          "consumer onto the module (and delete its copy in the same change), or add a " +
-          "`{ module, reason }` entry to NOT_YET_ADOPTED saying why it stays unadopted for now.",
-      ).toEqual([]);
-    },
-  );
+  it("every public module has an importer in a sibling checkout", () => {
+    const orphans = modules.filter((m) => !adopted(m) && !allowed.has(m));
+    expect(
+      orphans,
+      "These modules are published to every consumer and imported by none of them, which is " +
+        "the failure extraction rule 3 exists to prevent — two live implementations of the " +
+        "same logic, one here and one still in the product. Two honest ways out: migrate the " +
+        "consumer onto the module (and delete its copy in the same change), or add a " +
+        "`{ module, reason }` entry to NOT_YET_ADOPTED saying why it stays unadopted for now.",
+    ).toEqual([]);
+  });
 });
 
 describe("cross-repo adoption guard — coverage of the guard itself", () => {
   it(
-    presentSiblings.length === 0
-      ? "skipped (no sibling checkouts beside this repo)"
-      : `ran against ${presentSiblings.length}/${SIBLINGS.length} siblings: ${presentSiblings.join(", ")}`,
+    allSiblingsPresent
+      ? `ran against all ${SIBLINGS.length} siblings: ${presentSiblings.join(", ")}`
+      : `SKIPPED the adoption guard: ${missingSiblings.join(", ")} not checked out beside this repo (needs all of ${SIBLINGS.join(", ")}; set ADOPTION_SIBLINGS_REQUIRED=1 to fail instead of skip)`,
     () => {
       expect(presentSiblings.length).toBeLessThanOrEqual(SIBLINGS.length);
     },

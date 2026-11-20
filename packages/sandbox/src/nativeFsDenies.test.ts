@@ -100,6 +100,22 @@ const GIT_CONFIG_READS = [
   ".git/modules/vendor/deep/config",
   "tools/x/.git/config",
   "tools/x/.git/modules/y/config",
+  // per-worktree config, root and nested
+  ".git/config.worktree",
+  "tools/x/.git/config.worktree",
+  ".git/modules/vendor/config.worktree",
+  // linked worktrees keep their own gitdir config under .git/worktrees
+  ".git/worktrees/wt/config",
+  ".git/worktrees/wt/config.worktree",
+  "tools/x/.git/worktrees/wt/config.worktree",
+  // credential stores, root and at depth
+  ".git/credentials",
+  ".git/credentials.json",
+  "tools/x/.git/credentials",
+  "tools/x/deep/er/.git/credentials",
+  ".git-credentials",
+  "tools/x/.git-credentials",
+  "tools/x/deep/er/.git/config",
 ];
 
 /** orientation reads that must keep working */
@@ -111,7 +127,13 @@ const READABLE_GIT_PATHS = [
   ".git/info/attributes",
   ".git/modules/vendor/HEAD",
   "src/config",
+  "src/credentials",
   "tools/x/.git/HEAD",
+  "tools/x/.git/refs/heads/credentials",
+  ".git/worktrees/wt/HEAD",
+  ".git/worktrees/wt/gitdir",
+  ".gitignore",
+  "docs/git-credentials.md",
 ];
 
 describe("OpenCode blanket .git write deny", () => {

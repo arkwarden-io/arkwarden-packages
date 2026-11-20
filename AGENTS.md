@@ -43,9 +43,9 @@ Never hand-edit `version` in a `package.json`, a `CHANGELOG.md`, or
 grouped release PR cuts the tags and `.github/workflows/release.yml` publishes each released
 package with the job's own `GITHUB_TOKEN`. No npm account is involved.
 
-Dependabot's `cooldown.default-days` is **1** in `.github/dependabot.yml`, deliberately — the
-24h soak is the real gate against a compromised release, and security updates ignore the
-cooldown entirely, so advisory latency is unaffected. Do not raise it.
+Dependabot is off: there is no `.github/dependabot.yml`, and dependencies are bumped by hand,
+in one PR per batch. pnpm 11's 24h `minimumReleaseAge` in `pnpm-workspace.yaml` still applies to
+every install, so a freshly published version cannot be resolved until it has soaked for a day.
 
 ## The guardrail boundary is security-critical
 
