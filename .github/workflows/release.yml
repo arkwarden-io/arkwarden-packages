@@ -37,6 +37,18 @@ jobs:
       # Step-level guard (not job-level): a skipped JOB makes every dependent
       # job's `needs` context unreliable, so on workflow_dispatch this job
       # succeeds as a no-op with empty outputs instead.
+      # A pull request opened with GITHUB_TOKEN starts no workflow, so without the PAT the
+      # release PR would carry no checks at all. Say so in the run, not only in the comment
+      # below; the run still goes on, because the tagging path works with GITHUB_TOKEN.
+      - name: Warn when the release PR will have no checks
+        if: github.event_name == 'push'
+        env:
+          RELEASE_PLEASE_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+        run: |
+          if [ -z "$RELEASE_PLEASE_TOKEN" ]; then
+            echo "::warning title=RELEASE_PLEASE_TOKEN is not set::the release PR is opened with GITHUB_TOKEN, so GitHub starts no checks on it"
+          fi
+
       - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         if: github.event_name == 'push'
         id: release

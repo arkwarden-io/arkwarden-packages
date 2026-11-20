@@ -49,18 +49,23 @@ export default defineConfig({
       include: ["packages/*/src/**/*.ts"],
       exclude: ["**/*.test.ts", "**/index.ts"],
       /**
-       * Ratchet, not target — set just below the measured level when introduced
-       * (88.5 / 82.7 / 89.1 / 89.4 on 2026-08-18). CI runs `test:coverage`, so
+       * Ratchet, not target — set just below the measured level (94.8 / 90.9 / 96.7 /
+       * 95.8 on 2026-11-20; it was 88.5 / 82.7 / 89.1 / 89.4 when introduced). CI runs `test:coverage`, so
        * without thresholds the coverage step can never fail; with them, an
        * untested new module fails the build instead of sliding through. Do NOT
        * lower these numbers to make a red run green — add the missing tests, or
        * bring the reasoning for a lower bar to review.
        */
       thresholds: {
-        statements: 87,
-        branches: 81,
-        functions: 88,
-        lines: 88,
+        statements: 94,
+        branches: 89,
+        functions: 96,
+        lines: 95,
+        // the least covered code is the most sensitive: the subprocess wrapper and the
+        // shell primitive spawn and kill real children, so a branch lost there is a
+        // failure mode nobody tests. Floors just under the measured values.
+        "packages/sandbox/src/subprocess.ts": { branches: 74 },
+        "packages/sandbox/src/shell.ts": { branches: 73 },
       },
     },
   },
