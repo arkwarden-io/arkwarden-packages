@@ -49,6 +49,21 @@ What a consumer injects. Nothing here reads a product name or an `INFRAWEAVER_*`
 | `computeIncrementalDiff({ …, exec })` | Optional shell primitive (defaults to `sandbox`'s `$`), so a host wrapper or test mock around `$` is not bypassed |
 | progress-comment `ctx` | `{ octokit, owner, repo }`. `octokit` is structural — any client exposing the eight `rest.issues` / `rest.pulls` comment methods used (create/get/update/delete on each), so `@octokit/*` is not a dependency |
 
+## What the git guards cover, and what they do not
+
+- **The binary check covers one file.** `resolveGit()` fingerprints the `git` executable, and
+  `verifiedGitPath()` / `$git` re-hash it before every call. The rest of git's exec path is NOT
+  checked: `git-remote-https` (the helper that actually sends the credential), the other
+  `libexec/git-core` programs and the shared libraries they load. An attacker who can replace
+  `git` can replace those, so treat this as a guard against a swapped `git` on `PATH`, not
+  against a compromised runner image.
+- **A revoked askpass code is a tripwire by design.** Any request for a revoked code within 60 seconds
+  of its revocation revokes the run's token, so a single local request ends the run. That is
+  deliberate: a replay means something other than the git child held the code. A request while the
+  code is still active returns the token with no alarm, and the per-call script holding the code is
+  readable by the same OS user for the length of the call. The design relies on the child running
+  as the only same-user process that could ask, and on `$git` calls being short-lived.
+
 Logging goes through `@infraweaver-io/core/logger`, so the host's `setLogger` covers this package
 too. The one exception is `createLeapingProgressComment`'s review-reply fallback, which uses
 `console.warn` because it also runs outside Actions, where an Actions-flavoured `log.warning` would emit a `::warning::`

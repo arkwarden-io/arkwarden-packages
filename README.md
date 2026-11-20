@@ -149,6 +149,17 @@ file that declares them.
 signal-delivery and secret-stripping behaviour only exists at the real process boundary; mocking it
 would test the mock.
 
+## Process-wide state
+
+Six pieces of state are module-level variables, so they are shared by everything in one process
+(and by every test in one vitest worker): the logger (`core/logger`), the user env allow-list
+(`core/secrets`), the registered secrets and token prefixes (`core/redact`), the git binary
+fingerprint and the auth server (`ci/gitAuth`) and the OIDC token fetcher (`attest/keylessOidc`).
+That is deliberate for the intended shape, one host per process (a GitHub Action run, a CLI, a
+server). Two hosts in one process would see each other's secrets and loggers. If a second consumer
+needs that, add a factory next to the variable rather than reaching around it, and reset the
+variable in tests.
+
 ## Registry
 
 GitHub Packages (`npm.pkg.github.com`). The registry requires the npm scope to equal the GitHub org

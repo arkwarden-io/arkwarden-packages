@@ -2,8 +2,8 @@
 
 # `@infraweaver-io/sandbox`
 
-Process supervision — the subprocess trio, which moved first — and the agent-guardrail
-primitives.
+Process supervision (`spawn`, the `$` shell primitive) and the agent-guardrail primitives (path
+confinement, the glob matcher, native-FS denies, the write gate).
 
 ## What's here now
 

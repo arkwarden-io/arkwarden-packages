@@ -15,7 +15,6 @@ Signing, toolchain integrity, and the offline verifier core.
 | `verifyEvidence` | `runVerifyEvidenceCli` |
 | `eidas` | `EidasSealLevel`, `EidasSeal`, `eidasSealFor`, `grantsEuPresumption` |
 | `envelope` | `EvidenceProvenance`, `EvidenceSubject`, `EvidenceEnvelope`, `EvidenceSuppressionRecord`, `EvidenceSuppressionSummary`, `SuppressionWaiver`, `buildSuppressionSummary` |
-| `contentHash` | **deprecated** — re-exports `canonicalize`, `canonicalDigest`, `contentHash`, `withContentHash` from [`@infraweaver-io/core/contentHash`](../core/README.md) |
 
 `signing.ts` and `keyless.ts` lived under `mcp/terraform/` in the action for historical reasons
 only — they sign bytes and know nothing about Terraform. Moving them here corrects the location as
@@ -47,6 +46,12 @@ a key-distribution problem into an identity check.
 Keyless is opt-in and best-effort by design — it makes live Fulcio + Rekor calls, so a transient
 Rekor outage must never block emitting evidence. Log the failure and emit the deterministic bundle
 plus the optional `.sig`.
+
+**Keyless signing publishes the signer's identity.** This package uses the PUBLIC Sigstore
+instance. The certificate carries the repository, workflow and run identity from the OIDC token,
+and the Rekor entry that records it goes into a public transparency log, from which it can never
+be removed. That holds for a private repository too. Turn keyless on only where that is acceptable;
+the Ed25519 detached signature does not leave the machine.
 
 ## Four brand constants became parameters
 
