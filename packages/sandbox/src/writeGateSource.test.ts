@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { isPathDenied } from "./glob.ts";
 import { WRITE_GATE_HELPERS_SOURCE } from "./writeGateSource.ts";
 
 /**
@@ -258,5 +259,41 @@ describe("readWritePolicy", () => {
     const p = join(work, "policy-bad.json");
     writeFileSync(p, "{not json");
     expect(gate.readWritePolicy(p)).toBeNull();
+  });
+});
+
+/**
+ * The gate carries its own copy of the deny matcher and the path normaliser, because it is a
+ * standalone script, and the push-time gates use `isPathDenied`. Two copies are the situation
+ * the single glob compiler was meant to end, so this table is the line between them: every
+ * row must get the same verdict from both sides, and a fix to one that is forgotten in the
+ * other fails here.
+ */
+describe("the gate and isPathDenied agree on a shared table", () => {
+  const rows: Array<[path: string, globs: string[]]> = [
+    ["prod/main.tf", ["prod/**"]],
+    ["PROD/main.tf", ["prod/**"]],
+    ["Prod/Sub/Main.tf", ["prod/**"]],
+    ["modules/net/vpc.tf", ["prod/**"]],
+    ["modules/../prod/main.tf", ["prod/**"]],
+    ["modules/net/../../prod/main.tf", ["prod/**"]],
+    ["./prod/main.tf", ["prod/**"]],
+    ["a/b/c.tf", ["**/*.tf"]],
+    ["a/b/c.json", ["**/*.tf"]],
+    ["main.tf", ["prod/**", "**/*.tfvars"]],
+    ["env/dev.tfvars", ["prod/**", "**/*.TFVARS"]],
+    [".terraform/modules/x/main.tf", [".terraform/**"]],
+    ["prodx/main.tf", ["prod/**"]],
+    ["prod", ["prod/**"]],
+  ];
+
+  it.each(rows)("%s against %j", (path, globs) => {
+    const refusal = gate.refuseWrite(
+      { mode: "fix", root: repo, allowed: ["**"], protected: globs, vendored: [] },
+      path,
+      repo,
+    );
+    const gateDenies = refusal?.includes("protected-paths guardrail") === true;
+    expect(gateDenies).toBe(isPathDenied(path, globs));
   });
 });
