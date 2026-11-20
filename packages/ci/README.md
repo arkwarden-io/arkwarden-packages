@@ -65,9 +65,8 @@ What a consumer injects. Nothing here reads a product name or an `INFRAWEAVER_*`
   as the only same-user process that could ask, and on `$git` calls being short-lived.
 
 Logging goes through `@infraweaver-io/core/logger`, so the host's `setLogger` covers this package
-too. The one exception is `createLeapingProgressComment`'s review-reply fallback, which uses
-`console.warn` because it also runs outside Actions, where an Actions-flavoured `log.warning` would emit a `::warning::`
-annotation.
+too, including `createLeapingProgressComment`'s review-reply fallback. A host that runs outside
+Actions installs a logger that does not emit `::warning::` annotations.
 
 ## Step 5 status — auth and comment lifecycle EXTRACTED; composition stays put
 

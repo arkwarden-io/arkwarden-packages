@@ -12,7 +12,8 @@
  * for. The octokit shape is structural precisely so it can be stubbed, so the
  * fakes below are the intended seam rather than a workaround.
  */
-import { describe, expect, it, vi } from "vitest";
+import { setLogger, silentLogger } from "@infraweaver-io/core/logger";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createLeapingProgressComment,
   deleteProgressCommentApi,
@@ -48,6 +49,8 @@ function fakeOctokit() {
   };
   return { ctx: { octokit: { rest }, owner: "acme", repo: "platform-core" }, rest };
 }
+
+afterEach(() => setLogger(undefined));
 
 describe("parseProgressComment", () => {
   it("parses the wire shape into a numeric id", () => {
@@ -234,7 +237,8 @@ describe("createLeapingProgressComment", () => {
     rest.pulls.createReplyForReviewComment.mockRejectedValueOnce(
       new Error("Not Found: parent comment deleted"),
     );
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warn = vi.fn();
+    setLogger({ ...silentLogger, warning: warn });
 
     const created = await createLeapingProgressComment(
       ctx,
@@ -255,8 +259,8 @@ describe("createLeapingProgressComment", () => {
     // subsequent update would 404 — a silent dead progress comment.
     expect(created.comment).toEqual({ id: 11, type: "issue" });
 
-    expect(warn).toHaveBeenCalled();
-    warn.mockRestore();
+    // through the injected logger, with the reason, not to the process's console
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("parent comment deleted"));
   });
 
   it("does not swallow a failure of the fallback itself", async () => {
@@ -266,7 +270,7 @@ describe("createLeapingProgressComment", () => {
     const { ctx, rest } = fakeOctokit();
     rest.pulls.createReplyForReviewComment.mockRejectedValueOnce(new Error("thread gone"));
     rest.issues.createComment.mockRejectedValueOnce(new Error("repo archived"));
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    setLogger({ ...silentLogger, warning: vi.fn() });
 
     await expect(
       createLeapingProgressComment(
@@ -275,8 +279,6 @@ describe("createLeapingProgressComment", () => {
         "Leaping into action…",
       ),
     ).rejects.toThrow("repo archived");
-
-    warn.mockRestore();
   });
 
   it("does not attempt a fallback for an issue target", async () => {

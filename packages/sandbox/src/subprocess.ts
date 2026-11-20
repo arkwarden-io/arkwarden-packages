@@ -518,7 +518,7 @@ export async function spawn(options: SpawnOptions): Promise<SpawnResult> {
       // user with a bad postCheckout script got an opaque failure, retried
       // per the guidance, and hit the same wall every run.
       const errMsg = `[spawn] ${options.cmd}: ${error.message}`;
-      console.error(errMsg);
+      log.error(errMsg);
       const existingStderr = stderrBuffer?.toString() ?? "";
       const finalStderr = existingStderr ? `${existingStderr}\n${errMsg}` : errMsg;
 

@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
+import { _resetRegisteredSecrets, registerSecret } from "@infraweaver-io/core/redact";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   $,
   DEFAULT_MAX_BUFFER,
@@ -27,6 +28,44 @@ function node(script: string, options?: Parameters<typeof $>[2]): string {
     ...options,
   });
 }
+
+describe("$ masks secrets in what it writes and throws", () => {
+  afterEach(() => _resetRegisteredSecrets());
+
+  it("masks a registered secret in the error message, the arguments and the echoed output", () => {
+    registerSecret("hunter2-opaque-credential");
+    let message = "";
+    try {
+      $(
+        process.execPath,
+        ["-e", "console.error('bad hunter2-opaque-credential'); process.exit(2)"],
+        {
+          log: false,
+          env: windowsBase,
+        },
+      );
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    expect(message).toContain("exit code 2");
+    expect(message).not.toContain("hunter2-opaque-credential");
+  });
+
+  it("masks a registered secret in the output it writes to the host's stderr", () => {
+    registerSecret("hunter2-opaque-credential");
+    const write = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    try {
+      $(process.execPath, ["-e", "console.log('token hunter2-opaque-credential')"], {
+        env: windowsBase,
+      });
+      const written = write.mock.calls.map((c) => String(c[0])).join("");
+      expect(written).toContain("token");
+      expect(written).not.toContain("hunter2-opaque-credential");
+    } finally {
+      write.mockRestore();
+    }
+  });
+});
 
 describe("$ subprocess primitive", () => {
   it("returns trimmed stdout on success", () => {

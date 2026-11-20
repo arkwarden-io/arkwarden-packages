@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { redactSecrets } from "@infraweaver-io/core/redact";
 import { type EnvMode, resolveEnv } from "@infraweaver-io/core/secrets";
 
 interface ShellOptions {
@@ -92,20 +93,21 @@ export function $(cmd: string, args: string[], options?: ShellOptions): string {
   // Write output to process streams so it behaves like stdio: "inherit"
   // CRITICAL: when running inside an MCP server, stdout is used for JSON-RPC protocol
   // so we must write to stderr instead to avoid corrupting the protocol
-  // Only log if log option is not explicitly set to false
+  // Only log if log option is not explicitly set to false. What the child printed is
+  // masked first: this stream is the host's own log, and a command can echo a token.
   if (options?.log !== false) {
     // if stdout is a TTY, it's safe to write to it; otherwise it's likely a pipe used for JSON-RPC
     const canWriteToStdout = process.stdout.isTTY === true;
     if (stdout) {
       if (canWriteToStdout) {
-        process.stdout.write(stdout);
+        process.stdout.write(redactSecrets(stdout));
       } else {
         // stdout is a pipe (MCP context) - write to stderr instead
-        process.stderr.write(stdout);
+        process.stderr.write(redactSecrets(stdout));
       }
     }
     if (stderr) {
-      process.stderr.write(stderr);
+      process.stderr.write(redactSecrets(stderr));
     }
   }
 
@@ -131,11 +133,15 @@ export function $(cmd: string, args: string[], options?: ShellOptions): string {
     }
 
     if (code === "ETIMEDOUT") {
-      throw new Error(`Command timed out after ${timeout}ms: ${cmd} ${args.join(" ")}`);
+      throw new Error(
+        redactSecrets(`Command timed out after ${timeout}ms: ${cmd} ${args.join(" ")}`),
+      );
     }
     if (code === "ENOBUFS") {
       throw new Error(
-        `Command output exceeded the ${options?.maxBuffer ?? DEFAULT_MAX_BUFFER}-byte cap: ${cmd} ${args.join(" ")} — narrow the invocation (e.g. path-limit the diff)`,
+        redactSecrets(
+          `Command output exceeded the ${options?.maxBuffer ?? DEFAULT_MAX_BUFFER}-byte cap: ${cmd} ${args.join(" ")} — narrow the invocation (e.g. path-limit the diff)`,
+        ),
       );
     }
 
@@ -148,7 +154,9 @@ export function $(cmd: string, args: string[], options?: ShellOptions): string {
       .filter(Boolean)
       .join("\n");
     throw new Error(
-      `Command failed with exit code ${errorResult.status}: ${detail || "Unknown error"}`,
+      redactSecrets(
+        `Command failed with exit code ${errorResult.status}: ${detail || "Unknown error"}`,
+      ),
     );
   }
 

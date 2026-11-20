@@ -168,8 +168,10 @@ async function runCorepack(run: ProcessRunner, args: string[]): Promise<Corepack
       HOME: process.env.HOME || "",
       COREPACK_ENABLE_DOWNLOAD_PROMPT: "0",
     },
-    onStdout: (chunk) => process.stdout.write(chunk),
-    onStderr: (chunk) => process.stderr.write(chunk),
+    // corepack's progress output goes through the host's logger, not to the process's
+    // own streams; a failure's stderr is returned and reported by the caller
+    onStdout: (chunk) => log.debug(chunk.trimEnd()),
+    onStderr: (chunk) => log.debug(chunk.trimEnd()),
   });
   return { exitCode: result.exitCode, stderr: result.stderr };
 }

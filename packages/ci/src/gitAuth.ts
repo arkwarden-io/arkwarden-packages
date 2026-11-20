@@ -16,6 +16,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, realpathSync, unlinkSync } from "node:fs";
 import { errorMessage } from "@infraweaver-io/core/errors";
 import { log } from "@infraweaver-io/core/logger";
+import { redactSecrets } from "@infraweaver-io/core/redact";
 import { filterEnv } from "@infraweaver-io/core/secrets";
 import { $, GIT_CONFIG_ISOLATION_ENV } from "@infraweaver-io/sandbox/shell";
 import { spawn } from "@infraweaver-io/sandbox/subprocess";
@@ -186,7 +187,7 @@ export async function $git(
     ...args,
   ];
 
-  log.debug(`git ${fullArgs.join(" ")}`);
+  log.debug(redactSecrets(`git ${fullArgs.join(" ")}`));
 
   try {
     const result = await spawn({
@@ -225,7 +226,10 @@ export async function $git(
         stderr && stdout
           ? `${stderr}\n--- stdout ---\n${stdout}`
           : stderr || stdout || "(no output)";
-      const message = `git ${subcommand} failed (exit ${result.exitCode}): ${detail}`;
+      // git echoes the remote URL in its diagnostics, and a URL can carry a password
+      const message = redactSecrets(
+        `git ${subcommand} failed (exit ${result.exitCode}): ${detail}`,
+      );
       log.info(message);
       throw new Error(message);
     }

@@ -10,6 +10,8 @@
  * Callers carry a `ProgressComment` (id + type) value end-to-end so the right endpoint is always
  * picked. Adding a third comment type later means one new branch in this file, not six.
  */
+import { errorMessage } from "@infraweaver-io/core/errors";
+import { log } from "@infraweaver-io/core/logger";
 
 export type ProgressCommentType = "issue" | "review";
 
@@ -236,12 +238,10 @@ export async function createLeapingProgressComment(
         html_url: result.data.html_url,
       };
     } catch (error) {
-      // console.warn (not the action-flavored log.warning) because this helper runs in
-      // both the action runtime and the Next.js webhook context, and we don't want a
-      // ::warning:: GitHub Actions annotation leaking into Vercel logs.
-      console.warn(
-        `[progressComment] review reply failed (parent ${target.replyToCommentId} on PR #${target.pullNumber}), falling back to issue comment:`,
-        error,
+      // through the injected logger like everything else here: a host that runs outside
+      // Actions installs a logger that does not emit `::warning::` annotations.
+      log.warning(
+        `[progressComment] review reply failed (parent ${target.replyToCommentId} on PR #${target.pullNumber}), falling back to issue comment: ${errorMessage(error)}`,
       );
       const fallback = await ctx.octokit.rest.issues.createComment({
         owner: ctx.owner,
