@@ -117,11 +117,17 @@ describe("createTokenQuota", () => {
   });
 
   /** `0` is the explicit opt-out; every other route must reach a real bound. */
-  it("degrades to unlimited only for a non-positive limit", () => {
+  it("degrades to unlimited only for an explicit zero (or infinite) limit", () => {
     expect(createTokenQuota(0).limit).toBe(0);
-    expect(createTokenQuota(-1).limit).toBe(0);
-    expect(createTokenQuota(Number.NaN).limit).toBe(0);
+    expect(createTokenQuota(Number.POSITIVE_INFINITY).limit).toBe(0);
     expect(createTokenQuota(1).limit).toBe(1);
+  });
+
+  it("refuses a NaN, negative or non-number limit instead of never tripping", () => {
+    for (const limit of [Number.NaN, -1, Number.NEGATIVE_INFINITY, undefined, "5"]) {
+      expect(() => createTokenQuota(limit as number), String(limit)).toThrow(RangeError);
+    }
+    expect(() => createTokenQuota(Number.NaN)).toThrow(/createTokenQuota.*NaN/);
   });
 });
 

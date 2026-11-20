@@ -7,15 +7,14 @@
  *   - attw (Are the Types Wrong?) resolves every entrypoint's types the way
  *     Node and bundlers will, in the tarball `pnpm pack` produces.
  *
- * WHY THE ENTRYPOINTS ARE LISTED BY HAND. Every package is subpath-only through
- * one `"./*"` export, and attw does not expand a wildcard — it reports
- * `(wildcard)` and checks nothing. So each built `dist/<name>.js` is passed as
- * `./<name>` explicitly.
+ * THE ENTRYPOINTS are the subpaths of each manifest's `publishConfig.exports`, passed to
+ * attw explicitly: its `--entrypoints` default would check only the root, which these
+ * subpath-only packages do not have.
  *
  * Usage: `pnpm build && pnpm check:packages`
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -37,9 +36,13 @@ for (const name of readdirSync(packagesDir).sort()) {
     failed++;
     continue;
   }
-  const entrypoints = readdirSync(dist)
-    .filter((file) => file.endsWith(".js"))
-    .map((file) => `./${file.slice(0, -".js".length)}`)
+  // the published map, not dist/: a module that is built but private (an internal one) has
+  // no entrypoint to check.
+  const manifest = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as {
+    publishConfig: { exports: Record<string, unknown> };
+  };
+  const entrypoints = Object.keys(manifest.publishConfig.exports)
+    .filter((subpath) => subpath !== "./package.json")
     .sort();
 
   if (!run("pnpm exec publint --strict", dir)) failed++;

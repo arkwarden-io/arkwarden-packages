@@ -2,10 +2,12 @@ import { _resetRegisteredSecrets, registerSecret } from "@infraweaver-io/core/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   $,
+  $async,
   DEFAULT_MAX_BUFFER,
   DEFAULT_TIMEOUT_MS,
   GIT_CONFIG_ISOLATION_ENV,
   gitExec,
+  gitExecAsync,
 } from "./shell.ts";
 
 // these tests spawn real subprocesses on purpose: `$` is the primitive under
@@ -171,6 +173,148 @@ describe("$ subprocess primitive", () => {
     } finally {
       delete process.env.FAKE_EXFIL_TOKEN;
     }
+  });
+});
+
+describe("$async subprocess primitive", () => {
+  function nodeAsync(script: string, options?: Parameters<typeof $async>[2]): Promise<string> {
+    return $async(process.execPath, ["-e", script], {
+      log: false,
+      env: windowsBase,
+      ...options,
+    });
+  }
+
+  it("returns trimmed stdout on success", async () => {
+    await expect(nodeAsync("console.log('  hello  ')")).resolves.toBe("hello");
+  });
+
+  it("does not stop the event loop while the command runs", async () => {
+    let ticks = 0;
+    const timer = setInterval(() => {
+      ticks++;
+    }, 20);
+    try {
+      await nodeAsync("setTimeout(() => {}, 400)");
+    } finally {
+      clearInterval(timer);
+    }
+    expect(ticks).toBeGreaterThan(5);
+  });
+
+  it("throws with the exit code and stderr detail on failure", async () => {
+    await expect(nodeAsync("console.error('boom'); process.exit(3)")).rejects.toThrowError(
+      /exit code 3(.|\n)*boom/,
+    );
+  });
+
+  it("includes stdout diagnostics in the failure detail", async () => {
+    await expect(
+      nodeAsync("console.log('conflict in file.tf'); process.exit(1)"),
+    ).rejects.toThrowError(/conflict in file\.tf/);
+  });
+
+  it("invokes onError instead of throwing and still returns captured stdout", async () => {
+    const onError = vi.fn();
+    await expect(nodeAsync("console.log('partial'); process.exit(2)", { onError })).resolves.toBe(
+      "partial",
+    );
+    expect(onError).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 2, stdout: expect.stringContaining("partial") }),
+    );
+  });
+
+  it("reads output that arrives in many chunks, and multi-byte characters split across them", async () => {
+    const out = await nodeAsync(
+      "const s = 'é€'.repeat(200000); process.stdout.write(Buffer.from(s))",
+      { maxBuffer: 4 * 1024 * 1024 },
+    );
+    expect(out).toBe("é€".repeat(200000));
+  });
+
+  it("kills a stalled child at timeoutMs and names the timeout", async () => {
+    await expect(nodeAsync("setInterval(() => {}, 1000)", { timeoutMs: 300 })).rejects.toThrowError(
+      /timed out after 300ms/,
+    );
+  });
+
+  it("fails with a named cap error when output exceeds maxBuffer, holding no more than the cap", async () => {
+    const onError = vi.fn();
+    await expect(
+      nodeAsync("process.stdout.write('x'.repeat(2 * 1024 * 1024)); setInterval(() => {}, 1000)", {
+        maxBuffer: 64 * 1024,
+        onError,
+      }),
+    ).rejects.toThrowError(/output exceeded the 65536-byte cap/);
+    expect(onError).toHaveBeenCalledWith(
+      expect.objectContaining({ error: "ENOBUFS", stdout: "x".repeat(64 * 1024) }),
+    );
+  });
+
+  it("calls onError and still throws on a timeout, so a cut-off result is never returned", async () => {
+    const onError = vi.fn();
+    await expect(
+      nodeAsync("process.stdout.write('half'); setInterval(() => {}, 1000)", {
+        timeoutMs: 300,
+        onError,
+      }),
+    ).rejects.toThrowError(/timed out after 300ms/);
+    expect(onError).toHaveBeenCalledWith(
+      expect.objectContaining({ status: -1, stdout: "half", error: "ETIMEDOUT" }),
+    );
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "kills a child that ignores SIGTERM, and does not wait for a grandchild holding the pipes",
+    async () => {
+      const started = Date.now();
+      await expect(
+        $async("sh", ["-c", "trap '' TERM; sleep 5 & sleep 5"], {
+          log: false,
+          timeoutMs: 300,
+        }),
+      ).rejects.toThrowError(/timed out/);
+      expect(Date.now() - started).toBeLessThan(3000);
+    },
+  );
+
+  it("names a command that cannot be started", async () => {
+    await expect($async("definitely-not-a-command-ih", [], { log: false })).rejects.toThrowError(
+      /Command failed with exit code -1(.|\n)*ENOENT/,
+    );
+  });
+
+  it("masks a registered secret in the error message", async () => {
+    registerSecret("hunter2-opaque-credential");
+    try {
+      await expect(
+        nodeAsync("console.error('bad hunter2-opaque-credential'); process.exit(2)"),
+      ).rejects.toSatisfy(
+        (e: Error) => e.message.includes("exit code 2") && !e.message.includes("hunter2"),
+      );
+    } finally {
+      _resetRegisteredSecrets();
+    }
+  });
+
+  it("strips secret-bearing env vars from the child by default", async () => {
+    process.env.FAKE_EXFIL_TOKEN = "sekrit";
+    try {
+      await expect(
+        nodeAsync("console.log(process.env.FAKE_EXFIL_TOKEN || 'ABSENT')"),
+      ).resolves.toBe("ABSENT");
+    } finally {
+      delete process.env.FAKE_EXFIL_TOKEN;
+    }
+  });
+});
+
+describe("gitExecAsync", () => {
+  it("runs git with the same isolation as gitExec", async () => {
+    await expect(gitExecAsync(["--version"], { log: false })).resolves.toMatch(/^git version/);
+    await expect(
+      gitExecAsync(["config", "--get-all", "safe.directory"], { log: false }),
+    ).resolves.toBe(process.cwd());
   });
 });
 

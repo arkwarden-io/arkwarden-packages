@@ -14,10 +14,11 @@
  * sharing a tmpdir must not fight over one name.
  */
 
-import { renameSync, writeFileSync } from "node:fs";
+import { renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { errorMessage } from "@infraweaver-io/core/errors";
 import { log } from "@infraweaver-io/core/logger";
+import { validateGlob } from "./glob.ts";
 
 /**
  * What the gate scripts read.
@@ -64,6 +65,32 @@ type PublishWritePolicyParams = {
 };
 
 /**
+ * Warn about a glob this dialect would match literally (`{a,b}`, `[ab]`, `!x`, `prod/`).
+ * The lists come from a product's configuration, and a pattern that matches nothing is
+ * silent on a protected list: it fails open. The policy is still published as given, since
+ * the matcher's behaviour is pinned and a warning must not change what the gates enforce.
+ */
+function warnOnUnsupportedGlobs(policy: WritePolicy): void {
+  const lists = [
+    ["allowed", policy.allowed],
+    ["protected", policy.protected],
+    ["vendored", policy.vendored],
+  ] as const;
+  for (const [name, globs] of lists) {
+    if (!Array.isArray(globs)) continue;
+    for (const glob of globs) {
+      if (typeof glob !== "string") continue;
+      const reason = validateGlob(glob);
+      if (reason !== null) {
+        log.warning(
+          `the ${name} path glob \`${glob}\` ${reason}; it is matched literally, so it may not cover what you meant`,
+        );
+      }
+    }
+  }
+}
+
+/**
  * Publish (or clear) the policy for the gates to read.
  *
  * Written via a temp file + `rename` so a gate reading concurrently sees either
@@ -88,12 +115,19 @@ export function publishWritePolicy(params: PublishWritePolicyParams): void {
   // read as "no restriction".
   try {
     const policy = params.buildPolicy();
+    if (policy) warnOnUnsupportedGlobs(policy);
     const target = writePolicyPath(params.tmpdir, params.filename);
     const staging = `${target}.${process.pid}.tmp`;
     // an absent `mode` is the "no restriction" signal the gates already handle,
     // so clearing is publishing a record with no mode rather than deleting the
     // file (which would race with a concurrent read).
-    writeFileSync(staging, JSON.stringify(policy ?? { mode: "" }), "utf8");
+    // the staging name is predictable and the tmpdir can be the agent's, so clear whatever
+    // sits there (a link is removed, not followed) and create it exclusively
+    rmSync(staging, { force: true });
+    writeFileSync(staging, JSON.stringify(policy ?? { mode: "" }), {
+      encoding: "utf8",
+      flag: "wx",
+    });
     renameSync(staging, target);
   } catch (err) {
     log.warning(

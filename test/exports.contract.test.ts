@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-// Every module of every package is a public subpath (`"./*"` exports), so its
+// Every module listed in a package's `exports` is a public subpath, so its
 // runtime export names ARE the published API. A removed or renamed export breaks
 // a consumer on its next bump, and a consumer pinned with `^` takes that bump
 // from a PATCH release — that has happened (`setSignalHandler` left
@@ -14,19 +14,71 @@ import { fileURLToPath } from "node:url";
 
 const packagesDir = new URL("../packages/", import.meta.url);
 
-const modules = readdirSync(packagesDir)
-  .sort()
-  .flatMap((pkg) =>
-    readdirSync(fileURLToPath(new URL(`${pkg}/src/`, packagesDir)))
-      .filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts"))
-      .sort()
-      .map((file) => `@infraweaver-io/${pkg}/${file.slice(0, -".ts".length)}`),
-  );
+/**
+ * The modules in `src/` that are deliberately NOT in `exports`, and why. Anything else in
+ * `src/` that is not exported fails the test below: a new module is public only when it
+ * is listed in the manifest, and private only when it is named here.
+ */
+const INTERNAL_MODULES: Record<string, Record<string, string>> = {
+  models: {
+    monotonicQuota: "the accumulator costQuota and tokenQuota are built on; not a public surface",
+  },
+};
+
+function sourceModules(pkg: string): string[] {
+  return readdirSync(fileURLToPath(new URL(`${pkg}/src/`, packagesDir)))
+    .filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts"))
+    .map((file) => file.slice(0, -".ts".length))
+    .sort();
+}
+
+function exportedModules(pkg: string): string[] {
+  const manifest = JSON.parse(
+    readFileSync(new URL(`${pkg}/package.json`, packagesDir), "utf8"),
+  ) as { exports: Record<string, unknown> };
+  return Object.keys(manifest.exports)
+    .filter((subpath) => subpath !== "./package.json")
+    .map((subpath) => subpath.slice("./".length))
+    .sort();
+}
+
+const packages = readdirSync(packagesDir).sort();
+
+const modules = packages.flatMap((pkg) =>
+  exportedModules(pkg).map((name) => `@infraweaver-io/${pkg}/${name}`),
+);
 
 describe("published export surface", () => {
   it.each(modules)("%s", async (specifier) => {
     const mod = (await import(specifier)) as Record<string, unknown>;
     expect(Object.keys(mod).sort()).toMatchSnapshot();
+  });
+
+  it.each(packages)("%s exports every module in src/ except the ones named internal", (pkg) => {
+    const exported = new Set(exportedModules(pkg));
+    const internal = INTERNAL_MODULES[pkg] ?? {};
+    const unaccounted = sourceModules(pkg).filter((m) => !exported.has(m) && !(m in internal));
+    expect(unaccounted, "export it in package.json, or name it in INTERNAL_MODULES").toEqual([]);
+    for (const name of Object.keys(internal)) {
+      expect(exported.has(name), `${pkg}/${name} is named internal but exported`).toBe(false);
+      expect(sourceModules(pkg), `${pkg}/${name} is named internal but does not exist`).toContain(
+        name,
+      );
+    }
+    for (const name of exported) {
+      expect(sourceModules(pkg), `${pkg} exports ${name}, which has no source`).toContain(name);
+    }
+  });
+
+  // the in-repo alias resolves any subpath to src/, so what a consumer can reach is the
+  // manifest; a wildcard there would make every module public again
+  it.each(packages)("%s names its public modules, with no wildcard export", (pkg) => {
+    const manifest = JSON.parse(
+      readFileSync(new URL(`${pkg}/package.json`, packagesDir), "utf8"),
+    ) as { exports: Record<string, unknown>; publishConfig: { exports: Record<string, unknown> } };
+    for (const map of [manifest.exports, manifest.publishConfig.exports]) {
+      expect(Object.keys(map).filter((subpath) => subpath.includes("*"))).toEqual([]);
+    }
   });
 });
 

@@ -14,21 +14,87 @@
     "access": "restricted",
     "exports": {
       "./package.json": "./package.json",
-      "./*": {
-        "types": "./dist/*.d.ts",
-        "import": "./dist/*.js",
-        "default": "./dist/*.js"
+      "./eidas": {
+        "types": "./dist/eidas.d.ts",
+        "import": "./dist/eidas.js",
+        "default": "./dist/eidas.js"
+      },
+      "./envelope": {
+        "types": "./dist/envelope.d.ts",
+        "import": "./dist/envelope.js",
+        "default": "./dist/envelope.js"
+      },
+      "./keyless": {
+        "types": "./dist/keyless.d.ts",
+        "import": "./dist/keyless.js",
+        "default": "./dist/keyless.js"
+      },
+      "./keylessOidc": {
+        "types": "./dist/keylessOidc.d.ts",
+        "import": "./dist/keylessOidc.js",
+        "default": "./dist/keylessOidc.js"
+      },
+      "./signing": {
+        "types": "./dist/signing.d.ts",
+        "import": "./dist/signing.js",
+        "default": "./dist/signing.js"
+      },
+      "./toolchainIntegrity": {
+        "types": "./dist/toolchainIntegrity.d.ts",
+        "import": "./dist/toolchainIntegrity.js",
+        "default": "./dist/toolchainIntegrity.js"
+      },
+      "./verifyEvidence": {
+        "types": "./dist/verifyEvidence.d.ts",
+        "import": "./dist/verifyEvidence.js",
+        "default": "./dist/verifyEvidence.js"
       }
     }
   },
   "type": "module",
   "exports": {
     "./package.json": "./package.json",
-    "./*": {
-      "@infraweaver-io/source": "./src/*.ts",
-      "types": "./dist/*.d.ts",
-      "import": "./dist/*.js",
-      "default": "./dist/*.js"
+    "./eidas": {
+      "@infraweaver-io/source": "./src/eidas.ts",
+      "types": "./dist/eidas.d.ts",
+      "import": "./dist/eidas.js",
+      "default": "./dist/eidas.js"
+    },
+    "./envelope": {
+      "@infraweaver-io/source": "./src/envelope.ts",
+      "types": "./dist/envelope.d.ts",
+      "import": "./dist/envelope.js",
+      "default": "./dist/envelope.js"
+    },
+    "./keyless": {
+      "@infraweaver-io/source": "./src/keyless.ts",
+      "types": "./dist/keyless.d.ts",
+      "import": "./dist/keyless.js",
+      "default": "./dist/keyless.js"
+    },
+    "./keylessOidc": {
+      "@infraweaver-io/source": "./src/keylessOidc.ts",
+      "types": "./dist/keylessOidc.d.ts",
+      "import": "./dist/keylessOidc.js",
+      "default": "./dist/keylessOidc.js"
+    },
+    "./signing": {
+      "@infraweaver-io/source": "./src/signing.ts",
+      "types": "./dist/signing.d.ts",
+      "import": "./dist/signing.js",
+      "default": "./dist/signing.js"
+    },
+    "./toolchainIntegrity": {
+      "@infraweaver-io/source": "./src/toolchainIntegrity.ts",
+      "types": "./dist/toolchainIntegrity.d.ts",
+      "import": "./dist/toolchainIntegrity.js",
+      "default": "./dist/toolchainIntegrity.js"
+    },
+    "./verifyEvidence": {
+      "@infraweaver-io/source": "./src/verifyEvidence.ts",
+      "types": "./dist/verifyEvidence.d.ts",
+      "import": "./dist/verifyEvidence.js",
+      "default": "./dist/verifyEvidence.js"
     }
   },
   "files": [

@@ -76,7 +76,9 @@ export function compromisedRelease(
   table: readonly CompromisedRelease[],
 ): CompromisedRelease | null {
   if (!version) return null;
-  return table.find((r) => r.tool === tool && r.versions.includes(version)) ?? null;
+  // compare on the file name, so a call by path (`/usr/local/bin/trivy`) is not off the list
+  const name = tool.split(/[\\/]/).pop() ?? tool;
+  return table.find((r) => r.tool === name && r.versions.includes(version)) ?? null;
 }
 
 /** The operator-facing failure text for a compromised tool. Pure. */
@@ -137,12 +139,14 @@ interface ToolchainIntegrity {
  * one poisoning the other's cache.
  */
 export function createToolchainIntegrity(options: ToolchainIntegrityOptions): ToolchainIntegrity {
-  // Cache: one `--version` probe per tool per gate, not per scanned root.
+  // Cache: one `--version` probe per tool per gate, not per scanned root. only a version is
+  // served from it: a miss (absent, or nothing recognisable) is probed again, so a tool
+  // installed after the first probe is still checked. a miss stays recorded for provenance.
   const probed = new Map<string, string | null>();
 
   function detectToolVersion(tool: string, cwd: string): string | null {
-    const cached = probed.get(tool);
-    if (cached !== undefined) return cached;
+    const cached = probed.get(tool) ?? null;
+    if (cached !== null) return cached;
     const r = options.probe(tool, ["--version"], cwd);
     const version = r.missing ? null : parseToolVersion(`${r.stdout}\n${r.stderr}`);
     probed.set(tool, version);

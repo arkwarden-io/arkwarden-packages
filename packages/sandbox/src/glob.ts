@@ -9,8 +9,12 @@
  *
  * That embedding is also why the two must never diverge: the push-time gates and
  * the write-time gates decide against the same globs, and a subtly different
- * matcher on either side is a hole rather than a cosmetic difference.
+ * matcher on either side is a hole rather than a cosmetic difference. The path handling
+ * around the compiler (normalisation, deny-list case, symlink resolution) has one definition
+ * too, in `pathMatch.ts`, and is embedded the same way.
  */
+
+import { denyMatchesGlob, matchesAnyGlob, normalizeRelativePath } from "./pathMatch.ts";
 
 /**
  * Compile a glob to an anchored RegExp. Supports `**` (any path segments,
@@ -25,8 +29,19 @@
  *
  * Every regex metacharacter is escaped, so a hostile pattern cannot smuggle
  * alternation or quantifiers into the compiled matcher.
+ *
+ * The returned RegExp is built from that pattern (its `source` reads as before) but
+ * its `test` does not run it. A backtracking engine takes polynomial time on a glob
+ * with several wildcards (`*a*a*a*a*a*b`, `**\/**\/**\/x`) and a path that nearly
+ * matches, and a glob is read from a repository's own configuration. `test` instead
+ * walks the same tokens once per character, keeping every position that could still
+ * match, so it takes time proportional to path length times glob length whatever the
+ * wildcards. Only `test` is promised; `exec`, `match` and `replace` still run the engine.
  */
 export function globToRegex(glob: string): RegExp {
+  // one entry per matcher: a literal character, "?" (one char but /), "*" (any run but /),
+  // "**" (any run) or "**/" (any leading directories, or none)
+  const tokens: string[] = [];
   let re = "";
   for (let i = 0; i < glob.length; i++) {
     const c = glob[i]!;
@@ -34,77 +49,108 @@ export function globToRegex(glob: string): RegExp {
       if (glob[i + 1] === "*") {
         if (glob[i + 2] === "/") {
           re += "(?:[\\s\\S]*/)?";
+          tokens.push("**/");
           i += 2;
         } else {
           re += "[\\s\\S]*";
+          tokens.push("**");
           i += 1;
         }
       } else {
         re += "[^/]*";
+        tokens.push("*");
       }
     } else if (c === "?") {
       re += "[^/]";
+      tokens.push("?");
       // biome-ignore lint/suspicious/noTemplateCurlyInString: literal regex metacharacters, not a template interpolation
     } else if (".+^${}()|[]\\".includes(c)) {
       re += `\\${c}`;
+      tokens.push(`=${c}`);
     } else {
       re += c;
+      tokens.push(`=${c}`);
     }
   }
-  return new RegExp(`^${re}$`);
-}
-
-/**
- * Windows separators to `/`, then empty and `.` segments dropped and `..` folded
- * (`modules/../prod/main.tf` and `modules//../prod/main.tf` are both `prod/main.tf`), so
- * a path cannot dodge a deny glob by spelling its directory the long way round.
- *
- * Returns null when a `..` has nothing left to climb out of (`../x`, `a/../../x`, and
- * `/../x` at the root of an absolute path): the path escapes its root, so it names
- * nothing a repo-relative glob could describe and matches no glob at all. A `..` never
- * pops the root or an empty segment, which would turn an escape into an in-tree path.
- * An absolute path keeps its leading `/`, so it never matches a relative glob either.
- */
-function normalizeRelativePath(path: string): string | null {
-  const slashed = path.replace(/\\/g, "/");
-  const out: string[] = [];
-  for (const part of slashed.split("/")) {
-    if (part === "" || part === ".") continue;
-    if (part === "..") {
-      if (out.length === 0) return null;
-      out.pop();
-    } else {
-      out.push(part);
+  const size = tokens.length;
+  // `at[i]`: token i is the next to match. `inside[i]`: the "**/" token i has taken some
+  // characters and has not yet taken its closing "/".
+  let at = new Uint8Array(size + 1);
+  let inside = new Uint8Array(size + 1);
+  let nextAt = new Uint8Array(size + 1);
+  let nextInside = new Uint8Array(size + 1);
+  // a token that may match nothing hands its position on, and "**/" may start taking characters
+  const settle = () => {
+    for (let i = 0; i < size; i++) {
+      if (at[i] === 0) continue;
+      const token = tokens[i]!;
+      if (token === "**/") {
+        inside[i] = 1;
+        at[i + 1] = 1;
+      } else if (token === "*" || token === "**") {
+        at[i + 1] = 1;
+      }
+    }
+  };
+  class LinearGlob extends RegExp {
+    override test(input: string): boolean {
+      const text = String(input);
+      at.fill(0);
+      inside.fill(0);
+      at[0] = 1;
+      settle();
+      for (let k = 0; k < text.length; k++) {
+        const ch = text[k]!;
+        nextAt.fill(0);
+        nextInside.fill(0);
+        for (let i = 0; i < size; i++) {
+          if (inside[i] === 1) {
+            nextInside[i] = 1;
+            if (ch === "/") nextAt[i + 1] = 1;
+          }
+          if (at[i] === 0) continue;
+          const token = tokens[i]!;
+          if (token === "**") nextAt[i] = 1;
+          else if (token === "*") {
+            if (ch !== "/") nextAt[i] = 1;
+          } else if (token === "?") {
+            if (ch !== "/") nextAt[i + 1] = 1;
+          } else if (token !== "**/" && token[1] === ch) {
+            nextAt[i + 1] = 1;
+          }
+        }
+        [at, nextAt] = [nextAt, at];
+        [inside, nextInside] = [nextInside, inside];
+        settle();
+      }
+      return at[size] === 1;
     }
   }
-  const joined = out.join("/");
-  const trailing = joined !== "" && slashed.endsWith("/") ? "/" : "";
-  return (slashed.startsWith("/") ? "/" : "") + joined + trailing;
+  return new LinearGlob(`^${re}$`);
 }
 
 /**
  * Whether `path` matches any glob. Normalises Windows separators, `./`, empty and `..`
- * segments; a path that escapes its root (`../x`, `/../x`) matches nothing.
+ * segments (`normalizeRelativePath`); a path that escapes its root (`../x`, `/../x`)
+ * matches nothing.
  */
 export function isPathAllowed(path: string, globs: string[]): boolean {
   const normalized = normalizeRelativePath(path);
   if (normalized === null) return false;
-  return globs.some((g) => globToRegex(g).test(normalized));
+  return matchesAnyGlob(normalized, globs, globToRegex);
 }
 
 /**
  * Deny-list membership: `isPathAllowed`, and also case-insensitively. macOS and Windows
  * resolve `PROD/main.tf` and `prod/main.tf` to the same file, so a case variant must not
- * slip past a protected-paths list. The write gate applies the same rule to its own copy
- * of the lists. Use this for every deny list, and `isPathAllowed` for allow lists, where
+ * slip past a protected-paths list. The write gate embeds the same `denyMatchesGlob` for its
+ * own lists. Use this for every deny list, and `isPathAllowed` for allow lists, where
  * failing closed on a case difference is an inconvenience rather than a hole.
  */
 export function isPathDenied(path: string, globs: string[]): boolean {
-  if (isPathAllowed(path, globs)) return true;
   const normalized = normalizeRelativePath(path);
   if (normalized === null) return false;
-  const lower = normalized.toLowerCase();
-  return globs.some((g) => globToRegex(g.toLowerCase()).test(lower));
+  return denyMatchesGlob(normalized, globs, globToRegex);
 }
 
 /**
@@ -116,6 +162,26 @@ export function isPathDenied(path: string, globs: string[]): boolean {
  * nothing and nothing says so. A consumer should reject or warn with this when it loads its
  * lists. Pure.
  */
+// Well-known files that have no extension: an exact protected path, not a directory spelled
+// without its slash. Compared case-insensitively on the last segment.
+const EXTENSIONLESS_FILES = new Set([
+  "brewfile",
+  "codeowners",
+  "dockerfile",
+  "gemfile",
+  "jenkinsfile",
+  "justfile",
+  "license",
+  "makefile",
+  "notice",
+  "owners",
+  "pipfile",
+  "procfile",
+  "rakefile",
+  "readme",
+  "vagrantfile",
+]);
+
 export function validateGlob(glob: string): string | null {
   if (glob === "") return "is empty and matches only the empty path";
   if (glob.startsWith("!"))
@@ -126,7 +192,12 @@ export function validateGlob(glob: string): string | null {
     return "uses brackets: character classes are not supported, `[` and `]` match themselves";
   if (glob.endsWith("/"))
     return "ends in `/`: it matches no file, write `dir/**` to cover a directory";
-  if (!/[*?]/.test(glob) && !/\.[A-Za-z0-9]+$/.test(glob.split("/").pop() ?? ""))
+  const last = glob.split("/").pop() ?? "";
+  if (
+    !/[*?]/.test(glob) &&
+    !/\.[A-Za-z0-9]+$/.test(last) &&
+    !EXTENSIONLESS_FILES.has(last.toLowerCase())
+  )
     return "has no wildcard and no file extension, so it names one path: write `dir/**` to cover a directory";
   return null;
 }

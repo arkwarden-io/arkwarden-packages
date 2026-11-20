@@ -50,3 +50,11 @@ implementations to hold together.
 the product speaks. The Cloud's copy previously hard-coded both; the theme list
 in particular was a *third* hand-synced pair whose own comment admitted it
 "mirrors the ENGINE's `THEME_TO_NIST` keys".
+
+## Breaking changes in the next release
+
+These changes were committed as `fix` or `feat` and break callers; they ship together in the next release of `@infraweaver-io/policy-spec`.
+
+- `buildFixtures` adds an `"empty"` fixture kind for `non_empty`, and `SelfTestReport.cases` has one more row. An exhaustive switch on the fixture kind, or a test that counts cases, needs updating.
+- `non_empty` with `when_absent: compliant` now violates on `[]` (and on a nested empty list); saved rules that relied on the old result change verdict.
+- `matches` patterns that use syntax RE2 reads differently from JavaScript (lookaround, backreferences, `\p{..}`, `\A`, POSIX classes) are refused by `validateSpec`.

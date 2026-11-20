@@ -113,6 +113,14 @@ export const DEFAULT_MAX_RETAINED_BYTES = 8 * 1024 * 1024;
 
 /** How long a child gets to act on SIGTERM before it is sent SIGKILL. */
 const SIGKILL_GRACE_MS = 5000;
+/**
+ * How long the output streams get to drain after a child that was killed (timeout, idle, abort)
+ * has exited. `close` waits for every holder of the pipe, and a grandchild that outlives the
+ * child (a background `sleep`, a daemon the child started) keeps it open for as long as it
+ * likes — so the promise would stay pending long after the kill. Past this window the streams
+ * are destroyed and the call settles on the exit.
+ */
+const KILLED_DRAIN_MS = 250;
 
 export interface SpawnOptions {
   cmd: string;
@@ -153,6 +161,9 @@ export interface SpawnOptions {
   // and `child.on("close")` never fires — producing zombie runs that hang until
   // the CI job timeout.
   killGroup?: boolean;
+  // how long a child gets to act on SIGTERM before SIGKILL (default SIGKILL_GRACE_MS, 5 s).
+  // a seam for tests, so a child that ignores SIGTERM does not cost five real seconds.
+  killGraceMs?: number;
   retain?: RetainMode;
   maxRetainedBytes?: number;
 }
@@ -286,7 +297,7 @@ export async function spawn(options: SpawnOptions): Promise<SpawnResult> {
       if (sigkillEscalatorId) return;
       sigkillEscalatorId = setTimeout(() => {
         if (!hasExited) killSelf("SIGKILL");
-      }, SIGKILL_GRACE_MS);
+      }, options.killGraceMs ?? SIGKILL_GRACE_MS);
     };
     let activityCheckIntervalId: NodeJS.Timeout | undefined;
     let isTimedOut = false;
@@ -432,7 +443,15 @@ export async function spawn(options: SpawnOptions): Promise<SpawnResult> {
       }
     }
 
-    child.on("close", (exitCode, signal) => {
+    let settled = false;
+    let drainTimerId: NodeJS.Timeout | undefined;
+
+    // the settle path shared by `close` (every stream ended) and, for a child that was killed, a
+    // short drain after `exit`. Runs once.
+    const settleFromExit = (exitCode: number | null, signal: NodeJS.Signals | null): void => {
+      if (settled) return;
+      settled = true;
+      if (drainTimerId) clearTimeout(drainTimerId);
       const durationMs = performance.now() - startTime;
 
       hasExited = true;
@@ -499,9 +518,28 @@ export async function spawn(options: SpawnOptions): Promise<SpawnResult> {
         exitCode: resolvedExitCode,
         durationMs,
       });
+    };
+
+    child.on("close", settleFromExit);
+
+    // `close` needs the pipes closed as well as the process gone. After a kill we have decided the
+    // child is finished, so do not let a grandchild that kept a pipe open hold the promise: give
+    // the buffered output a moment to arrive, then destroy the streams and settle.
+    child.on("exit", (exitCode, signal) => {
+      hasExited = true;
+      if (settled || drainTimerId) return;
+      if (!isTimedOut && !isActivityTimedOut && !abortReason) return;
+      drainTimerId = setTimeout(() => {
+        child.stdout?.destroy();
+        child.stderr?.destroy();
+        settleFromExit(exitCode, signal);
+      }, KILLED_DRAIN_MS);
     });
 
     child.on("error", (error) => {
+      if (settled) return;
+      settled = true;
+      if (drainTimerId) clearTimeout(drainTimerId);
       const durationMs = performance.now() - startTime;
 
       hasExited = true;

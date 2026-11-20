@@ -299,14 +299,14 @@ describe("ensurePackageManager", () => {
     expect(warningMock).toHaveBeenCalledWith(expect.stringContaining("corepack enable failed"));
   });
 
-  it("returns false when corepack prepare fails, after prepending binDir to PATH", async () => {
+  it("returns false when corepack prepare fails, leaving PATH alone", async () => {
     process.env.PATH = "/usr/bin";
     spawnMock
       .mockResolvedValueOnce(spawnResult({ stdout: "10.0.0\n" })) // wrong version active
       .mockResolvedValueOnce(spawnResult()) // enable ok
       .mockResolvedValueOnce(spawnResult({ exitCode: 1, stderr: "" })); // prepare fails
     await expect(ensure()).resolves.toBe(false);
-    expect(process.env.PATH).toBe(`${binDir}${delimiter}/usr/bin`);
+    expect(process.env.PATH).toBe("/usr/bin");
     expect(warningMock).toHaveBeenCalledWith(expect.stringContaining("(empty)"));
   });
 
@@ -362,13 +362,46 @@ describe("ensurePackageManager", () => {
     expect(spawnMock.mock.calls[0]?.[0]).toMatchObject({ cmd: "corepack" });
   });
 
-  it("returns true but warns when PATH still resolves to another version", async () => {
+  it("puts the shim dir first on PATH once the pin resolves", async () => {
+    process.env.PATH = "/usr/bin";
+    spawnMock
+      .mockResolvedValueOnce(spawnResult({ exitCode: 1 })) // not on PATH yet
+      .mockResolvedValueOnce(spawnResult()) // enable ok
+      .mockResolvedValueOnce(spawnResult()) // prepare ok
+      .mockResolvedValueOnce(spawnResult({ stdout: "11.1.1\n" })); // verify
+    await expect(ensure()).resolves.toBe(true);
+    expect(process.env.PATH).toBe(`${binDir}${delimiter}/usr/bin`);
+  });
+
+  it("returns false and restores PATH when it still resolves to another version", async () => {
+    process.env.PATH = "/usr/bin";
     spawnMock
       .mockResolvedValueOnce(spawnResult({ exitCode: 1 })) // not on PATH yet
       .mockResolvedValueOnce(spawnResult()) // enable ok
       .mockResolvedValueOnce(spawnResult()) // prepare ok
       .mockResolvedValueOnce(spawnResult({ exitCode: 1 })); // verify fails → null
-    await expect(ensure()).resolves.toBe(true);
+    await expect(ensure()).resolves.toBe(false);
+    expect(process.env.PATH).toBe("/usr/bin");
     expect(warningMock).toHaveBeenCalledWith(expect.stringContaining("(missing)"));
+  });
+
+  it("gives corepack the proxy and CA settings of the host", async () => {
+    vi.stubEnv("HTTPS_PROXY", "http://proxy.test:3128");
+    vi.stubEnv("SSL_CERT_FILE", "/etc/ca.pem");
+    try {
+      spawnMock
+        .mockResolvedValueOnce(spawnResult({ exitCode: 1 })) // not on PATH yet
+        .mockResolvedValueOnce(spawnResult()) // enable ok
+        .mockResolvedValueOnce(spawnResult()) // prepare ok
+        .mockResolvedValueOnce(spawnResult({ stdout: "11.1.1\n" })); // verify
+      await ensure();
+      const prepare = spawnMock.mock.calls.find((c) => c[0].args[0] === "prepare")?.[0];
+      expect(prepare?.env).toMatchObject({
+        HTTPS_PROXY: "http://proxy.test:3128",
+        SSL_CERT_FILE: "/etc/ca.pem",
+      });
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

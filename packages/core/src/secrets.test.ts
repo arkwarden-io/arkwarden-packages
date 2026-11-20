@@ -306,3 +306,50 @@ describe("the runner's command files are not passed to children", () => {
     expect(filterEnv().GITHUB_STEP_SUMMARY).toBe("/runner/summary");
   });
 });
+
+describe("names and values the first two passes still missed", () => {
+  it("reads a hyphen in a name as the separator the patterns want", () => {
+    for (const name of [
+      "INPUT_GITHUB-TOKEN",
+      "INPUT_ANTHROPIC-API-KEY",
+      "input_db-password",
+      "INPUT_SIGNING-KEY",
+    ]) {
+      expect(isSensitiveEnvName(name), name).toBe(true);
+    }
+  });
+
+  it("flags SECRET_KEY_BASE and the plural bare names", () => {
+    for (const name of ["SECRET_KEY_BASE", "TOKENS", "SECRETS"]) {
+      expect(isSensitiveEnvName(name), name).toBe(true);
+    }
+  });
+
+  it("still passes names that merely contain a credential word", () => {
+    for (const name of ["INPUT_NODE-VERSION", "INPUT_FETCH-DEPTH", "KEY_ID", "DB_PASSWORD_FILE"]) {
+      expect(isSensitiveEnvName(name), name).toBe(false);
+    }
+  });
+
+  it("flags a token that is the whole userinfo, and a credential in a query string", () => {
+    for (const value of [
+      "https://abcdefghijklmnop1234567890@dev.azure.com/org",
+      "jdbc:postgresql://h/db?user=u&password=pw",
+      "https://h/p?token=abc123",
+      "https://x.blob.core.windows.net/c?sv=1&sig=abc%2Fdef",
+    ]) {
+      expect(hasCredentialInValue(value), value).toBe(true);
+    }
+  });
+
+  it("does not flag a plain user name or a harmless query", () => {
+    for (const value of [
+      "ssh://git@github.com/o/r",
+      "https://deploy-bot-account-xx@host/x",
+      "https://h/p?page=2&tokens_used=5",
+      "https://h/p?signature_version=2",
+    ]) {
+      expect(hasCredentialInValue(value), value).toBe(false);
+    }
+  });
+});

@@ -26,6 +26,7 @@
  * crosswalk's, because those are the same vocabularies the rest of the product
  * speaks.
  */
+import { createContext, Script } from "node:vm";
 import { CROSSWALK_THEMES, isCrosswalkTheme } from "@infraweaver-io/crosswalk/themes";
 import { SEVERITIES, type Severity } from "@infraweaver-io/report-contract/enums";
 
@@ -108,12 +109,18 @@ export interface PolicyRuleSpec {
  * the engine's: a route worker is shared, so one such pattern stops serving
  * every tenant it is handling, not one Action run.
  *
- * MITIGATION, NOT PROOF. Whether an arbitrary pattern backtracks catastrophically
- * is not a question a syntactic check settles. What this refuses is the CONSTRUCT
- * every practical ReDoS is built from — a quantified group whose body itself
- * repeats or alternates — at AUTHORING time, where the author is told and can
- * write something else. The subject cap bounds the fuel for anything that slips
- * past; it does not make an exponential pattern linear.
+ * NOT A PROOF, SO A BUDGET. Whether an arbitrary pattern backtracks catastrophically
+ * is not a question a syntactic check settles (`^.*.*.*.*x$` has no group at all), and
+ * every static rule written for it has had a bypass. Two layers instead:
+ *  1. A small, sound structural refusal at AUTHORING time, where the author is told and can
+ *     write something else: a quantified group whose body itself repeats or alternates, or
+ *     that is repeated more than once over an unbounded quantifier (`(a+)+`, `(.*a){12}`).
+ *  2. EVERY evaluation of a pattern in this module — the self-test and `valueSatisfies` —
+ *     runs in a `node:vm` context under a hard time budget ({@link MATCH_BUDGET_MS}), which
+ *     V8 enforces by interrupting the running regex. A pattern that exceeds it is refused
+ *     ("too slow to evaluate"), remembered, and not run again. Enforcement itself is RE2
+ *     and linear; this budget protects the JavaScript side, which has no time limit.
+ * The pattern length (512) and the subject length (4096) are capped as well.
  *
  * MIRRORED in the engine (infraweaver-action `src/mcp/terraform/policyAuthor.ts`
  * `rejectUnsafePattern`) and pinned from both sides by
@@ -128,10 +135,18 @@ export const MAX_MATCH_SUBJECT = 4096;
 /** An escape that means the same thing in a JavaScript regex and in RE2. */
 const SHARED_ESCAPE = /[dDsSwWtnrfv]/;
 
-/** `{n}`, `{n,}` or `{n,m}` at the start of `rest`: whether it is a quantifier, and whether it has a comma. */
-function braceQuantifier(rest: string): { length: number; ranged: boolean } | null {
-  const m = /^\{\d+(,\d*)?\}/.exec(rest);
-  return m ? { length: m[0].length, ranged: m[1] !== undefined } : null;
+/**
+ * `{n}`, `{n,}` or `{n,m}` at the start of `rest`: whether it is a quantifier, whether it has a
+ * comma, whether it has no upper bound, and its largest count.
+ */
+function braceQuantifier(
+  rest: string,
+): { length: number; ranged: boolean; unbounded: boolean; min: number; max: number } | null {
+  const m = /^\{(\d+)(,(\d*))?\}/.exec(rest);
+  if (!m) return null;
+  const unbounded = m[2] !== undefined && m[3] === "";
+  const max = unbounded ? Number.POSITIVE_INFINITY : Number(m[3] || m[1]);
+  return { length: m[0].length, ranged: m[2] !== undefined, unbounded, min: Number(m[1]), max };
 }
 
 type PatternScan = {
@@ -170,12 +185,27 @@ function scanPattern(pattern: string): PatternScan {
   const flag = (why: string) => {
     notRe2 ??= why;
   };
-  const groups: { repeats: boolean }[] = [];
+  const groups: { repeats: boolean; unbounded: boolean }[] = [];
   const markRepeating = () => {
     const top = groups[groups.length - 1];
     if (top) top.repeats = true;
   };
+  const markUnbounded = () => {
+    const top = groups[groups.length - 1];
+    if (top) top.unbounded = true;
+  };
   let inClass = false;
+  let classStart = 0;
+  // RE2 refuses a repeat count over 1000, and a repeat of a repeat over 1000 in all
+  const MAX_RE2_REPEAT = 1000;
+  const repeatCounts: number[] = [1];
+  const countRepeat = (brace: { min: number; max: number }, nested: number): void => {
+    const count = Number.isFinite(brace.max) ? brace.max : brace.min;
+    if (count * nested > MAX_RE2_REPEAT)
+      flag(
+        `a repeat count over ${MAX_RE2_REPEAT} (RE2 refuses it, so the rule would not compile there)`,
+      );
+  };
 
   for (let i = 0; i < pattern.length; i++) {
     const c = pattern[i] as string;
@@ -191,6 +221,13 @@ function scanPattern(pattern: string): PatternScan {
       } else if (/[A-Za-z]/.test(e) && !SHARED_ESCAPE.test(e)) {
         flag(`\\${e} (RE2 and JavaScript read it differently or not at all)`);
       }
+      // JavaScript reads `[\s-a]` as three members and RE2 as an invalid range
+      if (inClass && /[dDsSwW]/.test(e)) {
+        const afterHyphen = pattern[i + 2] === "-" && pattern[i + 3] !== "]";
+        const beforeHyphen = pattern[i - 1] === "-" && i - 1 > classStart + 1;
+        if (afterHyphen || beforeHyphen)
+          flag(`a class escape next to a hyphen in a character class`);
+      }
       i++; // the escaped character is never syntax
       continue;
     }
@@ -201,6 +238,7 @@ function scanPattern(pattern: string): PatternScan {
     }
     if (c === "[") {
       inClass = true;
+      classStart = i;
       const first = pattern[i + 1] === "^" ? pattern[i + 2] : pattern[i + 1];
       if (first === "]") flag("an empty character class ([] or [^])");
     } else if (c === "(") {
@@ -211,20 +249,43 @@ function scanPattern(pattern: string): PatternScan {
           flag(`lookbehind (?<${pattern[i + 3]}`);
         i++; // the `?` introduces the group; it is not a quantifier
       }
-      groups.push({ repeats: false });
+      groups.push({ repeats: false, unbounded: false });
+      repeatCounts.push(1);
     } else if (c === ")") {
       const group = groups.pop();
+      const inner = repeatCounts.pop() ?? 1;
       const rest = pattern.slice(i + 1).trimStart();
       const brace = braceQuantifier(rest);
-      const unbounded = rest[0] === "*" || rest[0] === "+" || brace?.ranged === true;
-      // `){n,m}` is refused even over a plain body, as it always was.
-      if (group && (unbounded && group.repeats ? true : brace?.ranged === true))
-        nestedRepeat = true;
+      if (brace) countRepeat(brace, inner);
+      const here = brace ? (Number.isFinite(brace.max) ? brace.max : brace.min) * inner : inner;
+      repeatCounts[repeatCounts.length - 1] = Math.max(
+        repeatCounts[repeatCounts.length - 1] ?? 1,
+        here,
+      );
+      const unbounded =
+        rest[0] === "*" || rest[0] === "+" || (brace?.ranged === true && brace.unbounded);
+      const repeated = unbounded || (brace?.ranged ?? false) || (brace !== null && brace.max > 1);
+      // `){n,m}` is refused even over a plain body, as it always was. So is a group repeated
+      // more than once over an unbounded quantifier, whatever the count: `(.*a){12}`.
+      if (group && ((unbounded && group.repeats) || brace?.ranged === true)) nestedRepeat = true;
+      if (group?.unbounded && repeated) nestedRepeat = true;
       if (group?.repeats || unbounded) markRepeating();
+      if (group?.unbounded || unbounded) markUnbounded();
     } else if (c === "*" || c === "+" || c === "|") {
       markRepeating();
+      if (c !== "|") markUnbounded();
     } else if (c === "{") {
-      if (braceQuantifier(pattern.slice(i))) markRepeating();
+      const brace = braceQuantifier(pattern.slice(i));
+      if (brace) {
+        countRepeat(brace, 1);
+        const top = repeatCounts.length - 1;
+        repeatCounts[top] = Math.max(
+          repeatCounts[top] ?? 1,
+          Number.isFinite(brace.max) ? brace.max : brace.min,
+        );
+        markRepeating();
+        if (brace.unbounded) markUnbounded();
+      }
     }
   }
   return { notRe2, nestedRepeat };
@@ -253,6 +314,54 @@ export function rejectUnsafePattern(pattern: string): string | null {
     );
   return null;
 }
+
+/**
+ * Longest a single `matches` evaluation may run. A real pattern over a value of at most
+ * {@link MAX_MATCH_SUBJECT} characters takes microseconds; this is the line between "slow" and
+ * "an attack", and it is loose enough that a loaded CI worker does not trip it.
+ */
+const MATCH_BUDGET_MS = 100;
+// One context for every evaluation. Creating one costs about as much as a few thousand tests,
+// and the script only reads two globals that are reset after each call.
+const matchContext = createContext({ re: null as RegExp | null, subject: "" });
+const matchScript = new Script("re.test(subject)");
+
+/** Run `re.test(subject)` under the budget: the answer, or "slow" when V8 had to interrupt it. */
+function testWithinBudget(re: RegExp, subject: string): boolean | "slow" {
+  matchContext.re = re;
+  matchContext.subject = subject;
+  try {
+    return matchScript.runInContext(matchContext, { timeout: MATCH_BUDGET_MS }) as boolean;
+  } catch {
+    // the timeout, or anything else that stops the test from finishing (a stack overflow from
+    // deep backtracking): the pattern cannot be evaluated here, which is the same refusal
+    return "slow";
+  } finally {
+    matchContext.re = null;
+    matchContext.subject = "";
+  }
+}
+
+/** Patterns that exceeded the budget, so a rule with one costs a single timeout, not one per value. */
+const slowPatterns = new Set<string>();
+
+/** Whether `pattern` matches `value`; false for an unsafe pattern; "slow" past the budget. */
+function matchWithinBudget(pattern: string, value: string): boolean | "slow" {
+  if (slowPatterns.has(pattern)) return "slow";
+  const re = compiledPattern(pattern);
+  if (!re) return false;
+  const outcome = testWithinBudget(
+    re,
+    value.length > MAX_MATCH_SUBJECT ? value.slice(0, MAX_MATCH_SUBJECT) : value,
+  );
+  if (outcome === "slow") {
+    if (slowPatterns.size >= MAX_CACHED_PATTERNS) slowPatterns.clear();
+    slowPatterns.add(pattern);
+  }
+  return outcome;
+}
+
+const SLOW_PATTERN_MESSAGE = `operator 'matches' pattern is too slow to evaluate (over ${MATCH_BUDGET_MS} ms on one value) — simplify it: avoid repeats that overlap, such as \`.*.*\`, and anchor it with ^`;
 
 /** Compiled `matches` patterns, keyed by source — `valueSatisfies` runs once per
  *  resolved value and recompiling for each was pure waste. */
@@ -336,6 +445,12 @@ export function validateSpec(spec: PolicyRuleSpec): string[] {
       else {
         const unsafe = rejectUnsafePattern(v);
         if (unsafe) errs.push(unsafe);
+        else if (
+          [spec.example_compliant, spec.example_violating].some(
+            (example) => typeof example === "string" && matchWithinBudget(v, example) === "slow",
+          )
+        )
+          errs.push(SLOW_PATTERN_MESSAGE);
       }
       // No fixture value can be derived from an arbitrary pattern, so the author
       // supplies both sides — otherwise the vacuity check would be guesswork.
@@ -423,13 +538,11 @@ export function valueSatisfies(spec: PolicyRuleSpec, value: unknown): boolean {
       return value === false;
     case "matches": {
       if (typeof value !== "string" || typeof v !== "string") return false;
-      const re = compiledPattern(v);
-      // A pattern that failed the safety check evaluates to "not satisfied",
-      // which for `matches` means VIOLATING — the rule fires and a human reads
-      // it. Treating it as satisfied would let an unsafe pattern pass everything,
+      // A pattern that failed the safety check, or ran out of its time budget, evaluates to
+      // "not satisfied", which for `matches` means VIOLATING — the rule fires and a human
+      // reads it. Treating it as satisfied would let an unsafe pattern pass everything,
       // which is the vacuous rule this module refuses on principle.
-      if (!re) return false;
-      return re.test(value.length > MAX_MATCH_SUBJECT ? value.slice(0, MAX_MATCH_SUBJECT) : value);
+      return matchWithinBudget(v, value) === true;
     }
     case "gte":
       return typeof value === "number" && typeof v === "number" && value >= v;
@@ -463,6 +576,8 @@ export function evaluateSpec(spec: PolicyRuleSpec, values: unknown): SpecVerdict
         };
   }
   const bad = resolved.filter((v) => !valueSatisfies(spec, v));
+  if (bad.length > 0 && spec.operator === "matches" && slowPatterns.has(spec.value as string))
+    return { violates: true, reason: SLOW_PATTERN_MESSAGE };
   if (bad.length === 0)
     return {
       violates: false,
@@ -476,25 +591,38 @@ export function evaluateSpec(spec: PolicyRuleSpec, values: unknown): SpecVerdict
   };
 }
 
-/** A sentinel no real configuration produces. Distinctive on purpose: if it ever
- *  appears in a customer's plan output, something generated has leaked. */
-const SENTINEL = "__infraweaver_fixture_noncompliant__";
+/**
+ * The two generated string values a fixture uses where the spec names none. A host puts its
+ * own brand in them so a leaked one is traceable to it (a plan or a policy test that carries
+ * one in a customer's repository is something generated that should not have been).
+ */
+export type FixtureValues = {
+  /** A value no real configuration produces. Distinctive on purpose: if it ever
+   *  appears in a customer's plan output, something generated has leaked. */
+  sentinel?: string;
+  /** A value that is set and satisfies nothing in particular (for `present`, `non_empty`, `absent`). */
+  placeholder?: string;
+};
 
-function compliantValue(spec: PolicyRuleSpec): PolicyScalar {
+const DEFAULT_SENTINEL = "__policy_fixture_noncompliant__";
+const DEFAULT_PLACEHOLDER = "policy-fixture-value";
+
+function compliantValue(spec: PolicyRuleSpec, values: FixtureValues): PolicyScalar {
+  const sentinel = values.sentinel ?? DEFAULT_SENTINEL;
   if (spec.example_compliant !== undefined) return spec.example_compliant;
   const v = spec.value;
   switch (spec.operator) {
     case "equals":
       return v as PolicyScalar;
     case "not_equals":
-      return SENTINEL;
+      return sentinel;
     case "in":
       return (v as PolicyScalar[])[0] as PolicyScalar;
     case "not_in":
-      return SENTINEL;
+      return sentinel;
     case "present":
     case "non_empty":
-      return "infraweaver-fixture-value";
+      return values.placeholder ?? DEFAULT_PLACEHOLDER;
     case "is_true":
       return true;
     case "is_false":
@@ -503,26 +631,27 @@ function compliantValue(spec: PolicyRuleSpec): PolicyScalar {
     case "lte":
       return v as number;
     default:
-      return SENTINEL;
+      return sentinel;
   }
 }
 
-function violatingValue(spec: PolicyRuleSpec): PolicyScalar {
+function violatingValue(spec: PolicyRuleSpec, values: FixtureValues): PolicyScalar {
+  const sentinel = values.sentinel ?? DEFAULT_SENTINEL;
   if (spec.example_violating !== undefined) return spec.example_violating;
   const v = spec.value;
   switch (spec.operator) {
     case "equals":
-      return SENTINEL;
+      return sentinel;
     case "not_equals":
       return v as PolicyScalar;
     case "in":
-      return SENTINEL;
+      return sentinel;
     case "not_in":
       return (v as PolicyScalar[])[0] as PolicyScalar;
     case "present":
-      return SENTINEL;
+      return sentinel;
     case "absent":
-      return "infraweaver-fixture-value";
+      return values.placeholder ?? DEFAULT_PLACEHOLDER;
     case "is_true":
       return false;
     case "is_false":
@@ -534,7 +663,7 @@ function violatingValue(spec: PolicyRuleSpec): PolicyScalar {
     case "non_empty":
       return "";
     default:
-      return SENTINEL;
+      return sentinel;
   }
 }
 
@@ -559,15 +688,18 @@ type PolicyFixture = {
  * one a hand-written policy most often gets wrong. `empty` is its neighbour for
  * `non_empty`: the list IS there, with nothing in it, and must fail whatever
  * `when_absent` says — the one input the rule was written for.
+ *
+ * `values` names the generated strings; without it they are brand-neutral
+ * (`__policy_fixture_noncompliant__`, `policy-fixture-value`).
  */
-export function buildFixtures(spec: PolicyRuleSpec): PolicyFixture[] {
+export function buildFixtures(spec: PolicyRuleSpec, values: FixtureValues = {}): PolicyFixture[] {
   const fixtures: PolicyFixture[] = [];
   // `absent` as an OPERATOR means "must not be set" — no present value can
   // satisfy it, so there is no compliant-value fixture.
   if (spec.operator !== "absent") {
     fixtures.push({
       kind: "compliant",
-      values: nestValue(spec.attribute, compliantValue(spec)),
+      values: nestValue(spec.attribute, compliantValue(spec, values)),
       expect_violation: false,
     });
   }
@@ -576,7 +708,7 @@ export function buildFixtures(spec: PolicyRuleSpec): PolicyFixture[] {
   if (spec.operator !== "present") {
     fixtures.push({
       kind: "violating",
-      values: nestValue(spec.attribute, violatingValue(spec)),
+      values: nestValue(spec.attribute, violatingValue(spec, values)),
       expect_violation: true,
     });
   }

@@ -53,6 +53,26 @@ describe("normalizeEnv: process.env state contract", () => {
     expect(process.env.NODE_ENV).toBe("production\n");
   });
 
+  it.skipIf(process.platform === "win32")(
+    "keeps the case of names that are not sensitive, as curl and npm read them",
+    () => {
+      process.env.http_proxy = "http://proxy.test:3128";
+      process.env.no_proxy = "localhost";
+      process.env.ImageOS = "ubuntu24";
+      try {
+        normalizeEnv();
+        expect(process.env.http_proxy).toBe("http://proxy.test:3128");
+        expect(process.env.no_proxy).toBe("localhost");
+        expect(process.env.HTTP_PROXY).toBeUndefined();
+        expect(process.env.ImageOS).toBe("ubuntu24");
+      } finally {
+        delete process.env.http_proxy;
+        delete process.env.no_proxy;
+        delete process.env.ImageOS;
+      }
+    },
+  );
+
   // POSIX-only: Windows process.env is case-insensitive, so `anthropic_api_key`
   // and `ANTHROPIC_API_KEY` are the same key and the lower→UPPER canonicalisation
   // this asserts can't be observed. The behaviour ships and is exercised on Linux CI.

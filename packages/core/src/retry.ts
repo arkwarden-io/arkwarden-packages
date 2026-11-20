@@ -116,11 +116,29 @@ export function parseRetryAfter(value: string | null | undefined): number | unde
 // Statuses worth retrying: rate-limit (429) + transient server errors (502/503/504).
 const RETRYABLE_STATUSES = new Set([429, 502, 503, 504]);
 
-// A status in a MESSAGE counts only when it reads as one: `HTTP 502`, `status: 503`, or the code
-// with its reason phrase. A bare number is not enough, because "PR #502 not found" and "line
-// 429 of the plan" are not server errors and used to be retried.
-const RETRYABLE_MESSAGE =
-  /\b(?:HTTP|status(?: code)?)[\s:=/.\d]*?\b(?:429|502|503|504)\b|\b(?:429 Too Many Requests|502 Bad Gateway|503 Service Unavailable|504 Gateway Time-?out)\b/i;
+// A status in a MESSAGE counts only when it reads as one, because "PR #502 not found" and "line
+// 429 of the plan" are not server errors and used to be retried. These are the readings that do:
+//  - `HTTP 502`, `HTTPError: 503`, `status: 503`, `status code 504`;
+//  - the code named as an error: `API Error: 503 {…}`, `Error: 502`, `error 503`, `code 429`
+//    (not `#502`, which is an issue number);
+//  - the code in parentheses (`API error (429): …`, `rate limit exceeded (429)`);
+//  - the code introduced by a verb (`got 504 from upstream`, `returned 503`);
+//  - the code at the start of the message (`429 You exceeded your current quota`);
+//  - the reason phrase on its own (`Bad Gateway`, `Service Unavailable`, `Too Many Requests`).
+// Spawned CLIs and fetch wrappers throw message-only errors with no `.status`, so the text is all
+// there is to go on.
+const RETRYABLE_STATUS_CODE = "(?:429|502|503|504)";
+const RETRYABLE_MESSAGE = new RegExp(
+  [
+    `\\b(?:HTTP\\w*|status(?: code)?)[\\s:=/.\\d]*?\\b${RETRYABLE_STATUS_CODE}\\b`,
+    `\\b(?:error|code)\\b[\\s:=]{0,3}\\(?${RETRYABLE_STATUS_CODE}\\b`,
+    `\\(${RETRYABLE_STATUS_CODE}\\)`,
+    `\\b(?:got|gets|returned|returns|received|responded with|response was)\\s+(?:an?\\s+)?${RETRYABLE_STATUS_CODE}\\b`,
+    `^\\s*${RETRYABLE_STATUS_CODE}\\b`,
+    "\\b(?:Too Many Requests|Bad Gateway|Service Unavailable|Gateway Time-?out)\\b",
+  ].join("|"),
+  "i",
+);
 
 const defaultShouldRetry = (error: unknown): boolean => {
   const status = statusOf(error);

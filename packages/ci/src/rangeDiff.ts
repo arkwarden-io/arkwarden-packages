@@ -1,13 +1,15 @@
 import { errorMessage } from "@infraweaver-io/core/errors";
 import { log } from "@infraweaver-io/core/logger";
-import { $, GIT_CONFIG_ISOLATION_ENV } from "@infraweaver-io/sandbox/shell";
+import { $async, GIT_CONFIG_ISOLATION_ENV } from "@infraweaver-io/sandbox/shell";
 
 /**
- * The synchronous command runner. A structural subset of `@infraweaver-io/sandbox`'s
- * `$`, so that function is assignable with no adapter.
+ * The command runner. A structural subset of `@infraweaver-io/sandbox`'s `$async`, so that
+ * function is assignable with no adapter. It is asynchronous because a range-diff of a
+ * large pull request can run for minutes, and a synchronous call would hold the whole host
+ * for that long.
  *
  * It is INJECTABLE rather than hard-wired because the host owns which shell
- * primitive runs: a consumer that wraps `$` (for auditing, for a different env
+ * primitive runs: a consumer that wraps `$async` (for auditing, for a different env
  * policy, or to intercept it in a test) must be able to hand that wrapper in.
  * Hard-wiring the import would silently bypass every such wrapper.
  */
@@ -15,7 +17,7 @@ type ShellExec = (
   cmd: string,
   args: string[],
   options?: { log?: boolean; env?: Record<string, string> },
-) => string;
+) => Promise<string>;
 
 /** an abbreviated or full object name; anything else could be read by git as an option. */
 const SHA_PATTERN = /^[0-9a-f]{7,64}$/i;
@@ -36,7 +38,7 @@ type ComputeIncrementalDiffParams = {
   baseBranch: string;
   beforeSha: string;
   headSha: string;
-  /** defaults to `$` from `@infraweaver-io/sandbox`. */
+  /** defaults to `$async` from `@infraweaver-io/sandbox`. */
   exec?: ShellExec | undefined;
 };
 
@@ -69,15 +71,17 @@ type ComputeIncrementalDiffParams = {
  * - patch-text diffing (interdiff / diff-of-diffs): fragile, hunk offset noise on rebase
  * - range-diff on raw commit ranges: confused by commit reorganization across force-pushes
  */
-export function computeIncrementalDiff(params: ComputeIncrementalDiffParams): string | null {
-  const exec = params.exec ?? $;
+export async function computeIncrementalDiff(
+  params: ComputeIncrementalDiffParams,
+): Promise<string | null> {
+  const exec = params.exec ?? $async;
   if (!SHA_PATTERN.test(params.beforeSha) || !SHA_PATTERN.test(params.headSha)) {
     log.info("» incremental diff skipped: a PR version is not a commit hash");
     return null;
   }
   try {
     // $1=beforeSha, $2=baseBranch, $3=headSha
-    const raw = exec(
+    const raw = await exec(
       "sh",
       [
         "-c",

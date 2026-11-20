@@ -77,7 +77,10 @@ const SENSITIVE_ENV_NAMES = new Set([
   "PASSWORD",
   "PASSWD",
   "SECRET",
+  "SECRETS",
+  "SECRET_KEY_BASE",
   "TOKEN",
+  "TOKENS",
   "APIKEY",
   "CREDENTIALS",
   // not secrets themselves, but each one is the way to a credential: the ssh agent socket
@@ -95,13 +98,22 @@ const SENSITIVE_ENV_NAMES = new Set([
 // in both, and every run is bounded because this reads arbitrary environment values.
 const AUTHORITY_WITH_PASSWORD = /(?:^|[^A-Za-z0-9])\/\/[^\s:@/]{0,256}:[^\s@/]{1,4096}@/;
 const BARE_USERINFO = /^[^\s:@/]{1,256}:[^\s@/]{1,4096}@[^\s@/]+/;
+// A credential in the query string (`jdbc:postgresql://h/db?user=u&password=pw`).
+const CREDENTIAL_QUERY_PARAM =
+  /[?&;](?:password|passwd|pwd|secret|token|access[_-]?token|api[_-]?key|access[_-]?key|client[_-]?secret|sig)=[^&\s;]{1,4096}/i;
+// A token written as the whole userinfo (`https://<pat>@dev.azure.com`): a long run of token
+// characters with a digit in it. A user name such as `git` or `deploy-bot` is not one.
+const USERINFO_TOKEN = /^[A-Za-z0-9_-]{20,}$/;
 
 /** Whether the VALUE is a URL with a password in its userinfo, whatever the variable is called. */
 export function hasCredentialInValue(value: string): boolean {
   const trimmed = value.trim();
+  if (CREDENTIAL_QUERY_PARAM.test(trimmed)) return true;
   if (!trimmed.includes("@")) return false;
   try {
-    if (new URL(trimmed).password !== "") return true;
+    const url = new URL(trimmed);
+    if (url.password !== "") return true;
+    if (USERINFO_TOKEN.test(url.username) && /\d/.test(url.username)) return true;
   } catch {
     // not a URL `new URL` accepts; the patterns below cover the other forms
   }
@@ -114,10 +126,13 @@ export function isSensitiveEnvEntry(key: string, value: string): boolean {
 }
 
 export function isSensitiveEnvName(key: string): boolean {
-  const upper = key.toUpperCase();
+  // The runner keeps a hyphen in an action input's name (`INPUT_GITHUB-TOKEN`), and every
+  // pattern here wants an underscore, so read a hyphen as one.
+  const name = key.replace(/-/g, "_");
+  const upper = name.toUpperCase();
   if (SENSITIVE_ENV_NAMES.has(upper)) return true;
   if (SENSITIVE_ENV_PREFIXES.some((p) => upper.startsWith(p))) return true;
-  return SENSITIVE_PATTERNS.some((p) => p.test(key));
+  return SENSITIVE_PATTERNS.some((p) => p.test(name));
 }
 
 // --- subprocess env filtering ---

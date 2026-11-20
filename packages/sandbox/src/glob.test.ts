@@ -170,4 +170,62 @@ describe("validateGlob", () => {
       expect(validateGlob(glob), glob).toBeNull();
     }
   });
+
+  it("accepts well-known extensionless files as exact protected paths", () => {
+    for (const glob of [
+      "Dockerfile",
+      "Makefile",
+      "LICENSE",
+      ".github/CODEOWNERS",
+      "svc/api/Dockerfile",
+    ]) {
+      expect(validateGlob(glob), glob).toBeNull();
+    }
+    // a name that is not a known file is still read as a directory without its slash
+    expect(validateGlob("infra")).toMatch(/no wildcard/);
+    expect(validateGlob("docker")).toMatch(/no wildcard/);
+  });
+});
+
+describe("globToRegex on a hostile glob", () => {
+  // Each of these took a backtracking engine hundreds of milliseconds on a path of
+  // a few dozen characters, and grows with every wildcard and character.
+  const slow = (glob: string, path: string): number => {
+    const re = globToRegex(glob);
+    const t0 = performance.now();
+    const hit = re.test(path);
+    const ms = performance.now() - t0;
+    expect(hit).toBe(false);
+    return ms;
+  };
+
+  it("matches a run of `**/` in linear time", () => {
+    const path = `${"a/".repeat(40)}y`;
+    expect(slow(`${"**/".repeat(8)}x`, path)).toBeLessThan(50);
+    expect(slow(`${"**/".repeat(40)}x`, `${"a/".repeat(2000)}y`)).toBeLessThan(500);
+  });
+
+  it("matches many `*` between literals in linear time", () => {
+    expect(slow(`${"*a".repeat(6)}*b`, "a".repeat(40))).toBeLessThan(50);
+    expect(slow(`${"*a".repeat(30)}*b`, "a".repeat(3000))).toBeLessThan(500);
+  });
+
+  it("matches mixed `**` and `*` in linear time", () => {
+    expect(slow(`${"**a*".repeat(10)}b`, "a".repeat(2000))).toBeLessThan(500);
+  });
+
+  it("still answers a long path that does match", () => {
+    expect(globToRegex(`${"*a".repeat(30)}*b`).test(`${"a".repeat(3000)}b`)).toBe(true);
+    expect(globToRegex("**/**/**/x").test("a/b/c/x")).toBe(true);
+  });
+
+  it("reads strings only and keeps no state between calls", () => {
+    const re = globToRegex("a*/b");
+    expect(re.test("ax/b")).toBe(true);
+    expect(re.test("ax/b")).toBe(true);
+    expect(re.test("ax/c")).toBe(false);
+    expect(re.test("ax/b")).toBe(true);
+    expect(globToRegex("").test("")).toBe(true);
+    expect(globToRegex("").test("a")).toBe(false);
+  });
 });

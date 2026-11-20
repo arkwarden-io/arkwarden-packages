@@ -1,5 +1,48 @@
-import { describe, expect, it } from "vitest";
-import { postProcessRangeDiff } from "./rangeDiff.ts";
+import { describe, expect, it, vi } from "vitest";
+import { computeIncrementalDiff, postProcessRangeDiff } from "./rangeDiff.ts";
+
+describe("computeIncrementalDiff", () => {
+  const sha = (c: string) => c.repeat(40);
+
+  it("runs the range-diff through the injected async runner and post-processes its output", async () => {
+    const exec = vi.fn(async () => "1:  aaaaaaa = 1:  bbbbbbb c\n");
+    const diff = await computeIncrementalDiff({
+      baseBranch: "main",
+      beforeSha: sha("a"),
+      headSha: sha("b"),
+      exec,
+    });
+    expect(diff).toBeNull(); // identical patches: nothing incremental to report
+    expect(exec).toHaveBeenCalledTimes(1);
+    expect(exec).toHaveBeenCalledWith(
+      "sh",
+      expect.arrayContaining([sha("a"), "main", sha("b")]),
+      expect.objectContaining({ log: false }),
+    );
+  });
+
+  it("returns null, not a rejection, when the runner fails", async () => {
+    const exec = vi.fn(async () => {
+      throw new Error("git failed");
+    });
+    await expect(
+      computeIncrementalDiff({ baseBranch: "main", beforeSha: sha("a"), headSha: sha("b"), exec }),
+    ).resolves.toBeNull();
+  });
+
+  it("does not run anything for a version that is not a commit hash", async () => {
+    const exec = vi.fn(async () => "");
+    await expect(
+      computeIncrementalDiff({
+        baseBranch: "main",
+        beforeSha: "--upload-pack=x",
+        headSha: sha("b"),
+        exec,
+      }),
+    ).resolves.toBeNull();
+    expect(exec).not.toHaveBeenCalled();
+  });
+});
 
 describe("postProcessRangeDiff", () => {
   it("returns null for identical patches", () => {

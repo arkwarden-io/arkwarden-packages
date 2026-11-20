@@ -58,16 +58,7 @@ const SKIP_DIRS = new Set(["node_modules", "dist", "build", "coverage", ".next",
  * rather than a bare string list so a reasonless entry cannot be written: the
  * next person to hit this failure has to say WHY out loud, in the diff.
  */
-const NOT_YET_ADOPTED: readonly { module: string; reason: string }[] = [
-  {
-    module: "models/monotonicQuota",
-    reason:
-      "Internal to `models`: the monotonic-by-source charging core that `costQuota` and " +
-      "`tokenQuota` are both built on, and both of those ARE adopted. It is a public subpath " +
-      "only because every package here is subpath-only and has no private-module mechanism. " +
-      "Not an unadopted extraction — a shared implementation detail with two in-package callers.",
-  },
-];
+const NOT_YET_ADOPTED: readonly { module: string; reason: string }[] = [];
 
 /**
  * Matches the specifier of an `import … from`, an `export … from`, a bare
@@ -86,16 +77,19 @@ const SPECIFIER = /(?:from|import)\s*\(?\s*["'](@infraweaver-io\/[a-z-]+(?:\/[^"
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const workspaceRoot = fileURLToPath(new URL("../../../../", import.meta.url));
 
-/** Every public subpath: `packages/<pkg>/src/<module>.ts`, tests excluded. */
+/** Every public subpath: each package's `exports` keys (a private module is not one). */
 function publicModules(): string[] {
   const packagesDir = join(repoRoot, "packages");
   const found: string[] = [];
   for (const pkg of readdirSync(packagesDir)) {
-    const src = join(packagesDir, pkg, "src");
-    if (!existsSync(src)) continue;
-    for (const entry of readdirSync(src)) {
-      if (!entry.endsWith(".ts") || entry.endsWith(".test.ts")) continue;
-      found.push(`${pkg}/${entry.slice(0, -".ts".length)}`);
+    const manifestPath = join(packagesDir, pkg, "package.json");
+    if (!existsSync(manifestPath)) continue;
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as {
+      exports: Record<string, unknown>;
+    };
+    for (const subpath of Object.keys(manifest.exports)) {
+      if (subpath === "./package.json") continue;
+      found.push(`${pkg}/${subpath.slice("./".length)}`);
     }
   }
   return found.sort();

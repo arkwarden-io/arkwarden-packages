@@ -33,7 +33,8 @@ export default defineConfig({
     globals: true,
     environment: "node",
     include: ["packages/*/src/**/*.test.ts", "test/**/*.test.ts"],
-    exclude: ["**/node_modules/**", "**/dist/**"],
+    // `*.main.test.ts` asks live upstream APIs and runs on its own (`pnpm test:catalog`)
+    exclude: ["**/node_modules/**", "**/dist/**", "**/*.main.test.ts"],
     /**
      * The default 5s is too tight for the I/O-bound cases here — `shell.test.ts`
      * and `subprocess.test.ts` spawn real processes on purpose, because their

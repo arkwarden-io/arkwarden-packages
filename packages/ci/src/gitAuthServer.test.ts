@@ -327,6 +327,45 @@ describe("askpass script host check", () => {
     }
   });
 
+  it("refuses a prompt that quotes a second URL inside the first (a quote in the username)", async () => {
+    // the old unanchored pattern took the FIRST quote-delimited URL it could parse, so the
+    // inner `'https://github.com/zzz@evil.test` read as host github.com
+    const script = await scriptFor("github.com");
+    for (const prompt of [
+      "Password for 'https://'https://github.com/zzz@evil.test': ",
+      "Password for 'https://x'https://github.com@evil.test': ",
+      "Password for 'https://'https://github.com/'@evil.test': ",
+      "Password for 'https://github.com/zzz@evil.test': ",
+      "Password for 'https://github.com\\@evil.test': ",
+      "Password for 'https://github.com\t@evil.test': ",
+      "Password for 'https://x@github.com@evil.test': ",
+      "Password for 'https://x@github.com/some/path': ",
+      "Password for 'https://x@github.com': trailing",
+      "ignored Password for 'https://x@github.com': ",
+      "Password for 'https://x@github.com' and 'https://evil.test': ",
+    ]) {
+      const result = await ask(script, prompt);
+      expect(result.status, prompt).toBe(1);
+      expect(result.stdout, prompt).not.toContain("ghs_test_token");
+    }
+  });
+
+  it("reads the host the way a URL does: the default port and the case do not matter", async () => {
+    const script = await scriptFor("GitHub.com");
+    for (const prompt of [
+      "Password for 'https://x-access-token@github.com:443': ",
+      "Password for 'https://x@GITHUB.COM': ",
+      "Username for 'https://github.com:443': ",
+    ]) {
+      expect((await ask(script, prompt)).status, prompt).toBe(0);
+    }
+    // a different port is a different host
+    expect((await ask(script, "Password for 'https://x@github.com:8443': ")).status).toBe(1);
+    const ghes = await scriptFor("ghe.example.com:8443");
+    expect((await ask(ghes, "Password for 'https://x@ghe.example.com:8443': ")).status).toBe(0);
+    expect((await ask(ghes, "Password for 'https://x@ghe.example.com': ")).status).toBe(1);
+  });
+
   it("does not touch the token server for a refused prompt, so no replay trap fires", async () => {
     const script = await scriptFor("github.com");
     await ask(script, "Password for 'https://x@evil.example.com': ");

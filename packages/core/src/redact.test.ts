@@ -1,3 +1,4 @@
+import { inspect } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
@@ -341,6 +342,213 @@ describe("redactSecrets — no length at which a secret escapes", () => {
           );
         }
       }
+    }
+  });
+});
+
+describe("redactSecrets — quoted values and long JSON keys", () => {
+  const SECRET = "hunter2hunter2";
+  const cases: [string, string, string][] = [
+    ["single-quoted assignment", `password='${SECRET}'`, "password='***'"],
+    ["double-quoted assignment", `password="${SECRET}"`, 'password="***"'],
+    ["colon with a single-quoted value", `password: '${SECRET}'`, "password: '***'"],
+    ["a one-character quoted value", "password: 'x'", "password: '***'"],
+    ["a quoted value with spaces", `password: 'hunter two words'`, "password: '***'"],
+    ["a backtick-quoted value", `token: \`${SECRET}\``, "token: `***`"],
+    ["an escaped quote inside the value", `password: 'it\\'s ${SECRET}'`, "password: '***'"],
+    [
+      "a JSON document that was itself stringified",
+      `{"msg":"login password=\\"${SECRET}\\" ok"}`,
+      '{"msg":"login password=\\"***\\" ok"}',
+    ],
+    ["a numeric JSON value", '{"token": 12345678901234}', '{"token": ***'],
+    ["a single-quoted JSON-ish pair", `{'password':'${SECRET}'}`, "{'password':'***'}"],
+    ["a comma inside an unquoted value", "password=ab,cdefghij", "password=***"],
+    ["a quoted value after a multi-line gap", `password:\n    '${SECRET}'`, "password:\n    '***'"],
+  ];
+  for (const [name, input, expected] of cases) {
+    it(`masks ${name}`, () => {
+      const out = redactSecrets(input);
+      expect(out).toBe(expected);
+      expect(out).not.toContain(SECRET);
+      expect(redactSecrets(out)).toBe(out);
+    });
+  }
+
+  it("masks what util.inspect prints for an object holding credentials", () => {
+    const dump = inspect(
+      { user: "bob", password: SECRET, token: "abcdefghijkl", n: 1 },
+      { breakLength: Infinity },
+    );
+    expect(dump).toContain(`password: '${SECRET}'`);
+    const out = redactSecrets(dump);
+    expect(out).toBe("{ user: 'bob', password: '***', token: '***', n: 1 }");
+    // a value that holds both kinds of quote is printed in backticks
+    const mixed = redactSecrets(
+      inspect({ password: `it's "${SECRET}"` }, { breakLength: Infinity }),
+    );
+    expect(mixed).not.toContain(SECRET);
+  });
+
+  it("masks a quoted value that is cut off, to the end of its line only", () => {
+    expect(redactSecrets(`password: '${SECRET}`)).toBe("password: '***");
+    expect(redactSecrets(`password="${SECRET}\nnext line stays`)).toBe(
+      'password="***\nnext line stays',
+    );
+    expect(redactSecrets(`password='${SECRET}\\`)).toBe("password='***");
+  });
+
+  it("masks a JSON value whose key name is longer than 128 characters", () => {
+    for (const key of [
+      `${"a".repeat(130)}_token`,
+      `${"a".repeat(130)}password`,
+      "b".repeat(5000),
+    ]) {
+      const sensitive = key !== "b".repeat(5000);
+      const out = redactSecrets(`{"${key}":"SECRETVALUE123","other":"visible"}`);
+      if (sensitive) expect(out).toBe(`{"${key}":"***","other":"visible"}`);
+      else expect(out).toContain("SECRETVALUE123");
+    }
+    // a long name that is sensitive only by the env-var patterns, not by a credential word
+    const out = redactSecrets(`{"${"a".repeat(500)}_AUTH_JSON":"SECRETVALUE123"}`);
+    expect(out).not.toContain("SECRETVALUE123");
+  });
+
+  it("leaves a value that is already masked, and ordinary quoted text, alone", () => {
+    for (const text of [
+      "token=iwvr_***",
+      "token:***@host",
+      "password: '***'",
+      "password=''",
+      'password=""',
+      "the password is 'x' and the tokens are 'y'",
+      'say "password" aloud',
+    ]) {
+      expect(redactSecrets(text)).toBe(text);
+    }
+  });
+});
+
+describe("redactSecrets — time on input that carries a mask near every credential word", () => {
+  // `token=` runs with `***` within the old 4096-character look-ahead of every start cost
+  // about 4000 comparisons per character: 11 s for 4 MB
+  const blocks: [string, string][] = [
+    ["token= x680 then ***", `${"token=".repeat(680)}***`],
+    ["pwd= x1000 then ***", `${"pwd=".repeat(1000)}***`],
+    ["password: ' x400 then ***", `${"password: '".repeat(400)}***`],
+  ];
+  for (const [name, block] of blocks) {
+    it(`takes linear time on 4 MB of ${name}`, () => {
+      const text = block.repeat(Math.ceil((4 * 1024 * 1024) / block.length));
+      const started = performance.now();
+      redactSecrets(text);
+      // measured at roughly 0.1 s; the old look-ahead needed 8 to 11 s
+      expect(performance.now() - started).toBeLessThan(2000);
+    });
+  }
+
+  it("scales linearly: 4x the text takes far less than 16x the time", () => {
+    const block = `${"token=".repeat(680)}***`;
+    const time = (bytes: number) => {
+      const text = block.repeat(Math.ceil(bytes / block.length));
+      const started = performance.now();
+      redactSecrets(text);
+      return performance.now() - started;
+    };
+    time(256 * 1024); // warm up
+    const small = Math.max(time(512 * 1024), 5);
+    const large = time(2 * 1024 * 1024);
+    expect(large / small).toBeLessThan(10);
+  });
+});
+
+describe("redactSecrets — escaped quotes", () => {
+  it("masks a value behind a run of escaping backslashes, closing at a quote with as many", () => {
+    expect(redactSecrets('{"m":"password=\\\\\\"hunter2hunter2\\\\\\" ok"}')).toBe(
+      '{"m":"password=\\\\\\"***\\\\\\" ok"}',
+    );
+    // fewer backslashes before the quote do not close it
+    expect(redactSecrets('password=\\\\"abc\\"def\\\\" tail')).toBe('password=\\\\"***\\\\" tail');
+  });
+
+  it("stays linear on a long run of backslashes around a quote", () => {
+    const run = "\\".repeat(1_000_000);
+    for (const input of [
+      `password=${run}"${run}`,
+      `password=${run}"x${run}"`,
+      `password=${run}'${"\\'".repeat(500_000)}`,
+      `${`password=${"\\".repeat(1000)}"${"\\".repeat(999)}x`.repeat(1000)}`,
+    ]) {
+      const started = performance.now();
+      const out = redactSecrets(input);
+      expect(performance.now() - started).toBeLessThan(1500);
+      expect(out).toContain("***");
+    }
+  });
+});
+
+describe("redactSecrets — further shapes", () => {
+  const cases: [string, string, string][] = [
+    [
+      "a PGP private key block",
+      "k\n-----BEGIN PGP PRIVATE KEY BLOCK-----\nlQdGBF\n-----END PGP PRIVATE KEY BLOCK-----\nafter",
+      "k\n***\nafter",
+    ],
+    [
+      "an RFC 4716 SSH2 private key",
+      "k ---- BEGIN SSH2 ENCRYPTED PRIVATE KEY ----\nP2/56w\n---- END SSH2 ENCRYPTED PRIVATE KEY ---- after",
+      "k *** after",
+    ],
+    [
+      "a JWT right after an underscore",
+      "x_eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghij",
+      "x_***",
+    ],
+    [
+      "a token alone in a URL's userinfo",
+      "https://abcdefghijklmnop1234567890@dev.azure.com/org",
+      "https://***@dev.azure.com/org",
+    ],
+    [
+      "a URL password with an unencoded @",
+      "https://user:pa@ss@github.com/x",
+      "https://user:***@github.com/x",
+    ],
+    ["an npm token", `npm_${"a1".repeat(18)}`, "npm_***"],
+    ["a Google OAuth access token", "ya29.a0AfH6SMBxxxxxxxxxxxxxxxx", "ya29.***"],
+    ["a Stripe live key", "sk_live_abcdefghijklmnop1234", "sk_live_***"],
+    [
+      "a Slack webhook URL",
+      "post to https://hooks.slack.com/services/T000/B000/XXXXXXXX now",
+      "post to https://hooks.slack.com/services/*** now",
+    ],
+    [
+      "an Azure SAS signature",
+      "https://x.blob.core.windows.net/c?sv=1&sig=abc%2Fdef&se=2",
+      "https://x.blob.core.windows.net/c?sv=1&sig=***&se=2",
+    ],
+    [
+      "an Authorization Token header",
+      "Authorization: Token abcdefghijkl",
+      "Authorization: Token ***",
+    ],
+  ];
+  for (const [name, input, expected] of cases) {
+    it(`masks ${name}`, () => {
+      expect(redactSecrets(input)).toBe(expected);
+      expect(redactSecrets(expected)).toBe(expected);
+    });
+  }
+
+  it("leaves names, certificates and lifecycle variables readable", () => {
+    for (const text of [
+      "https://deploy-bot-account-xx@host/x",
+      "ssh://git@github.com/org/repo",
+      "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----",
+      "npm_config_registry=https://registry.npmjs.org npm_package_version",
+      "signature: ok sig-file.txt",
+    ]) {
+      expect(redactSecrets(text)).toBe(text);
     }
   });
 });

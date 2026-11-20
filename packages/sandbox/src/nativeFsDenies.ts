@@ -121,14 +121,15 @@ function claudeAbsoluteDir(dir: string): string {
 /** Claude `permissions.deny` entries protecting the harness-owned files in the
  * per-run tmpdir (`<filePrefix>*`: the PreToolUse gate script, the Stop hook
  * script, the write-policy JSON, the flag settings). `filePrefix` is the
- * harness's own file-name prefix, so another product's files get the same
- * protection; it defaults to `infraweaver-`. The tmpdir doubles as the
+ * harness's own file-name prefix, so every product's files get the same
+ * protection, and it has no default: a guess would leave a harness whose files
+ * carry another prefix unprotected without a sign of it. The tmpdir doubles as the
  * agent's $HOME, so these paths are discoverable; the hook scripts are
  * re-executed by claude-code with the full process env, which makes
  * overwriting one arbitrary command execution outside every other deny. */
 export function harnessTmpdirWriteDenyClaude(
   tmpdir: string | undefined,
-  filePrefix = "infraweaver-",
+  filePrefix: string,
 ): string[] {
   if (!/^[^/\\*?[\]]+$/.test(filePrefix)) {
     throw new Error(`invalid harness file prefix: ${JSON.stringify(filePrefix)}`);
@@ -169,6 +170,19 @@ const RUNNER_HOME_WRITE_TARGETS = [
   ".kube/**",
   ".gradle/init.d/**",
   ".cargo/**",
+  // other shell login/logout scripts, and a user bin dir that is on a default PATH
+  ".zprofile",
+  ".bash_login",
+  ".bash_logout",
+  ".local/bin/**",
+  // credentials and tool configuration a later step reads
+  ".gnupg/**",
+  ".vault-token",
+  ".yarnrc",
+  ".config/pnpm/rc",
+  ".config/containers/**",
+  ".bunfig.toml",
+  ".bun/**",
 ] as const;
 
 /** Claude `permissions.deny` (every write tool) keeping native file writes out of the
@@ -185,5 +199,38 @@ export function runnerHomeWriteDenyClaude(runnerHome: string | undefined): strin
   const home = claudeAbsoluteDir(runnerHome);
   return RUNNER_HOME_WRITE_TARGETS.flatMap((target) =>
     CLAUDE_WRITE_TOOLS.map((tool) => `${tool}(${home}/${target})`),
+  );
+}
+
+/** Out-of-workspace files (relative to the runner's real $HOME) that hold a credential
+ * a native READ would hand to the model: private keys, cloud and registry tokens. The
+ * write list above keeps a later step from trusting a poisoned file; this keeps the agent
+ * from reading one. Narrower on purpose: config files that hold no secret
+ * (`.aws/config`, `.ssh/config`, `.ssh/known_hosts`) stay readable. */
+const RUNNER_HOME_READ_TARGETS = [
+  ".ssh/id_*",
+  ".aws/credentials",
+  ".config/gcloud/application_default_credentials.json",
+  ".azure/accessTokens.json",
+  ".docker/config.json",
+  ".config/containers/auth.json",
+  ".config/gh/hosts.yml",
+  ".kube/config",
+  ".npmrc",
+  ".netrc",
+  ".git-credentials",
+  ".vault-token",
+  ".terraform.d/credentials.tfrc.json",
+] as const;
+
+/** Claude `permissions.deny` (Read, Grep and Glob) keeping native reads away from the
+ * credential files above. The agent runs with HOME pointed at a throwaway tmpdir, so the
+ * only way to them is an absolute path under the real runner $HOME. Returns [] when the
+ * runner $HOME is unknown. */
+export function runnerHomeReadDenyClaude(runnerHome: string | undefined): string[] {
+  if (!runnerHome) return [];
+  const home = claudeAbsoluteDir(runnerHome);
+  return RUNNER_HOME_READ_TARGETS.flatMap((target) =>
+    CLAUDE_READ_TOOLS.map((tool) => `${tool}(${home}/${target})`),
   );
 }

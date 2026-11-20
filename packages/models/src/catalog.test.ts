@@ -89,7 +89,7 @@ describe("resolveModelSlug", () => {
   });
 
   it("follows the fallback chain, so a deprecated alias never yields a retired id", () => {
-    expect(resolveModelSlug("openai/gpt-codex")).toBe("openai/gpt-6-sol");
+    expect(resolveModelSlug("openai/gpt")).toBe("openai/gpt-6-sol");
     expect(resolveModelSlug("opencode/claude-opus")).toBe("opencode/claude-sonnet-5-5");
   });
 
@@ -108,16 +108,28 @@ describe("resolveCliModel", () => {
     expect(resolveCliModel("bogus/nope")).toBeUndefined();
   });
 
-  it("walks fallback chain for deprecated deepseek aliases", () => {
-    expect(resolveCliModel("deepseek/deepseek-reasoner")).toBe("deepseek/deepseek-v4-pro");
-    expect(resolveCliModel("deepseek/deepseek-chat")).toBe("deepseek/deepseek-flash");
-  });
-
-  it("walks fallback chain for deprecated openai codex aliases", () => {
-    expect(resolveCliModel("openai/gpt-codex")).toBe("openai/gpt-6-sol");
-    expect(resolveCliModel("openai/gpt-codex-mini")).toBe("openai/gpt-6-luna");
-    expect(resolveCliModel("opencode/gpt-codex")).toBe("opencode/gpt-6-sol");
-    expect(resolveCliModel("openrouter/gpt-codex")).toBe("openrouter/openai/gpt-6-sol");
+  // the aliases for models their vendors shut down are gone, not redirected: openai's
+  // "-codex" snapshots (2026-07-23), deepseek's legacy names (2026-07-24) and xAI's
+  // fast line (2026-05-15). Nothing here may bring one back without a vendor listing it.
+  it.each([
+    "openai/gpt-codex",
+    "openai/gpt-codex-mini",
+    "opencode/gpt-codex",
+    "opencode/gpt-codex-mini",
+    "openrouter/gpt-codex",
+    "openrouter/gpt-codex-mini",
+    "deepseek/deepseek-reasoner",
+    "deepseek/deepseek-chat",
+    "openrouter/deepseek-chat",
+    "xai/grok-fast",
+    "xai/grok-code-fast",
+  ])("no longer knows the retired alias %s", (slug) => {
+    expect(resolveCliModel(slug)).toBeUndefined();
+    expect(resolveModelSlug(slug)).toBeUndefined();
+    expect(resolveOpenRouterModel(slug)).toBeUndefined();
+    expect(resolveDisplayAlias(slug)).toBeUndefined();
+    expect(resolveModelWithWarnings(slug)).toBeUndefined();
+    expect(modelAliases.some((a) => a.slug === slug)).toBe(false);
   });
 
   // the pre-5.6 tier slugs are what existing repos have STORED; they must keep
@@ -147,15 +159,39 @@ describe("resolveCliModel", () => {
 
 describe("fallback kinds", () => {
   it("calls a plain fallback deprecated and a dated one temporary", () => {
-    expect(modelAliases.find((a) => a.slug === "openai/gpt-codex")?.fallbackKind).toBe(
-      "deprecated",
-    );
+    expect(modelAliases.find((a) => a.slug === "openai/gpt")?.fallbackKind).toBe("deprecated");
     const opus = modelAliases.find((a) => a.slug === "opencode/claude-opus");
     expect(opus?.fallbackKind).toBe("temporary");
     expect(opus?.fallbackReviewBy).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(
       modelAliases.find((a) => a.slug === "opencode/claude-sonnet")?.fallbackKind,
     ).toBeUndefined();
+  });
+
+  // Every redirect that is left is a decision, and this list is where it is recorded: a
+  // renamed tier (gpt, gpt-mini, gpt-5.4 fold onto Sol / Luna), OpenRouter's o4-mini, the
+  // two free Zen models, and Zen's Opus with its review date. A new entry, or a model
+  // whose vendor retired it and that stays in the catalogue, has to be argued here.
+  it("keeps only the redirects that were decided", () => {
+    const redirected = modelAliases
+      .filter((a) => a.fallback)
+      .map((a) => a.slug)
+      .sort();
+    expect(redirected).toEqual([
+      "openai/gpt",
+      "openai/gpt-5.4",
+      "openai/gpt-mini",
+      "opencode/claude-opus",
+      "opencode/gpt",
+      "opencode/gpt-5.4",
+      "opencode/gpt-mini",
+      "opencode/mimo-v2-pro-free",
+      "opencode/minimax-m2.5-free",
+      "openrouter/gpt",
+      "openrouter/gpt-5.4",
+      "openrouter/gpt-mini",
+      "openrouter/o4-mini",
+    ]);
   });
 
   it("only a fallback carries a kind or a review date", () => {
@@ -173,8 +209,17 @@ describe("fallback kinds", () => {
   // run opus through opencode, then drop the fallback if it completes, or renew
   // the date WITH the new evidence in the catalog comment.
   it("no temporary fallback is past its review date", () => {
-    const today = new Date().toISOString().slice(0, 10);
+    const now = new Date();
+    const today = now.toISOString().slice(0, 10);
+    // This goes red on the day after the date, whatever the pull request is about, so
+    // the fortnight before it is a warning in the log rather than a surprise.
+    const soon = new Date(now.getTime() + 14 * 86_400_000).toISOString().slice(0, 10);
     for (const a of modelAliases.filter((m) => m.fallbackKind === "temporary")) {
+      if (today <= (a.fallbackReviewBy ?? "") && soon > (a.fallbackReviewBy ?? "")) {
+        console.warn(
+          `${a.slug} -> ${a.fallback} is due for review by ${a.fallbackReviewBy}; after that this test fails`,
+        );
+      }
       expect(
         today <= (a.fallbackReviewBy ?? ""),
         `${a.slug} -> ${a.fallback} was due for review by ${a.fallbackReviewBy}`,
@@ -197,9 +242,9 @@ describe("resolveModelWithWarnings", () => {
 
   it("stays silent for a direct hit and for a plain deprecation", () => {
     expect(resolveModelWithWarnings("opencode/claude-sonnet")?.warnings).toEqual([]);
-    const retired = resolveModelWithWarnings("openai/gpt-codex");
-    expect(retired?.alias.slug).toBe("openai/gpt-sol");
-    expect(retired?.warnings).toEqual([]);
+    const renamed = resolveModelWithWarnings("openai/gpt");
+    expect(renamed?.alias.slug).toBe("openai/gpt-sol");
+    expect(renamed?.warnings).toEqual([]);
   });
 
   it("returns undefined for an unknown slug", () => {
@@ -238,15 +283,9 @@ describe("resolveDisplayAlias", () => {
   });
 
   it("walks fallback chain to terminal alias for deprecated slug", () => {
-    const alias = resolveDisplayAlias("openai/gpt-codex");
+    const alias = resolveDisplayAlias("openai/gpt");
     expect(alias?.slug).toBe("openai/gpt-sol");
     expect(alias?.displayName).toBe("GPT Sol");
-  });
-
-  it("walks fallback chain for deepseek-reasoner -> deepseek-pro", () => {
-    const alias = resolveDisplayAlias("deepseek/deepseek-reasoner");
-    expect(alias?.slug).toBe("deepseek/deepseek-pro");
-    expect(alias?.displayName).toBe("DeepSeek Pro");
   });
 
   it("returns undefined for unknown slug", () => {
@@ -267,21 +306,14 @@ describe("resolveOpenRouterModel", () => {
     );
   });
 
-  it("walks fallback chain for deprecated deepseek aliases", () => {
-    expect(resolveOpenRouterModel("deepseek/deepseek-reasoner")).toBe(
-      "openrouter/deepseek/deepseek-v4-pro-0813",
-    );
-    expect(resolveOpenRouterModel("deepseek/deepseek-chat")).toBe(
-      "openrouter/deepseek/deepseek-v4.1-flash",
-    );
-    expect(resolveOpenRouterModel("openrouter/deepseek-chat")).toBe(
-      "openrouter/deepseek/deepseek-v4.1-flash",
-    );
+  it("walks the fallback chain for the tier slugs that were renamed", () => {
+    expect(resolveOpenRouterModel("openai/gpt")).toBe("openrouter/openai/gpt-6-sol");
+    expect(resolveOpenRouterModel("openai/gpt-mini")).toBe("openrouter/openai/gpt-6-luna");
   });
 
-  it("walks fallback chain for deprecated openai codex aliases", () => {
-    expect(resolveOpenRouterModel("openai/gpt-codex")).toBe("openrouter/openai/gpt-6-sol");
-    expect(resolveOpenRouterModel("openai/gpt-codex-mini")).toBe("openrouter/openai/gpt-6-luna");
+  // OpenRouter stopped listing o4-mini; the redirect to Luna is a decided one, so it stays.
+  it("keeps the o4-mini redirect on OpenRouter", () => {
+    expect(resolveOpenRouterModel("openrouter/o4-mini")).toBe("openrouter/openai/gpt-6-luna");
   });
 
   it("returns undefined for free opencode models with no openrouter equivalent", () => {

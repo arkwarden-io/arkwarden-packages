@@ -15,7 +15,7 @@
 import { setLogger, silentLogger } from "@infraweaver-io/core/logger";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  createLeapingProgressComment,
+  createProgressComment,
   deleteProgressCommentApi,
   getProgressComment,
   parseProgressComment,
@@ -189,30 +189,30 @@ describe("deleteProgressCommentApi routes by type", () => {
   });
 });
 
-describe("createLeapingProgressComment", () => {
+describe("createProgressComment", () => {
   it("creates a top-level comment for an issue target", async () => {
     const { ctx, rest } = fakeOctokit();
-    const created = await createLeapingProgressComment(
+    const created = await createProgressComment(
       ctx,
       { kind: "issue", issueNumber: 42 },
-      "Leaping into action…",
+      "Starting…",
     );
 
     expect(rest.issues.createComment).toHaveBeenCalledWith({
       owner: "acme",
       repo: "platform-core",
       issue_number: 42,
-      body: "Leaping into action…",
+      body: "Starting…",
     });
     expect(created.comment).toEqual({ id: 11, type: "issue" });
   });
 
   it("creates a threaded reply for a reviewReply target", async () => {
     const { ctx, rest } = fakeOctokit();
-    const created = await createLeapingProgressComment(
+    const created = await createProgressComment(
       ctx,
       { kind: "reviewReply", pullNumber: 7, replyToCommentId: 555 },
-      "Leaping into action…",
+      "Starting…",
     );
 
     expect(rest.pulls.createReplyForReviewComment).toHaveBeenCalledWith({
@@ -220,7 +220,7 @@ describe("createLeapingProgressComment", () => {
       repo: "platform-core",
       pull_number: 7,
       comment_id: 555,
-      body: "Leaping into action…",
+      body: "Starting…",
     });
     expect(rest.issues.createComment).not.toHaveBeenCalled();
     // The returned type must be "review", or every later get/update/delete goes
@@ -240,10 +240,10 @@ describe("createLeapingProgressComment", () => {
     const warn = vi.fn();
     setLogger({ ...silentLogger, warning: warn });
 
-    const created = await createLeapingProgressComment(
+    const created = await createProgressComment(
       ctx,
       { kind: "reviewReply", pullNumber: 7, replyToCommentId: 555 },
-      "Leaping into action…",
+      "Starting…",
     );
 
     // PR # and issue # share GitHub's number space, so the pull number doubles
@@ -252,7 +252,7 @@ describe("createLeapingProgressComment", () => {
       owner: "acme",
       repo: "platform-core",
       issue_number: 7,
-      body: "Leaping into action…",
+      body: "Starting…",
     });
     // And crucially the TYPE flips with it. Returning "review" here would hand
     // the caller an issue-comment id tagged as a review comment, and every
@@ -273,10 +273,10 @@ describe("createLeapingProgressComment", () => {
     setLogger({ ...silentLogger, warning: vi.fn() });
 
     await expect(
-      createLeapingProgressComment(
+      createProgressComment(
         ctx,
         { kind: "reviewReply", pullNumber: 7, replyToCommentId: 555 },
-        "Leaping into action…",
+        "Starting…",
       ),
     ).rejects.toThrow("repo archived");
   });
@@ -288,7 +288,7 @@ describe("createLeapingProgressComment", () => {
     rest.issues.createComment.mockRejectedValueOnce(new Error("rate limited"));
 
     await expect(
-      createLeapingProgressComment(ctx, { kind: "issue", issueNumber: 42 }, "body"),
+      createProgressComment(ctx, { kind: "issue", issueNumber: 42 }, "body"),
     ).rejects.toThrow("rate limited");
     expect(rest.issues.createComment).toHaveBeenCalledTimes(1);
   });

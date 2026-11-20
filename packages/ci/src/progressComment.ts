@@ -1,6 +1,6 @@
 /**
  * Single source of truth for reading, updating, deleting, and creating "progress comments" —
- * the GitHub comments Infraweaver uses to surface a run's status.
+ * the GitHub comments a run uses to surface its status.
  *
  * A progress comment can be one of two distinct GitHub entities with non-overlapping IDs and
  * distinct REST endpoints:
@@ -196,7 +196,7 @@ export async function deleteProgressCommentApi(
 }
 
 /**
- * Discriminated target for `createLeapingProgressComment`. The two variants map to the two
+ * Discriminated target for `createProgressComment`. The two variants map to the two
  * distinct GitHub create endpoints; review-reply additionally needs the parent comment ID.
  */
 export type CreateProgressCommentTarget =
@@ -210,7 +210,7 @@ interface CreatedProgressComment {
 }
 
 /**
- * Create the initial "Leaping into action..." progress comment.
+ * Create the initial progress comment, with the host's own `body` text.
  *
  * Reliability: when `kind: "reviewReply"` fails (e.g. the parent comment was deleted or the
  * thread is otherwise unreachable), falls back to a top-level issue comment on the same PR
@@ -218,7 +218,7 @@ interface CreatedProgressComment {
  *
  * (PR # === issue # in GitHub's number space, so `pullNumber` doubles as the fallback target.)
  */
-export async function createLeapingProgressComment(
+export async function createProgressComment(
   ctx: ApiCtx,
   target: CreateProgressCommentTarget,
   body: string,

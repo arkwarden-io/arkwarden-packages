@@ -10,11 +10,11 @@ import { normalizeEnv } from "./normalizeEnv.ts";
  * misconfiguration that must be announced rather than silently resolved.
  */
 const KEYS = [
-  "IW_TEST_MIXED",
-  "iw_test_mixed",
-  "Iw_Test_Mixed",
-  "IW_TEST_SINGLE",
-  "iw_test_single",
+  "IW_TEST_MIXED_TOKEN",
+  "iw_test_mixed_token",
+  "Iw_Test_Mixed_Token",
+  "IW_TEST_SINGLE_TOKEN",
+  "iw_test_single_token",
 ];
 
 let saved: Record<string, string | undefined>;
@@ -36,51 +36,51 @@ afterEach(() => {
 // the same reason the Stryker config excludes `normalizeEnv.test.ts` on Windows.
 describe.skipIf(process.platform === "win32")("normalizeEnv — case folding", () => {
   it("uppercases a lone lower-case key and removes the original", () => {
-    process.env.iw_test_single = "v1";
+    process.env.iw_test_single_token = "v1";
     normalizeEnv();
-    expect(process.env.IW_TEST_SINGLE).toBe("v1");
-    expect(Object.keys(process.env)).not.toContain("iw_test_single");
+    expect(process.env.IW_TEST_SINGLE_TOKEN).toBe("v1");
+    expect(Object.keys(process.env)).not.toContain("iw_test_single_token");
   });
 
   it("leaves an already-uppercase key alone", () => {
-    process.env.IW_TEST_SINGLE = "v1";
+    process.env.IW_TEST_SINGLE_TOKEN = "v1";
     const warn = vi.spyOn(log, "warning").mockImplementation(() => {});
     normalizeEnv();
-    expect(process.env.IW_TEST_SINGLE).toBe("v1");
-    expect(warn).not.toHaveBeenCalledWith(expect.stringMatching(/IW_TEST_SINGLE/));
+    expect(process.env.IW_TEST_SINGLE_TOKEN).toBe("v1");
+    expect(warn).not.toHaveBeenCalledWith(expect.stringMatching(/IW_TEST_SINGLE_TOKEN/));
   });
 
   it("collapses same-value variants to the uppercase key without a conflict warning", () => {
-    process.env.iw_test_mixed = "same";
-    process.env.Iw_Test_Mixed = "same";
+    process.env.iw_test_mixed_token = "same";
+    process.env.Iw_Test_Mixed_Token = "same";
     const warn = vi.spyOn(log, "warning").mockImplementation(() => {});
     normalizeEnv();
-    expect(process.env.IW_TEST_MIXED).toBe("same");
-    expect(Object.keys(process.env)).not.toContain("iw_test_mixed");
-    expect(Object.keys(process.env)).not.toContain("Iw_Test_Mixed");
+    expect(process.env.IW_TEST_MIXED_TOKEN).toBe("same");
+    expect(Object.keys(process.env)).not.toContain("iw_test_mixed_token");
+    expect(Object.keys(process.env)).not.toContain("Iw_Test_Mixed_Token");
     expect(warn).not.toHaveBeenCalledWith(expect.stringMatching(/conflict/));
   });
 
   it("on a value CONFLICT, warns naming every variant and keeps the uppercase one", () => {
-    process.env.IW_TEST_MIXED = "upper-wins";
-    process.env.iw_test_mixed = "lower";
+    process.env.IW_TEST_MIXED_TOKEN = "upper-wins";
+    process.env.iw_test_mixed_token = "lower";
     const warn = vi.spyOn(log, "warning").mockImplementation(() => {});
     normalizeEnv();
-    expect(process.env.IW_TEST_MIXED).toBe("upper-wins");
-    expect(Object.keys(process.env)).not.toContain("iw_test_mixed");
+    expect(process.env.IW_TEST_MIXED_TOKEN).toBe("upper-wins");
+    expect(Object.keys(process.env)).not.toContain("iw_test_mixed_token");
     expect(warn).toHaveBeenCalledWith(
       expect.stringMatching(
-        /env var conflict: .*IW_TEST_MIXED.*iw_test_mixed.*using uppercase IW_TEST_MIXED/,
+        /env var conflict: .*IW_TEST_MIXED_TOKEN.*iw_test_mixed_token.*using uppercase IW_TEST_MIXED_TOKEN/,
       ),
     );
   });
 
   it("on a conflict with NO uppercase variant present, keeps the first variant seen and still warns", () => {
-    process.env.iw_test_mixed = "first";
-    process.env.Iw_Test_Mixed = "second";
+    process.env.iw_test_mixed_token = "first";
+    process.env.Iw_Test_Mixed_Token = "second";
     const warn = vi.spyOn(log, "warning").mockImplementation(() => {});
     normalizeEnv();
-    expect(["first", "second"]).toContain(process.env.IW_TEST_MIXED);
+    expect(["first", "second"]).toContain(process.env.IW_TEST_MIXED_TOKEN);
     expect(warn).toHaveBeenCalledWith(expect.stringMatching(/env var conflict/));
   });
 });

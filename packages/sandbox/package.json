@@ -14,21 +14,120 @@
     "access": "restricted",
     "exports": {
       "./package.json": "./package.json",
-      "./*": {
-        "types": "./dist/*.d.ts",
-        "import": "./dist/*.js",
-        "default": "./dist/*.js"
+      "./activity": {
+        "types": "./dist/activity.d.ts",
+        "import": "./dist/activity.js",
+        "default": "./dist/activity.js"
+      },
+      "./exitHandler": {
+        "types": "./dist/exitHandler.d.ts",
+        "import": "./dist/exitHandler.js",
+        "default": "./dist/exitHandler.js"
+      },
+      "./glob": {
+        "types": "./dist/glob.d.ts",
+        "import": "./dist/glob.js",
+        "default": "./dist/glob.js"
+      },
+      "./nativeFsDenies": {
+        "types": "./dist/nativeFsDenies.d.ts",
+        "import": "./dist/nativeFsDenies.js",
+        "default": "./dist/nativeFsDenies.js"
+      },
+      "./pathMatch": {
+        "types": "./dist/pathMatch.d.ts",
+        "import": "./dist/pathMatch.js",
+        "default": "./dist/pathMatch.js"
+      },
+      "./pathSafety": {
+        "types": "./dist/pathSafety.d.ts",
+        "import": "./dist/pathSafety.js",
+        "default": "./dist/pathSafety.js"
+      },
+      "./shell": {
+        "types": "./dist/shell.d.ts",
+        "import": "./dist/shell.js",
+        "default": "./dist/shell.js"
+      },
+      "./subprocess": {
+        "types": "./dist/subprocess.d.ts",
+        "import": "./dist/subprocess.js",
+        "default": "./dist/subprocess.js"
+      },
+      "./writeGateSource": {
+        "types": "./dist/writeGateSource.d.ts",
+        "import": "./dist/writeGateSource.js",
+        "default": "./dist/writeGateSource.js"
+      },
+      "./writePolicy": {
+        "types": "./dist/writePolicy.d.ts",
+        "import": "./dist/writePolicy.js",
+        "default": "./dist/writePolicy.js"
       }
     }
   },
   "type": "module",
   "exports": {
     "./package.json": "./package.json",
-    "./*": {
-      "@infraweaver-io/source": "./src/*.ts",
-      "types": "./dist/*.d.ts",
-      "import": "./dist/*.js",
-      "default": "./dist/*.js"
+    "./activity": {
+      "@infraweaver-io/source": "./src/activity.ts",
+      "types": "./dist/activity.d.ts",
+      "import": "./dist/activity.js",
+      "default": "./dist/activity.js"
+    },
+    "./exitHandler": {
+      "@infraweaver-io/source": "./src/exitHandler.ts",
+      "types": "./dist/exitHandler.d.ts",
+      "import": "./dist/exitHandler.js",
+      "default": "./dist/exitHandler.js"
+    },
+    "./glob": {
+      "@infraweaver-io/source": "./src/glob.ts",
+      "types": "./dist/glob.d.ts",
+      "import": "./dist/glob.js",
+      "default": "./dist/glob.js"
+    },
+    "./nativeFsDenies": {
+      "@infraweaver-io/source": "./src/nativeFsDenies.ts",
+      "types": "./dist/nativeFsDenies.d.ts",
+      "import": "./dist/nativeFsDenies.js",
+      "default": "./dist/nativeFsDenies.js"
+    },
+    "./pathMatch": {
+      "@infraweaver-io/source": "./src/pathMatch.ts",
+      "types": "./dist/pathMatch.d.ts",
+      "import": "./dist/pathMatch.js",
+      "default": "./dist/pathMatch.js"
+    },
+    "./pathSafety": {
+      "@infraweaver-io/source": "./src/pathSafety.ts",
+      "types": "./dist/pathSafety.d.ts",
+      "import": "./dist/pathSafety.js",
+      "default": "./dist/pathSafety.js"
+    },
+    "./shell": {
+      "@infraweaver-io/source": "./src/shell.ts",
+      "types": "./dist/shell.d.ts",
+      "import": "./dist/shell.js",
+      "default": "./dist/shell.js"
+    },
+    "./subprocess": {
+      "@infraweaver-io/source": "./src/subprocess.ts",
+      "types": "./dist/subprocess.d.ts",
+      "import": "./dist/subprocess.js",
+      "default": "./dist/subprocess.js"
+    },
+    "./writeGateSource": {
+      "@infraweaver-io/source": "./src/writeGateSource.ts",
+      "types": "./dist/writeGateSource.d.ts",
+      "import": "./dist/writeGateSource.js",
+      "default": "./dist/writeGateSource.js"
+    },
+    "./writePolicy": {
+      "@infraweaver-io/source": "./src/writePolicy.ts",
+      "types": "./dist/writePolicy.d.ts",
+      "import": "./dist/writePolicy.js",
+      "default": "./dist/writePolicy.js"
     }
   },
   "files": [

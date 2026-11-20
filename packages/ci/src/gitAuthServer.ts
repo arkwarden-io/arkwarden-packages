@@ -171,7 +171,15 @@ export async function startGitAuthServer(
   }
 
   function writeAskpassScript(code: string, allowedHost?: string): string {
-    const host = (allowedHost ?? defaultGitHost()).toLowerCase();
+    // compared the way the script compares the prompt's host: through the URL parser, so
+    // `:443` on https is the same host as none, and case does not matter
+    const wanted = (allowedHost ?? defaultGitHost()).toLowerCase();
+    let host = wanted;
+    try {
+      host = new URL(`https://${wanted}`).host;
+    } catch {
+      // an unparseable host stays as written and matches nothing git can print
+    }
     const scriptId = randomUUID();
     const scriptName = `askpass-${scriptId}.js`;
     const scriptPath = join(tmpdir, scriptName);
@@ -190,12 +198,23 @@ export async function startGitAuthServer(
     // the script answers only when that is https and the expected host, because the
     // remote, an `insteadOf` rule or a redirect can all point git somewhere else, and the
     // prompt is the one place the real destination is visible.
+    //
+    // the whole prompt is matched, anchored at both ends, and what sits between the first
+    // quote after "for " and the LAST quote is the URL: a quote inside a username can not end
+    // it early and start a second, innocent-looking URL. The URL must then be exactly
+    // https://[userinfo@]host[:port] with a plain host name (no path, which git only prints with useHttpPath, and no
+    // "/" or "@" before the host that an old git, which does not percent-encode the username,
+    // would let a crafted username smuggle in, and no backslash, which the URL parser reads as
+    // a slash) and is parsed by the URL parser, which also
+    // normalizes the port and the case.
     const content = [
       `#!/usr/bin/env node`,
       `var a=process.argv[2]||"";`,
       `var H=${JSON.stringify(host)};`,
-      `var m=/'(https?):\\/\\/(?:[^@'\\/]*@)?([^\\/'?#]+)/i.exec(a);`,
-      `if(!m||m[1].toLowerCase()!=="https"||m[2].toLowerCase()!==H){`,
+      `var ok=false;`,
+      `var m=/^(?:Username|Password) for '(https:\\/\\/(?:[^@\\/\\\\\\s]*@)?[A-Za-z0-9.:\\[\\]-]+)': ?$/i.exec(a);`,
+      `if(m){try{ok=new URL(m[1]).host===H}catch(e){}}`,
+      `if(!ok){`,
       `process.stderr.write("askpass: refusing credentials for a prompt that is not https://"+H+"\\n");process.exit(1)}`,
       `if(/^Username/i.test(a)){process.stdout.write("x-access-token\\n")}`,
       `else{var h=require("http");`,

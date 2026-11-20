@@ -1,6 +1,6 @@
 import { log } from "./logger.ts";
 import { registerSecret } from "./redact.ts";
-import { isSensitiveEnvEntry } from "./secrets.ts";
+import { isSensitiveEnvEntry, isSensitiveEnvName } from "./secrets.ts";
 
 /**
  * How a sanitised secret is announced to the host's masking layer.
@@ -57,8 +57,10 @@ export function sanitizeSecret(
 }
 
 /**
- * Normalize environment variables to uppercase.
+ * Normalize the names of sensitive environment variables to uppercase.
  * This handles case-insensitive env var names (e.g., `anthropic_api_key` -> `ANTHROPIC_API_KEY`).
+ * Other names are left as they are: `http_proxy`, `no_proxy` and `npm_config_*` are read in
+ * lower case only by curl and npm, and `ImageOS` or `PSModulePath` keep matching the safe list.
  *
  * If there are conflicts (same key with different capitalizations but different values),
  * logs a warning and keeps the uppercase version.
@@ -69,9 +71,10 @@ export function sanitizeSecret(
 export function normalizeEnv(options?: { maskSecret?: MaskSecret }): void {
   const upperKeys = new Map<string, string[]>();
 
-  // group keys by their uppercase form
+  // group the sensitive keys by their uppercase form
   for (const key of Object.keys(process.env)) {
     const upper = key.toUpperCase();
+    if (!isSensitiveEnvName(upper)) continue;
     const existing = upperKeys.get(upper) || [];
     existing.push(key);
     upperKeys.set(upper, existing);

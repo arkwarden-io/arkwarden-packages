@@ -196,9 +196,10 @@ deleted (they had zero importers and had already drifted), so a bare-specifier i
 resolution, which enforces the rule. The original reason stands too: `vi.mock` names one module —
 a test file mocking two sandbox modules through a barrel collides on a single specifier and the
 second factory silently wins, and a partial factory over a barrel blanks out every other export
-for the graph under test. Subpaths keep mocking as precise as it is against local files. Each package maps `"./*"` to `dist/*.js`
-(source under the `@infraweaver-io/source` condition), so any module in `src/` is importable.
-`src/` is not published, so each manifest repeats the map in `publishConfig.exports` without that
+for the graph under test. Subpaths keep mocking as precise as it is against local files. Each package lists its public modules one by one in `exports`, each mapped to `dist/<name>.js`
+(source under the `@infraweaver-io/source` condition). A module in `src/` that is not listed is
+private, and `test/exports.contract.test.ts` fails until a new one is either listed or named there
+as internal. `src/` is not published, so each manifest repeats the map in `publishConfig.exports` without that
 condition and pnpm swaps it in at pack time; `test/exports.contract.test.ts` keeps the two in step.
 
 **Do not re-export a package module from a local file just to rename it.** A file whose only content

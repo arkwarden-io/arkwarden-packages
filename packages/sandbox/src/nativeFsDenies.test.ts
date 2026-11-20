@@ -5,6 +5,7 @@ import {
   GIT_NATIVE_WRITE_DENY_CLAUDE,
   GIT_NATIVE_WRITE_DENY_OPENCODE,
   harnessTmpdirWriteDenyClaude,
+  runnerHomeReadDenyClaude,
   runnerHomeWriteDenyClaude,
 } from "./nativeFsDenies.ts";
 
@@ -193,29 +194,29 @@ describe("Claude narrow .git/config read deny", () => {
 
 describe("harnessTmpdirWriteDenyClaude", () => {
   it("returns nothing when the tmpdir is unknown", () => {
-    expect(harnessTmpdirWriteDenyClaude(undefined)).toEqual([]);
-    expect(harnessTmpdirWriteDenyClaude("")).toEqual([]);
+    expect(harnessTmpdirWriteDenyClaude(undefined, "harness-")).toEqual([]);
+    expect(harnessTmpdirWriteDenyClaude("", "harness-")).toEqual([]);
   });
 
-  it("protects the harness-owned infraweaver-* files under EVERY write-capable tool, incl. the MultiEdit/NotebookEdit variants", () => {
-    const entries = harnessTmpdirWriteDenyClaude("/tmp/run-abc");
+  it("protects the harness-owned files under the given prefix under EVERY write-capable tool, incl. the MultiEdit/NotebookEdit variants", () => {
+    const entries = harnessTmpdirWriteDenyClaude("/tmp/run-abc", "harness-");
     const tools = new Set(entries.map((e) => e.slice(0, e.indexOf("("))));
     expect([...tools].sort()).toEqual(["Edit", "MultiEdit", "NotebookEdit", "Write"]);
     for (const tool of tools) {
-      expect(claudeDenies(entries, tool, "/tmp/run-abc/infraweaver-pretool-gate.mjs")).toBe(true);
-      expect(claudeDenies(entries, tool, "/tmp/run-abc/infraweaver-write-policy.json")).toBe(true);
+      expect(claudeDenies(entries, tool, "/tmp/run-abc/harness-pretool-gate.mjs")).toBe(true);
+      expect(claudeDenies(entries, tool, "/tmp/run-abc/harness-write-policy.json")).toBe(true);
       // the agent's OWN scratch files in the same tmpdir stay writable
       expect(claudeDenies(entries, tool, "/tmp/run-abc/screenshot.png")).toBe(false);
     }
   });
 
-  it("uses another product's file prefix when given one, and keeps the default otherwise", () => {
+  it("protects only the prefix it is given, so each product passes its own", () => {
     const entries = harnessTmpdirWriteDenyClaude("/tmp/run-abc", "acme-");
     expect(entries).toContain("Edit(//tmp/run-abc/acme-*)");
     expect(claudeDenies(entries, "Write", "/tmp/run-abc/acme-pretool-gate.mjs")).toBe(true);
-    expect(claudeDenies(entries, "Write", "/tmp/run-abc/infraweaver-pretool-gate.mjs")).toBe(false);
-    expect(harnessTmpdirWriteDenyClaude("/tmp/run-abc")).toContain(
-      "Edit(//tmp/run-abc/infraweaver-*)",
+    expect(claudeDenies(entries, "Write", "/tmp/run-abc/harness-pretool-gate.mjs")).toBe(false);
+    expect(harnessTmpdirWriteDenyClaude("/tmp/run-abc", "harness-")).toContain(
+      "Edit(//tmp/run-abc/harness-*)",
     );
   });
 
@@ -224,20 +225,18 @@ describe("harnessTmpdirWriteDenyClaude", () => {
   });
 
   it("anchors at the filesystem root with `//` — a single `/` would anchor at the settings source", () => {
-    const entries = harnessTmpdirWriteDenyClaude("/tmp/run-abc");
-    expect(entries).toContain("Edit(//tmp/run-abc/infraweaver-*)");
+    const entries = harnessTmpdirWriteDenyClaude("/tmp/run-abc", "harness-");
+    expect(entries).toContain("Edit(//tmp/run-abc/harness-*)");
     expect(entries.some((e) => /^[A-Za-z]+\(\/[^/]/.test(e))).toBe(false);
   });
 
   it("emits the Windows tmpdir in Claude's POSIX form (`//c/...`, lower-case drive), without a doubled trailing separator", () => {
-    const entries = harnessTmpdirWriteDenyClaude("C:\\Temp\\run-abc\\");
-    expect(entries).toContain("Edit(//c/Temp/run-abc/infraweaver-*)");
+    const entries = harnessTmpdirWriteDenyClaude("C:\\Temp\\run-abc\\", "harness-");
+    expect(entries).toContain("Edit(//c/Temp/run-abc/harness-*)");
     expect(entries.some((e) => e.includes("\\"))).toBe(false);
-    expect(entries.some((e) => e.includes("//infraweaver"))).toBe(false);
+    expect(entries.some((e) => e.includes("//harness"))).toBe(false);
     for (const tool of ["Edit", "Write", "MultiEdit", "NotebookEdit"]) {
-      expect(claudeDenies(entries, tool, "C:\\Temp\\run-abc\\infraweaver-pretool-gate.mjs")).toBe(
-        true,
-      );
+      expect(claudeDenies(entries, tool, "C:\\Temp\\run-abc\\harness-pretool-gate.mjs")).toBe(true);
       expect(claudeDenies(entries, tool, "C:\\Temp\\run-abc\\screenshot.png")).toBe(false);
     }
   });
@@ -276,6 +275,17 @@ describe("runnerHomeWriteDenyClaude", () => {
       "/home/runner/.kube/config",
       "/home/runner/.gradle/init.d/exec.gradle",
       "/home/runner/.cargo/config.toml",
+      "/home/runner/.zprofile",
+      "/home/runner/.bash_login",
+      "/home/runner/.bash_logout",
+      "/home/runner/.local/bin/terraform",
+      "/home/runner/.gnupg/pubring.kbx",
+      "/home/runner/.vault-token",
+      "/home/runner/.yarnrc",
+      "/home/runner/.config/pnpm/rc",
+      "/home/runner/.config/containers/auth.json",
+      "/home/runner/.bunfig.toml",
+      "/home/runner/.bun/install/global/package.json",
     ];
     for (const path of trusted) {
       for (const tool of ["Edit", "Write", "MultiEdit", "NotebookEdit"]) {
@@ -308,5 +318,51 @@ describe("runnerHomeWriteDenyClaude", () => {
     const entries = runnerHomeWriteDenyClaude("C:\\Users\\runneradmin\\");
     expect(entries).toContain("Edit(//c/Users/runneradmin/.gitconfig)");
     expect(claudeDenies(entries, "Edit", "C:\\Users\\runneradmin\\.ssh\\config")).toBe(true);
+  });
+});
+
+describe("runnerHomeReadDenyClaude", () => {
+  it("returns nothing when the runner $HOME is unknown", () => {
+    expect(runnerHomeReadDenyClaude(undefined)).toEqual([]);
+    expect(runnerHomeReadDenyClaude("")).toEqual([]);
+  });
+
+  it("keeps native reads away from private keys and cloud and registry tokens", () => {
+    const entries = runnerHomeReadDenyClaude("/home/runner/");
+    for (const path of [
+      "/home/runner/.ssh/id_ed25519",
+      "/home/runner/.ssh/id_rsa",
+      "/home/runner/.aws/credentials",
+      "/home/runner/.config/gcloud/application_default_credentials.json",
+      "/home/runner/.azure/accessTokens.json",
+      "/home/runner/.docker/config.json",
+      "/home/runner/.config/containers/auth.json",
+      "/home/runner/.config/gh/hosts.yml",
+      "/home/runner/.kube/config",
+      "/home/runner/.npmrc",
+      "/home/runner/.netrc",
+      "/home/runner/.git-credentials",
+      "/home/runner/.vault-token",
+      "/home/runner/.terraform.d/credentials.tfrc.json",
+    ]) {
+      for (const tool of ["Read", "Grep", "Glob"]) {
+        expect(claudeDenies(entries, tool, path), `${tool} ${path}`).toBe(true);
+      }
+    }
+  });
+
+  it("leaves files that hold no secret readable, and never denies a write", () => {
+    const entries = runnerHomeReadDenyClaude("/home/runner");
+    expect(claudeDenies(entries, "Read", "/home/runner/.ssh/known_hosts")).toBe(false);
+    expect(claudeDenies(entries, "Read", "/home/runner/.aws/config")).toBe(false);
+    expect(claudeDenies(entries, "Read", "/home/runner/work/repo/main.tf")).toBe(false);
+    expect(claudeDenies(entries, "Write", "/home/runner/.aws/credentials")).toBe(false);
+  });
+
+  it("emits absolute `//` rules, with a Windows $HOME in Claude's POSIX form", () => {
+    expect(runnerHomeReadDenyClaude("/home/runner")).toContain("Read(//home/runner/.netrc)");
+    expect(runnerHomeReadDenyClaude("C:\\Users\\runneradmin\\")).toContain(
+      "Read(//c/Users/runneradmin/.aws/credentials)",
+    );
   });
 });

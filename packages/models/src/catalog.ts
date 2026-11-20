@@ -228,21 +228,8 @@ export const providers = {
         openRouterResolve: "openrouter/openai/gpt-5.4",
         fallback: "openai/gpt-sol",
       },
-      // legacy aliases — openai unified the codex line into the main GPT family
-      // and is shutting down every "-codex" snapshot on 2026-07-23. transparently
-      // upgrade existing users via the fallback chain.
-      "gpt-codex": {
-        displayName: "GPT Codex",
-        resolve: "openai/gpt-5.3-codex",
-        openRouterResolve: "openrouter/openai/gpt-5.3-codex",
-        fallback: "openai/gpt-sol",
-      },
-      "gpt-codex-mini": {
-        displayName: "GPT Codex Mini",
-        resolve: "openai/gpt-5.1-codex-mini",
-        openRouterResolve: "openrouter/openai/gpt-5.1-codex-mini",
-        fallback: "openai/gpt-luna",
-      },
+      // the "-codex" aliases were dropped once openai shut down every "-codex"
+      // snapshot (2026-07-23); a stored `gpt-codex` is now an unknown slug.
       o3: {
         displayName: "O3",
         resolve: "openai/o3",
@@ -282,23 +269,9 @@ export const providers = {
         openRouterResolve: "openrouter/x-ai/grok-4.7",
         preferred: true,
       },
-      // legacy aliases — xAI retired the entire fast/code-fast line on
-      // 2026-05-15 (https://docs.x.ai/developers/migration/may-15-deprecation)
-      // and now redirects every deprecated text-model slug to the current Grok
-      // at standard pricing. fall back to the live `xai/grok` so the alias
-      // chain resolves to grok-4.7 for both direct-key and OpenRouter users.
-      "grok-fast": {
-        displayName: "Grok Fast",
-        resolve: "xai/grok-4-1-fast",
-        openRouterResolve: "openrouter/x-ai/grok-4.7",
-        fallback: "xai/grok",
-      },
-      "grok-code-fast": {
-        displayName: "Grok Code Fast",
-        resolve: "xai/grok-code-fast-1",
-        openRouterResolve: "openrouter/x-ai/grok-4.7",
-        fallback: "xai/grok",
-      },
+      // the `grok-fast` and `grok-code-fast` aliases were dropped: xAI retired the
+      // whole fast/code-fast line on 2026-05-15
+      // (https://docs.x.ai/developers/migration/may-15-deprecation).
     },
   }),
   deepseek: provider({
@@ -329,20 +302,8 @@ export const providers = {
         resolve: "deepseek/deepseek-flash",
         openRouterResolve: "openrouter/deepseek/deepseek-v4.1-flash",
       },
-      // legacy aliases — deepseek retires these on 2026-07-24; transparently
-      // upgrade existing users to the v4 family via the fallback chain.
-      "deepseek-reasoner": {
-        displayName: "DeepSeek Reasoner",
-        resolve: "deepseek/deepseek-reasoner",
-        openRouterResolve: "openrouter/deepseek/deepseek-v3.2",
-        fallback: "deepseek/deepseek-pro",
-      },
-      "deepseek-chat": {
-        displayName: "DeepSeek Chat",
-        resolve: "deepseek/deepseek-chat",
-        openRouterResolve: "openrouter/deepseek/deepseek-v3.2",
-        fallback: "deepseek/deepseek-flash",
-      },
+      // the `deepseek-reasoner` and `deepseek-chat` aliases were dropped: DeepSeek
+      // retired both names on 2026-07-24, in favour of the v4 family above.
     },
   }),
   moonshotai: provider({
@@ -465,19 +426,7 @@ export const providers = {
         openRouterResolve: "openrouter/openai/gpt-5.4",
         fallback: "opencode/gpt-sol",
       },
-      // legacy aliases — see openai provider above for context.
-      "gpt-codex": {
-        displayName: "GPT Codex",
-        resolve: "opencode/gpt-5.3-codex",
-        openRouterResolve: "openrouter/openai/gpt-5.3-codex",
-        fallback: "opencode/gpt-sol",
-      },
-      "gpt-codex-mini": {
-        displayName: "GPT Codex Mini",
-        resolve: "opencode/gpt-5.1-codex-mini",
-        openRouterResolve: "openrouter/openai/gpt-5.1-codex-mini",
-        fallback: "opencode/gpt-luna",
-      },
+      // no "-codex" aliases — see the openai provider above.
       "gemini-pro": {
         displayName: "Gemini Pro",
         // Zen dropped gemini-3.1-pro; its Pro-tier Gemini is now the Gemini 4
@@ -669,21 +618,10 @@ export const providers = {
         openRouterResolve: "openrouter/openai/gpt-5.4",
         fallback: "openrouter/gpt-sol",
       },
-      // legacy aliases — see openai provider for context.
-      "gpt-codex": {
-        displayName: "GPT Codex",
-        resolve: "openrouter/openai/gpt-5.3-codex",
-        openRouterResolve: "openrouter/openai/gpt-5.3-codex",
-        fallback: "openrouter/gpt-sol",
-      },
-      "gpt-codex-mini": {
-        displayName: "GPT Codex Mini",
-        resolve: "openrouter/openai/gpt-5.1-codex-mini",
-        openRouterResolve: "openrouter/openai/gpt-5.1-codex-mini",
-        fallback: "openrouter/gpt-luna",
-      },
+      // no "-codex" aliases — see the openai provider.
       // OpenRouter no longer lists openai/o4-mini (only the :batch variant) — retired
-      // alongside the other pre-6 minis.
+      // alongside the other pre-6 minis. KEPT as a redirect on purpose: the fallback to
+      // gpt-luna is a decided one, not a leftover.
       "o4-mini": {
         displayName: "O4 Mini",
         resolve: "openrouter/openai/o4-mini",
@@ -717,14 +655,7 @@ export const providers = {
         resolve: "openrouter/deepseek/deepseek-v4.1-flash",
         openRouterResolve: "openrouter/deepseek/deepseek-v4.1-flash",
       },
-      // legacy alias — deepseek retires this on 2026-07-24; transparently
-      // upgrade existing users to the v4 family via the fallback chain.
-      "deepseek-chat": {
-        displayName: "DeepSeek Chat",
-        resolve: "openrouter/deepseek/deepseek-v3.2",
-        openRouterResolve: "openrouter/deepseek/deepseek-v3.2",
-        fallback: "openrouter/deepseek-flash",
-      },
+      // no `deepseek-chat` — see the deepseek provider.
       "kimi-k3": {
         displayName: "Kimi K3",
         resolve: "openrouter/moonshotai/kimi-k3",

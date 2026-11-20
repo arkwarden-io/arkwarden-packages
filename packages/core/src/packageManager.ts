@@ -169,11 +169,37 @@ interface CorepackResult {
   stderr: string;
 }
 
+// corepack downloads the package manager, so behind a proxy or a private CA it needs the
+// same settings the host has. names only, never a verification switch.
+const PROXY_ENV_NAMES = [
+  "HTTP_PROXY",
+  "HTTPS_PROXY",
+  "NO_PROXY",
+  "ALL_PROXY",
+  "http_proxy",
+  "https_proxy",
+  "no_proxy",
+  "all_proxy",
+  "NODE_EXTRA_CA_CERTS",
+  "SSL_CERT_FILE",
+  "SSL_CERT_DIR",
+] as const;
+
+function proxyEnvironment(): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const name of PROXY_ENV_NAMES) {
+    const value = process.env[name];
+    if (value) env[name] = value;
+  }
+  return env;
+}
+
 async function runCorepack(run: ProcessRunner, args: string[]): Promise<CorepackResult> {
   const result = await run({
     cmd: "corepack",
     args,
     env: {
+      ...proxyEnvironment(),
       PATH: process.env.PATH || "",
       HOME: process.env.HOME || "",
       COREPACK_ENABLE_DOWNLOAD_PROMPT: "0",
@@ -275,10 +301,6 @@ export async function ensurePackageManager(params: EnsurePackageManagerParams): 
     return false;
   }
 
-  // shim dir first so `pnpm` resolves to the pinned binary and shadows any
-  // `pnpm` a later `npm i -g pnpm` drops into the node bin dir.
-  process.env.PATH = `${params.binDir}${delimiter}${process.env.PATH ?? ""}`;
-
   const target = `${spec.name}@${spec.version}${spec.integrity ? `+${spec.integrity}` : ""}`;
   const prepare = await runCorepack(run, ["prepare", target, "--activate"]);
   if (prepare.exitCode !== 0) {
@@ -288,11 +310,20 @@ export async function ensurePackageManager(params: EnsurePackageManagerParams): 
     return false;
   }
 
+  // shim dir first so `pnpm` resolves to the pinned binary and shadows any
+  // `pnpm` a later `npm i -g pnpm` drops into the node bin dir. only once the pin
+  // is prepared, and put back if the version is not the one asked for.
+  const previousPath = process.env.PATH;
+  process.env.PATH = `${params.binDir}${delimiter}${previousPath ?? ""}`;
+
   const after = await currentVersion(run, spec.name);
   if (after !== spec.version) {
+    if (previousPath === undefined) delete process.env.PATH;
+    else process.env.PATH = previousPath;
     log.warning(
-      `» corepack activated ${spec.name}@${spec.version} but PATH still resolves to ${after ?? "(missing)"}; continuing anyway`,
+      `» corepack activated ${spec.name}@${spec.version} but PATH resolves to ${after ?? "(missing)"}; leaving PATH unchanged`,
     );
+    return false;
   }
 
   return true;

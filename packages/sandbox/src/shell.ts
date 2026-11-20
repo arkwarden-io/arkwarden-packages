@@ -1,6 +1,7 @@
-import { spawnSync } from "node:child_process";
+import { type ChildProcess, spawn as nodeSpawn, spawnSync } from "node:child_process";
 import { redactSecrets } from "@infraweaver-io/core/redact";
 import { type EnvMode, resolveEnv } from "@infraweaver-io/core/secrets";
+import { trackChild, untrackChild } from "./subprocess.ts";
 
 interface ShellOptions {
   cwd?: string;
@@ -87,8 +88,37 @@ export function $(cmd: string, args: string[], options?: ShellOptions): string {
     maxBuffer: options?.maxBuffer ?? DEFAULT_MAX_BUFFER,
   });
 
-  const stdout = result.stdout ?? "";
-  const stderr = result.stderr ?? "";
+  return settle(cmd, args, options, {
+    status: result.status,
+    stdout: result.stdout ?? "",
+    stderr: result.stderr ?? "",
+    code: (result.error as NodeJS.ErrnoException | undefined)?.code,
+    signal: result.signal,
+    errorMessage: result.error?.message,
+  });
+}
+
+/** how a child ended, in the terms `settle` needs; the same for `$` and `$async`. */
+type Outcome = {
+  /** the exit status, or null when it was killed or never started */
+  status: number | null;
+  stdout: string;
+  stderr: string;
+  /** the spawn error code (`ETIMEDOUT`, `ENOBUFS`, `ENOENT`, ...) */
+  code: string | undefined;
+  signal: string | null | undefined;
+  errorMessage: string | undefined;
+};
+
+/** echo what the child printed, then return its trimmed stdout or throw how it failed. */
+function settle(
+  cmd: string,
+  args: string[],
+  options: ShellOptions | undefined,
+  result: Outcome,
+): string {
+  const { stdout, stderr } = result;
+  const timeout = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
   // Write output to process streams so it behaves like stdio: "inherit"
   // CRITICAL: when running inside an MCP server, stdout is used for JSON-RPC protocol
@@ -116,7 +146,7 @@ export function $(cmd: string, args: string[], options?: ShellOptions): string {
     // spawn-level failures (timeout, output-cap overflow, missing binary)
     // report through result.error with status null — name the cause instead
     // of a generic failure so the caller can react (narrow the diff, retry).
-    const code = (result.error as NodeJS.ErrnoException | undefined)?.code;
+    const code = result.code;
     const errorResult = {
       status: result.status ?? -1,
       stdout,
@@ -149,7 +179,7 @@ export function $(cmd: string, args: string[], options?: ShellOptions): string {
     // stderr (merge conflicts, cherry-pick rejections, diff --exit-code,
     // ls-files --error-unmatch). Falling back to "Unknown error" robbed the
     // caller of any signal and forced an extra round-trip.
-    const detail = [stderr, stdout, result.error?.message]
+    const detail = [stderr, stdout, result.errorMessage]
       .map((s) => s?.trim())
       .filter(Boolean)
       .join("\n");
@@ -161,6 +191,108 @@ export function $(cmd: string, args: string[], options?: ShellOptions): string {
   }
 
   return stdout.trim();
+}
+
+/**
+ * `$` that does not stop the host while the command runs: the same arguments, options,
+ * environment filtering, output echo and errors, resolved from the child's events.
+ *
+ * Use it for anything that can take a while (a clone or fetch, a range-diff or a diff of a
+ * large pull request, a build); `$` is for the short reads, where blocking the event loop
+ * for a few milliseconds is cheaper than awaiting. While `$` runs, nothing else in the
+ * process does: not the other tool calls, the heartbeat nor the idle watchdog, up to its
+ * 10-minute timeout. This one is bounded the same two ways, and the memory it can hold is
+ * bounded too: each stream is read only up to `maxBuffer` bytes, and the child is killed
+ * (SIGKILL, as `$` does) the moment either stream passes it or `timeoutMs` elapses. Both
+ * reject right away rather than waiting for the child's pipes to close, which a grandchild
+ * that inherited them could hold open indefinitely.
+ *
+ * It is tracked like `spawn`'s children, so an exit signal in the host kills it too.
+ *
+ * @returns The trimmed stdout output
+ * @throws Error under the same conditions as `$`
+ */
+export function $async(cmd: string, args: string[], options?: ShellOptions): Promise<string> {
+  const encoding = options?.encoding ?? "utf-8";
+  const timeout = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const maxBuffer = options?.maxBuffer ?? DEFAULT_MAX_BUFFER;
+
+  return new Promise<string>((resolve, reject) => {
+    const chunks: Record<"stdout" | "stderr", Buffer[]> = { stdout: [], stderr: [] };
+    const sizes = { stdout: 0, stderr: 0 };
+    let settled = false;
+    let timer: NodeJS.Timeout | undefined;
+    let child: ChildProcess | undefined;
+
+    const finish = (end: Pick<Outcome, "status" | "code" | "signal" | "errorMessage">): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (child) {
+        untrackChild(child);
+        // a killed child's pipes may be held open by a grandchild; stop listening
+        child.stdout?.destroy();
+        child.stderr?.destroy();
+      }
+      try {
+        resolve(
+          settle(cmd, args, options, {
+            ...end,
+            // like spawnSync, a command that did not complete has no exit status
+            status: end.code ? null : end.status,
+            stdout: Buffer.concat(chunks.stdout).toString(encoding),
+            stderr: Buffer.concat(chunks.stderr).toString(encoding),
+          }),
+        );
+      } catch (err) {
+        reject(err);
+      }
+    };
+
+    try {
+      child = nodeSpawn(cmd, args, {
+        // CRITICAL: "ignore" for stdin, as in `$` (see there)
+        stdio: ["ignore", "pipe", "pipe"],
+        cwd: options?.cwd,
+        env: resolveEnv(options?.env),
+        windowsHide: true,
+      });
+    } catch (err) {
+      reject(err);
+      return;
+    }
+    const running = child;
+    trackChild({ child: running });
+
+    const kill = (code: "ETIMEDOUT" | "ENOBUFS"): void => {
+      running.kill("SIGKILL");
+      finish({ status: null, code, signal: "SIGKILL", errorMessage: undefined });
+    };
+
+    for (const name of ["stdout", "stderr"] as const) {
+      running[name]?.on("data", (data: Buffer) => {
+        if (settled) return;
+        // keep what fits, so the output of an over-long run is still there for onError
+        const room = maxBuffer - sizes[name];
+        if (data.length > room) {
+          chunks[name].push(data.subarray(0, Math.max(0, room)));
+          sizes[name] = maxBuffer;
+          kill("ENOBUFS");
+          return;
+        }
+        chunks[name].push(data);
+        sizes[name] += data.length;
+      });
+    }
+
+    timer = setTimeout(() => kill("ETIMEDOUT"), timeout);
+    running.on("error", (err: NodeJS.ErrnoException) =>
+      finish({ status: null, code: err.code ?? "ESPAWN", signal: null, errorMessage: err.message }),
+    );
+    running.on("close", (status, signal) =>
+      finish({ status, code: undefined, signal, errorMessage: undefined }),
+    );
+  });
 }
 
 /**
@@ -199,11 +331,28 @@ interface GitExecOptions extends Omit<ShellOptions, "env"> {
  * is now ignored, so it is passed on the command line, where git accepts it.
  */
 export function gitExec(args: string[], options: GitExecOptions = {}): string {
+  const [cmd, fullArgs, shellOptions] = gitInvocation(args, options);
+  return $(cmd, fullArgs, shellOptions);
+}
+
+/**
+ * `gitExec` that does not block the host (see `$async`): for the git calls that can run
+ * long, such as a fetch, a range-diff or a diff of a large change.
+ */
+export function gitExecAsync(args: string[], options: GitExecOptions = {}): Promise<string> {
+  const [cmd, fullArgs, shellOptions] = gitInvocation(args, options);
+  return $async(cmd, fullArgs, shellOptions);
+}
+
+function gitInvocation(
+  args: string[],
+  options: GitExecOptions,
+): [cmd: string, args: string[], options: ShellOptions] {
   const { gitPath, env, ...rest } = options;
   const cwd = options.cwd ?? process.cwd();
-  return $(gitPath ?? "git", ["-c", `safe.directory=${cwd}`, ...args], {
-    ...rest,
-    cwd,
-    env: { ...GIT_CONFIG_ISOLATION_ENV, ...env },
-  });
+  return [
+    gitPath ?? "git",
+    ["-c", `safe.directory=${cwd}`, ...args],
+    { ...rest, cwd, env: { ...GIT_CONFIG_ISOLATION_ENV, ...env } },
+  ];
 }

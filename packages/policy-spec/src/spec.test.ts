@@ -264,6 +264,104 @@ describe("ReDoS refusal on `matches`", () => {
     }
   });
 
+  it("refuses a group repeated more than once over an unbounded quantifier", () => {
+    // `^(.*a){12}$` took 11 s on 31 characters; the count hides the nesting from a star check
+    for (const p of [
+      "^(.*a){12}$",
+      "^(\\d+x){3}$",
+      "^(?:\\w+-){4}$",
+      "^((a+)b){2}$",
+      "^(.*a){2,5}$",
+    ]) {
+      expect(rejectUnsafePattern(p), p).not.toBeNull();
+    }
+  });
+
+  it("still accepts counted groups with a bounded body and an optional group around a repeat", () => {
+    for (const p of ["^(\\d{1,3}\\.){3}\\d{1,3}$", "^(ab){3}$", "^(-[a-z]+)?$", "^(a|b){3}$"]) {
+      expect(rejectUnsafePattern(p), p).toBeNull();
+    }
+  });
+
+  describe("time budget", () => {
+    // Accepted by the structural check on purpose: no group, so no nesting for it to see.
+    // Only the budget stops these, and it has to do so inside a fraction of a second.
+    const slow: [string, string][] = [
+      ["^.*.*.*.*x$", "a".repeat(MAX_MATCH_SUBJECT)],
+      [".*.*.*.*.*.*y", "a".repeat(MAX_MATCH_SUBJECT)],
+      ["(\\d+)(\\d+)(\\d+)(\\d+)x", "1".repeat(MAX_MATCH_SUBJECT)],
+    ];
+
+    for (const [pattern, subject] of slow) {
+      it(`stops ${pattern.slice(0, 24)} within the budget and treats the rule as violated`, () => {
+        expect(rejectUnsafePattern(pattern), pattern).toBeNull();
+        const spec: PolicyRuleSpec = { ...base, operator: "matches", value: pattern };
+        const started = performance.now();
+        expect(valueSatisfies(spec, subject)).toBe(false);
+        expect(performance.now() - started).toBeLessThan(300);
+
+        // the pattern is remembered: the next value costs nothing
+        const again = performance.now();
+        expect(valueSatisfies(spec, subject)).toBe(false);
+        expect(performance.now() - again).toBeLessThan(20);
+
+        // the self-test says why, rather than reporting a silent pass
+        const verdict = evaluateSpec(spec, nestValue(spec.attribute, subject));
+        expect(verdict.violates).toBe(true);
+        expect(verdict.reason).toContain("too slow to evaluate");
+      });
+    }
+
+    it("refuses at validation when the author's own example is too slow", () => {
+      const spec: PolicyRuleSpec = {
+        ...base,
+        operator: "matches",
+        value: "^.*.*.*.*y$",
+        example_compliant: "y",
+        example_violating: "a".repeat(MAX_MATCH_SUBJECT),
+      };
+      const started = performance.now();
+      const errs = validateSpec(spec);
+      expect(performance.now() - started).toBeLessThan(400);
+      expect(errs.join("\n")).toContain("too slow to evaluate");
+    });
+
+    it("fails the self-test of a rule whose pattern is too slow on its fixture", () => {
+      const spec: PolicyRuleSpec = {
+        ...base,
+        operator: "matches",
+        value: "^.*.*.*.*z$",
+        example_compliant: "z",
+        example_violating: "a".repeat(MAX_MATCH_SUBJECT),
+      };
+      const report = selfTestSpec(spec);
+      expect(report.cases.map((c) => c.reason).join("\n")).toContain("too slow to evaluate");
+    });
+
+    it("leaves ordinary patterns and values alone", () => {
+      const cases: [string, string, boolean][] = [
+        ["^AES256$", "AES256", true],
+        ["^AES256$", "AES128", false],
+        ["^arn:aws:[a-z0-9-]+", "arn:aws:s3", true],
+        ["^[\\w.-]+@[\\w.-]+\\.[a-z]{2,}$", "ops@example.com", true],
+        ["^acme-(dev|stage|prod)-[a-z0-9]{2,8}$", "acme-prod-web01", true],
+        ["^.*foo.*$", `${"a".repeat(MAX_MATCH_SUBJECT - 10)}foo`, true],
+        ["^.*.*x$", `${"a".repeat(MAX_MATCH_SUBJECT - 1)}x`, true],
+      ];
+      for (const [pattern, subject, expected] of cases) {
+        const spec: PolicyRuleSpec = { ...base, operator: "matches", value: pattern };
+        expect(valueSatisfies(spec, subject), `${pattern} on ${subject.slice(0, 20)}`).toBe(
+          expected,
+        );
+      }
+    });
+
+    it("evaluates a pattern only against the first MAX_MATCH_SUBJECT characters", () => {
+      const spec: PolicyRuleSpec = { ...base, operator: "matches", value: "^a+$" };
+      expect(valueSatisfies(spec, `${"a".repeat(MAX_MATCH_SUBJECT)}!`)).toBe(true);
+    });
+  });
+
   it("refuses syntax RE2 does not share, because the emitted policy is RE2", () => {
     const cases: Record<string, string> = {
       "(?=x)y": "lookahead",
@@ -288,6 +386,35 @@ describe("ReDoS refusal on `matches`", () => {
       const why = rejectUnsafePattern(p);
       expect(why, p).not.toBeNull();
       expect(why, p).toContain(mentions);
+    }
+  });
+
+  it("refuses what JavaScript accepts and RE2 rejects: counts over 1000 and class escapes in a range", () => {
+    // RE2 allows a repeat count of at most 1000; where it refuses the rule, Rego leaves it
+    // undefined and the policy denies nothing
+    for (const p of [
+      "a{1001}",
+      "(a{500}){500}",
+      "(?:a{2}){501}",
+      "^a{1000,}b{1001}$",
+      "a{1001,}",
+    ]) {
+      expect(rejectUnsafePattern(p), p).toContain("repeat count");
+    }
+    // `[\s-a]` is three members to JavaScript and an invalid range to RE2
+    for (const p of ["[\\s-a]", "[a-\\d]", "[\\w-.]", "[x\\S-z]"]) {
+      expect(rejectUnsafePattern(p), p).toContain("hyphen");
+    }
+    for (const p of [
+      "a{1000}",
+      "(a{30}){30}",
+      "[\\s-]",
+      "[-\\s]",
+      "[\\w.-]",
+      "[a-z\\d]",
+      "^[a-z]{2,8}$",
+    ]) {
+      expect(rejectUnsafePattern(p), p).toBeNull();
     }
   });
 
@@ -530,6 +657,23 @@ describe("fixtures and ids", () => {
     const kinds = buildFixtures(base).map((f) => f.kind);
     expect(kinds).toContain("compliant");
     expect(kinds).toContain("violating");
+  });
+
+  it("names no product in the values it generates, and takes a host's own", () => {
+    const equals = { ...base, operator: "equals" as const, value: "AES256" };
+    const present = noOperand({ operator: "present" });
+    const text = (fixtures: ReturnType<typeof buildFixtures>) =>
+      JSON.stringify(fixtures.map((f) => f.values));
+    const neutral = text([...buildFixtures(equals), ...buildFixtures(present)]);
+    expect(neutral).toContain("__policy_fixture_noncompliant__");
+    expect(neutral).toContain("policy-fixture-value");
+    expect(neutral).not.toMatch(/infraweaver/i);
+
+    const own = { sentinel: "__acme_noncompliant__", placeholder: "acme-value" };
+    const branded = text([...buildFixtures(equals, own), ...buildFixtures(present, own)]);
+    expect(branded).toContain("__acme_noncompliant__");
+    expect(branded).toContain("acme-value");
+    expect(branded).not.toContain("policy-fixture");
   });
 
   it("qualifies an id the same way the engine does", () => {

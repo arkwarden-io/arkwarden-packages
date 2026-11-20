@@ -44,6 +44,44 @@ describe("redactSecrets (properties)", () => {
     expect(redactSecrets(once)).toBe(once);
   });
 
+  // free text rarely contains a credential word next to a quote, so build the text from the
+  // pieces a key-value pair is made of
+  const pieces = fc.constantFrom(
+    "password",
+    "token",
+    "secret",
+    "api_key",
+    "=",
+    ":",
+    " ",
+    "'",
+    '"',
+    "`",
+    "\\",
+    ",",
+    ";",
+    "&",
+    "\n",
+    "***",
+    "x",
+    "hunter2",
+    "{",
+    "}",
+  );
+  const pairish = fc.array(pieces, { maxLength: 40 }).map((p) => p.join(""));
+
+  test.prop([pairish], { numRuns: 2000 })("is idempotent on key-value-shaped text", (text) => {
+    const once = redactSecrets(text);
+    expect(redactSecrets(once)).toBe(once);
+  });
+
+  test.prop([material(3), fc.constantFrom("'", '"', "`"), fc.constantFrom("=", ": ", " = ")], {
+    numRuns: 300,
+  })("a quoted credential never survives, in any quote style", (value, quote, sep) => {
+    const out = redactSecrets(`before password${sep}${quote}${value}${quote} after`);
+    expect(out).not.toContain(value);
+  });
+
   test.prop([fc.string()])("never throws", (text) => {
     expect(() => redactSecrets(text)).not.toThrow();
   });

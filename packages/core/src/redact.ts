@@ -75,7 +75,7 @@ export function _resetRegisteredSecrets(): void {
 // (`sk-proj-`, `sk-svcacct-`, `sk-admin-`), Google API keys (`AIza`), Slack (`xox?-`) and
 // GitLab (`glpat-`) tokens. The bare OpenAI `sk-` stays out, as above.
 const BUILTIN_TOKEN_SCHEMES =
-  "tmpx_|gh[pousr]_|github_pat_|sk-ant-|sk-proj-|sk-svcacct-|sk-admin-|AIza|xox[abeprs]-|glpat-";
+  "tmpx_|gh[pousr]_|github_pat_|sk-ant-|sk-proj-|sk-svcacct-|sk-admin-|AIza|xox[abeprs]-|glpat-|ya29\\.|[sr]k_live_|[sr]k_test_";
 
 const registeredPrefixes = new Set<string>();
 let tokenShapes: RegExp | null = null;
@@ -120,26 +120,127 @@ const BEARER = /\b(bearer\s+)[A-Za-z0-9._~+/-]{8,}=*/gi;
 
 // `Authorization: Basic <base64>` — the form actions/checkout writes into git config. Keyed
 // on the header name, because "basic" alone is an ordinary word.
-const BASIC_AUTH = /(\bauthorization\s*[:=]\s*["']?basic\s+)[A-Za-z0-9+/_-]{8,}=*/gi;
+const BASIC_AUTH =
+  /(\bauthorization\s*[:=]\s*["']?(?:basic|token|apikey|api-key|digest|negotiate)\s+)[A-Za-z0-9+/_.~-]{8,}=*/gi;
 
 // `scheme://user:password@host` — the password in a URL's userinfo, whatever the scheme.
 // The scheme and user runs are bounded (they are names, and this starts at every word), and
 // the password run is a single class that excludes `/`, so it ends at the next path
 // separator: it is as long as the password is, and a start costs only that run.
-const URL_USERINFO = /(\b[a-z][a-z0-9+.-]{0,31}:\/\/[^\s:@/'"]{1,256}:)[^\s@/'"]+(@)/gi;
+const URL_USERINFO = /(\b[a-z][a-z0-9+.-]{0,31}:\/\/[^\s:@/'"]{1,256}:)[^\s/'"]+(@)/gi;
+
+// `scheme://TOKEN@host`: a userinfo with no password at all, which is how an Azure DevOps or
+// other PAT is written into a clone URL. Only a long run of token characters with a digit in
+// it counts, so a user name (`git`, `deploy-bot`) stays readable.
+const URL_USERINFO_TOKEN = /(\b[a-z][a-z0-9+.-]{0,31}:\/\/)([A-Za-z0-9_-]{20,})(@)/gi;
+
+// npm access tokens: `npm_` and 36 alphanumerics. Its own pattern, not a scheme, because lifecycle
+// variable names (`npm_config_registry`, `npm_package_version`) share the prefix and must stay readable.
+const NPM_TOKEN = /\bnpm_[A-Za-z0-9]{36}\b/g;
+
+// Slack incoming-webhook URLs: the path IS the credential.
+const SLACK_WEBHOOK =
+  /(\bhooks\.slack\.com\/(?:services|workflows|triggers)\/)[A-Za-z0-9/_-]{8,}/gi;
 
 // `password=…`, `token: …`, `client_secret=…`: a credential word followed by `=` or `:` and a
-// value. The separator must follow the word directly, so `max_tokens: 4096` and `author: x`
-// stay readable, and the match starts AT the word, so a key name of any length is covered
-// (whatever precedes the word is not secret and stays). A value that already carries the
-// mask is left alone, which keeps the scheme-preserving masks above (`token=iwvr_***`) and
-// makes this idempotent.
+// value. The separator must follow the word (optionally past a closing quote of the key, so
+// `"password": "x"` and `{ password: 'x' }` are covered), so `max_tokens: 4096` and
+// `author: x` stay readable, and the match starts AT the word, so a key name of any length is
+// covered (whatever precedes the word is not secret and stays).
 //
-// Linear on hostile input: a start is a credential word, the separator allows at most 8
-// spaces each side, the "already masked" lookahead looks at most 4096 characters in, and the
-// value is a single class run that is masked to its end however long it is.
-const KEY_VALUE =
-  /(password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key)(\s{0,8}[=:]\s{0,8})(?![^\s"',;&]{0,4096}\*\*\*)([^\s"',;&]{3,})/gi;
+// Only the START of a pair is a pattern; the value is read by hand in {@link maskKeyValues}.
+// A pattern for the value needed a look-ahead to leave an already-masked value alone, and
+// that look-ahead rescanned up to 4096 characters from every start (11 s for 4 MB of
+// `token=token=…***`). Reading the value directly touches each character once.
+const KEY_START =
+  /(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|(?<=[?&;])sig)(?:\\*["'`])?\s{0,8}[=:]\s{0,8}/gi;
+
+// A value that already carries a mask is left alone, which keeps the scheme-preserving masks
+// above (`token=iwvr_***`, `token:***@host`) and makes the whole pass idempotent.
+const ALREADY_MASKED = /^[\w.-]{0,32}\*\*\*(?:@|$)/;
+// characters that end an unquoted value
+const BARE_STOP = /[\s"'`&]/;
+
+/**
+ * Mask the value after every credential word. Three shapes of value:
+ *  - quoted (`'x y'`, `"x"`, `\`x\``, or the same behind escaping backslashes, as in JSON that
+ *    was itself stringified): runs to the closing quote, and to the end of the line when
+ *    there is none, so a cut-off line fails closed;
+ *  - unquoted: runs to whitespace, a quote or `&`; a `,` or `;` ends it only when what
+ *    follows is a delimiter too, so `password=ab,cdefghij` is one value;
+ *  - anything else (nothing after the separator) has no value to mask.
+ * A match always consumes its value, so each character is read once and the pass is linear.
+ */
+function maskKeyValues(text: string): string {
+  let out = "";
+  let pos = 0;
+  KEY_START.lastIndex = 0;
+  for (let m = KEY_START.exec(text); m; m = KEY_START.exec(text)) {
+    const start = m.index + m[0].length;
+    let q = start;
+    while (text[q] === "\\") q++;
+    const quote = text[q];
+    let replacement: string | null = null;
+    let end: number;
+    if (quote === '"' || quote === "'" || quote === "`") {
+      // behind a run of `k` backslashes the quotes are themselves escaped (stringified JSON):
+      // the value then ends at a quote that has at least `k` backslashes right before it
+      const k = q - start;
+      const bodyStart = q + 1;
+      let i = bodyStart;
+      let bodyEnd = -1; // set when the closing quote is found
+      let run = 0; // backslashes seen immediately before i (escaped mode), so nothing is rescanned
+      while (i < text.length) {
+        const c = text[i]!;
+        if (c === "\n" || c === "\r") break;
+        if (k > 0) {
+          if (c === "\\") run++;
+          else {
+            if (c === quote && run >= k) {
+              bodyEnd = i - k;
+              break;
+            }
+            run = 0;
+          }
+          i++;
+        } else if (c === quote) {
+          bodyEnd = i;
+          break;
+        } else {
+          // a backslash takes the next character with it (not a line end)
+          i += c === "\\" && i + 1 < text.length && text[i + 1] !== "\n" ? 2 : 1;
+        }
+      }
+      const closed = bodyEnd >= 0;
+      if (!closed) bodyEnd = i;
+      const inner = text.slice(bodyStart, bodyEnd);
+      end = closed ? i + 1 : i;
+      if (inner.length > 0 && !ALREADY_MASKED.test(inner)) {
+        replacement =
+          text.slice(start, bodyStart) + REDACTED + (closed ? text.slice(bodyEnd, end) : "");
+      }
+    } else {
+      let i = start;
+      while (i < text.length) {
+        const c = text[i]!;
+        if (BARE_STOP.test(c)) break;
+        if (c === "," || c === ";") {
+          const next = text[i + 1];
+          if (next === undefined || next === "," || next === ";" || BARE_STOP.test(next)) break;
+        }
+        i++;
+      }
+      end = i;
+      if (end - start >= 3 && !ALREADY_MASKED.test(text.slice(start, end))) replacement = REDACTED;
+    }
+    if (replacement !== null) {
+      out += text.slice(pos, start) + replacement;
+      pos = end;
+    }
+    KEY_START.lastIndex = Math.max(end, start);
+  }
+  return pos === 0 ? text : out + text.slice(pos);
+}
 
 const BASE64URL = /[A-Za-z0-9_-]/;
 
@@ -167,7 +268,8 @@ function maskJwts(text: string): string {
     const i = text.indexOf("eyJ", from);
     if (i < 0) break;
     // the `\b` the regex form had: not in the middle of a longer word
-    if (i > 0 && /\w/.test(text[i - 1]!)) {
+    // (an underscore does not count: `x_eyJ…` is a prefixed token, and the secret is still there)
+    if (i > 0 && /[A-Za-z0-9]/.test(text[i - 1]!)) {
       from = i + 1;
       continue;
     }
@@ -189,10 +291,21 @@ function maskJwts(text: string): string {
   return out + text.slice(pos);
 }
 
-const PEM_BEGIN = "-----BEGIN ";
-const PEM_END = "-----END ";
-const PEM_HEADER = /-----BEGIN [A-Z0-9 ]{0,32}PRIVATE KEY-----/y;
-const PEM_FOOTER = /-----END [A-Z0-9 ]{0,32}PRIVATE KEY-----/y;
+// The marker word, found with indexOf; the dashes around it are read by the sticky patterns
+// and by stepping back. Beyond the plain `PRIVATE KEY` forms this takes `PGP PRIVATE KEY BLOCK`
+// and the four-dash, spaced `---- BEGIN SSH2 ENCRYPTED PRIVATE KEY ----` of RFC 4716.
+const PEM_BEGIN = "BEGIN ";
+const PEM_END = "END ";
+const PEM_HEADER = /BEGIN [A-Z0-9 ]{0,32}PRIVATE KEY(?: BLOCK)?(?: ?-{4,5})/y;
+const PEM_FOOTER = /END [A-Z0-9 ]{0,32}PRIVATE KEY(?: BLOCK)?(?: ?-{4,5})/y;
+
+/** Index of the first dash of the `-----` (or `---- `) run that opens the marker at `at`. */
+function markerStart(text: string, at: number): number {
+  let i = at;
+  if (text[i - 1] === " ") i--;
+  while (text[i - 1] === "-" && at - i < 6) i--;
+  return i;
+}
 
 /**
  * Mask PEM private key blocks, however long: from the BEGIN line to the matching END line, or
@@ -225,7 +338,7 @@ function maskPrivateKeys(text: string): string {
       }
       at = footer + PEM_END.length;
     }
-    out += text.slice(pos, begin) + REDACTED;
+    out += text.slice(pos, markerStart(text, begin)) + REDACTED;
     if (end < 0) return out;
     pos = end;
     from = end;
@@ -237,8 +350,10 @@ function maskPrivateKeys(text: string): string {
 // judged sensitive (see `isSensitiveJsonKey`). Tolerates escaped quotes inside
 // the value.
 // A hyphen is allowed in the name: `"x-api-key"` and `"proxy-authorization"` are ordinary
-// header spellings, and `isSensitiveJsonKey` already strips hyphens when it compares.
-const JSON_STRING_PROP = /"([A-Za-z_][A-Za-z0-9_-]{0,127})"\s*:\s*"(?:[^"\\]|\\.)*"/g;
+// header spellings, and `isSensitiveJsonKey` already strips hyphens when it compares. The name
+// has no length cap: a name run cannot contain a quote, so the runs of different starts never
+// overlap and the scan stays linear (a cap let `"<130 chars>password":"x"` through).
+const JSON_STRING_PROP = /"([A-Za-z_][A-Za-z0-9_-]*)"\s*:\s*"(?:[^"\\]|\\.)*"/g;
 
 // JSON property names that ARE the credential, in the spellings a JSON payload
 // actually uses. `isSensitiveEnvName` alone is not enough here: it was written
@@ -301,10 +416,15 @@ function maskShapes(text: string): string {
   out = out.replace(BEARER, (_m, scheme: string) => `${scheme}${REDACTED}`);
   out = out.replace(tokenShapesPattern(), (_m, scheme: string) => `${scheme}${REDACTED}`);
   out = out.replace(AWS_ACCESS_KEY, REDACTED);
+  out = out.replace(NPM_TOKEN, "npm_***");
   out = out.replace(BASIC_AUTH, (_m, head: string) => `${head}${REDACTED}`);
   out = out.replace(URL_USERINFO, (_m, head: string, at: string) => `${head}${REDACTED}${at}`);
+  out = out.replace(URL_USERINFO_TOKEN, (m, head: string, user: string, at: string) =>
+    /\d/.test(user) ? `${head}${REDACTED}${at}` : m,
+  );
+  out = out.replace(SLACK_WEBHOOK, (_m, head: string) => `${head}${REDACTED}`);
   out = maskJwts(out);
-  out = out.replace(KEY_VALUE, (_m, key: string, sep: string) => `${key}${sep}${REDACTED}`);
+  out = maskKeyValues(out);
   return out;
 }
 

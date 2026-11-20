@@ -51,3 +51,60 @@ describe("isPathAllowed (properties)", () => {
     expect(isPathAllowed(path, [])).toBe(false);
   });
 });
+
+/**
+ * The original compiler, kept as the reference: `globToRegex` now answers `test`
+ * without running its regex (so a hostile glob cannot take polynomial time), and
+ * must agree with what the regex says for every glob and path.
+ */
+function referenceRegex(glob: string): RegExp {
+  let re = "";
+  for (let i = 0; i < glob.length; i++) {
+    const c = glob[i] as string;
+    if (c === "*") {
+      if (glob[i + 1] === "*") {
+        if (glob[i + 2] === "/") {
+          re += "(?:[\\s\\S]*/)?";
+          i += 2;
+        } else {
+          re += "[\\s\\S]*";
+          i += 1;
+        }
+      } else {
+        re += "[^/]*";
+      }
+    } else if (c === "?") {
+      re += "[^/]";
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: literal regex metacharacters, not a template interpolation
+    } else if (".+^${}()|[]\\".includes(c)) {
+      re += `\\${c}`;
+    } else {
+      re += c;
+    }
+  }
+  return new RegExp(`^${re}$`);
+}
+
+// a small alphabet, so wildcards, separators and literals collide often
+const globChar = fc.constantFrom("a", "b", "/", "*", "*", "?", ".", "A", "\n");
+const pathChar = fc.constantFrom("a", "b", "/", ".", "A", "\n", "*");
+
+describe("globToRegex agrees with the regex it compiles (properties)", () => {
+  test.prop([fc.array(globChar, { maxLength: 12 }), fc.array(pathChar, { maxLength: 14 })], {
+    numRuns: 3000,
+  })("on every glob and path", (g, p) => {
+    const glob = g.join("");
+    const path = p.join("");
+    expect(globToRegex(glob).test(path), JSON.stringify({ glob, path })).toBe(
+      referenceRegex(glob).test(path),
+    );
+  });
+
+  test.prop([fc.array(globChar, { maxLength: 10 })], { numRuns: 500 })(
+    "and still reads as that regex",
+    (g) => {
+      const glob = g.join("");
+      expect(globToRegex(glob).source).toBe(referenceRegex(glob).source);
+    },
+  );
+});

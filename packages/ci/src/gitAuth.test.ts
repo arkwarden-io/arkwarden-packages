@@ -2,8 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GitAuthServer } from "./gitAuthServer.ts";
 
 const execSyncMock = vi.fn();
+const execFileSyncMock = vi.fn();
 const readFileSyncMock = vi.fn();
 const realpathSyncMock = vi.fn();
+const lstatSyncMock = vi.fn();
+const readlinkSyncMock = vi.fn();
 const unlinkSyncMock = vi.fn();
 const spawnMock = vi.fn();
 const shellMock = vi.fn();
@@ -11,12 +14,15 @@ const shellMock = vi.fn();
 vi.mock("node:child_process", async (importOriginal) => ({
   ...(await importOriginal<typeof import("node:child_process")>()),
   execSync: (...args: unknown[]) => execSyncMock(...args),
+  execFileSync: (...args: unknown[]) => execFileSyncMock(...args),
 }));
 
 vi.mock("node:fs", async (importOriginal) => ({
   ...(await importOriginal<typeof import("node:fs")>()),
   readFileSync: (...args: unknown[]) => readFileSyncMock(...args),
   realpathSync: (...args: unknown[]) => realpathSyncMock(...args),
+  lstatSync: (...args: unknown[]) => lstatSyncMock(...args),
+  readlinkSync: (...args: unknown[]) => readlinkSyncMock(...args),
   unlinkSync: (...args: unknown[]) => unlinkSyncMock(...args),
 }));
 
@@ -69,8 +75,37 @@ function okSpawnResult(overrides: Partial<Record<string, unknown>> = {}) {
   return { stdout: "ok\n", stderr: "", exitCode: 0, ...overrides };
 }
 
+/** what lstat reports for a directory entry: a symlink or a regular file, and its identity. */
+type FakeEntry = { link: boolean; ino: bigint; mtimeNs: bigint };
+
+/** the entries by path; an absent one makes lstat throw ENOENT. */
+const entries = new Map<string, FakeEntry>();
+
+function enoent(path: string): Error {
+  return Object.assign(new Error(`ENOENT: ${path}`), { code: "ENOENT" });
+}
+
 beforeEach(() => {
   spawnMock.mockResolvedValue(okSpawnResult());
+  // implementations set by one test (path-keyed lookups) must not reach the next
+  for (const mock of [execSyncMock, realpathSyncMock, readFileSyncMock, readlinkSyncMock]) {
+    mock.mockReset();
+  }
+  entries.clear();
+  lstatSyncMock.mockImplementation((path: string) => {
+    const entry = entries.get(path);
+    if (!entry) throw enoent(path);
+    return {
+      dev: 1n,
+      ino: entry.ino,
+      size: 20n,
+      mtimeNs: entry.mtimeNs,
+      ctimeNs: entry.mtimeNs,
+      isSymbolicLink: () => entry.link,
+    };
+  });
+  // no `--exec-path` output: no remote helpers to pin unless a test sets one
+  execFileSyncMock.mockReturnValue("");
 });
 
 afterEach(() => {
@@ -136,10 +171,17 @@ describe("resolveGit / verifyGitBinary", () => {
   it("verifiedGitPath() returns the realpath pinned by resolveGit()", async () => {
     const { gitAuth } = await loadReadyGitAuth();
     expect(gitAuth.verifiedGitPath()).toBe("/usr/libexec/git-core/git");
-    // re-hashes the pinned path on each call rather than trusting the cache
-    expect(readFileSyncMock).toHaveBeenLastCalledWith("/usr/libexec/git-core/git");
     // and never re-resolves from PATH
     expect(execSyncMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("verifiedGitPath() re-hashes the pinned path on every call, never a cached result", async () => {
+    const { gitAuth } = await loadReadyGitAuth();
+    readFileSyncMock.mockClear();
+    gitAuth.verifiedGitPath();
+    gitAuth.verifiedGitPath();
+    expect(readFileSyncMock).toHaveBeenCalledTimes(2);
+    expect(readFileSyncMock).toHaveBeenLastCalledWith("/usr/libexec/git-core/git");
   });
 
   it("verifiedGitPath() throws before resolveGit()", async () => {
@@ -151,6 +193,144 @@ describe("resolveGit / verifyGitBinary", () => {
     const { gitAuth } = await loadReadyGitAuth();
     readFileSyncMock.mockReturnValue(Buffer.from("tampered-binary-bytes"));
     expect(() => gitAuth.verifiedGitPath()).toThrow(/git binary tampered/);
+  });
+
+  describe("remote helpers", () => {
+    const git = "/usr/libexec/git-core/git";
+    const execPath = "/usr/libexec/git-core";
+    const https = `${execPath}/git-remote-https`;
+    const target = "/usr/lib/git-helpers/remote-curl";
+
+    /** where each path resolves to, and the bytes of each file: what the fake disk holds. */
+    const resolves = new Map<string, string>();
+    const bytes = new Map<string, string>();
+    const links = new Map<string, string>();
+
+    /** a disk with git, and git-remote-https as a symlink to a file elsewhere. */
+    function setUpDisk(): void {
+      resolves.clear();
+      bytes.clear();
+      links.clear();
+      resolves.set("/usr/bin/git", git);
+      resolves.set(https, target);
+      links.set(https, "../../lib/git-helpers/remote-curl");
+      entries.set(https, { link: true, ino: 10n, mtimeNs: 1n });
+      bytes.set(git, "git-binary-bytes");
+      bytes.set(target, "https-helper-bytes");
+      realpathSyncMock.mockImplementation((p: string) => {
+        const resolved = resolves.get(p);
+        if (resolved === undefined) throw enoent(p);
+        return resolved;
+      });
+      readlinkSyncMock.mockImplementation((p: string) => {
+        const link = links.get(p);
+        if (link === undefined) throw enoent(p);
+        return link;
+      });
+      readFileSyncMock.mockImplementation((p: string) => Buffer.from(bytes.get(p) ?? ""));
+    }
+
+    async function loadWithHelper(): Promise<GitAuthModule> {
+      const gitAuth = await loadGitAuth();
+      setUpDisk();
+      execSyncMock.mockReturnValueOnce("/usr/bin/git\n");
+      execFileSyncMock.mockReturnValue(`${execPath}\n`);
+      gitAuth.resolveGit();
+      return gitAuth;
+    }
+
+    it("asks the pinned git for its exec path, with the filtered environment", async () => {
+      await loadWithHelper();
+      expect(execFileSyncMock).toHaveBeenCalledWith(git, ["--exec-path"], {
+        encoding: "utf-8",
+        env: { PATH: "/usr/bin" },
+      });
+    });
+
+    it("accepts helpers that are as they were pinned, hashing the one behind the link each time", async () => {
+      const gitAuth = await loadWithHelper();
+      readFileSyncMock.mockClear();
+      expect(gitAuth.verifiedGitPath()).toBe(git);
+      expect(gitAuth.verifiedGitPath()).toBe(git);
+      // per call: git, and the file the link leads to (git-remote-http is not installed)
+      expect(readFileSyncMock.mock.calls.map((c) => c[0])).toEqual([git, target, git, target]);
+    });
+
+    it("refuses a helper whose file was replaced behind a symlink that did not change", async () => {
+      const gitAuth = await loadWithHelper();
+      bytes.set(target, "replaced-helper-bytes");
+      expect(() => gitAuth.verifiedGitPath()).toThrow(/git helper tampered: expected sha256/);
+      // and keeps refusing: nothing was recorded as good
+      expect(() => gitAuth.verifiedGitPath()).toThrow(/git helper tampered/);
+    });
+
+    it("refuses a symlink that was re-pointed, even at a file with the same bytes", async () => {
+      const gitAuth = await loadWithHelper();
+      const other = "/tmp/agent/remote-curl";
+      links.set(https, other);
+      resolves.set(https, other);
+      bytes.set(other, "https-helper-bytes");
+      expect(() => gitAuth.verifiedGitPath()).toThrow(/the link pointed to \.\.\/\.\.\/lib/);
+    });
+
+    it("refuses a link whose target changed further down the chain", async () => {
+      const gitAuth = await loadWithHelper();
+      // the first link is the same, but the chain behind it now ends elsewhere
+      resolves.set(https, "/tmp/agent/remote-curl");
+      bytes.set("/tmp/agent/remote-curl", "https-helper-bytes");
+      expect(() => gitAuth.verifiedGitPath()).toThrow(/it resolved to/);
+    });
+
+    it("refuses an entry that was replaced by another with the same target and bytes", async () => {
+      const gitAuth = await loadWithHelper();
+      entries.set(https, { link: true, ino: 11n, mtimeNs: 1n });
+      expect(() => gitAuth.verifiedGitPath()).toThrow(/the entry was replaced/);
+    });
+
+    it("refuses a link that was rewritten in place (new mtime)", async () => {
+      const gitAuth = await loadWithHelper();
+      entries.set(https, { link: true, ino: 10n, mtimeNs: 2n });
+      expect(() => gitAuth.verifiedGitPath()).toThrow(/the entry was replaced/);
+    });
+
+    it("refuses when the helper is gone", async () => {
+      const gitAuth = await loadWithHelper();
+      entries.delete(https);
+      expect(() => gitAuth.verifiedGitPath()).toThrow(
+        /git helper tampered: it can no longer be read/,
+      );
+    });
+
+    it("pins a helper that is a regular file by its contents, and tolerates a touch", async () => {
+      const gitAuth = await loadGitAuth();
+      setUpDisk();
+      // a regular file at the path git runs
+      resolves.set(https, https);
+      links.delete(https);
+      entries.set(https, { link: false, ino: 10n, mtimeNs: 1n });
+      bytes.set(https, "https-helper-bytes");
+      execSyncMock.mockReturnValueOnce("/usr/bin/git\n");
+      execFileSyncMock.mockReturnValue(`${execPath}\n`);
+      gitAuth.resolveGit();
+
+      entries.set(https, { link: false, ino: 10n, mtimeNs: 99n });
+      expect(gitAuth.verifiedGitPath()).toBe(git);
+
+      bytes.set(https, "replaced-helper-bytes");
+      expect(() => gitAuth.verifiedGitPath()).toThrow(/git helper tampered: expected sha256/);
+    });
+
+    it("still resolves git when the exec path cannot be read", async () => {
+      const gitAuth = await loadGitAuth();
+      execSyncMock.mockReturnValueOnce("/usr/bin/git\n");
+      execFileSyncMock.mockImplementation(() => {
+        throw new Error("spawn failed");
+      });
+      realpathSyncMock.mockReturnValueOnce(git);
+      readFileSyncMock.mockReturnValue(Buffer.from("git-binary-bytes"));
+      gitAuth.resolveGit();
+      expect(gitAuth.verifiedGitPath()).toBe(git);
+    });
   });
 
   it("$git refuses to run before setGitAuthServer()", async () => {
@@ -246,6 +426,67 @@ describe("$git invocation hardening", () => {
     expect(spawnParams).toMatchObject({ timeout: 30 * 60_000, killGroup: true });
     // token must never appear in the subprocess env
     expect(Object.values(spawnParams.env)).not.toContain("tok");
+  });
+
+  it("passes proxy and CA settings from the environment through, but nothing else", async () => {
+    vi.stubEnv("HTTPS_PROXY", "http://proxy.corp.example:3128");
+    vi.stubEnv("no_proxy", "localhost,.corp.example");
+    vi.stubEnv("GIT_SSL_CAINFO", "/etc/ssl/corp-ca.pem");
+    vi.stubEnv("SSL_CERT_FILE", "/etc/ssl/certs/all.pem");
+    vi.stubEnv("GIT_SSL_NO_VERIFY", "1");
+    vi.stubEnv("GIT_EXEC_PATH", "/tmp/evil");
+    try {
+      const { gitAuth } = await loadReadyGitAuth();
+      await gitAuth.$git("fetch", ["origin"], { token: "tok", cwd: "/work/repo" });
+      const call = spawnMock.mock.calls[0]?.[0] as { env: Record<string, string> } | undefined;
+      const env = call?.env ?? {};
+      expect(env).toMatchObject({
+        HTTPS_PROXY: "http://proxy.corp.example:3128",
+        no_proxy: "localhost,.corp.example",
+        GIT_SSL_CAINFO: "/etc/ssl/corp-ca.pem",
+        SSL_CERT_FILE: "/etc/ssl/certs/all.pem",
+      });
+      // verification stays on and git's own paths stay fixed
+      expect(env.GIT_SSL_NO_VERIFY).toBeUndefined();
+      expect(env.GIT_EXEC_PATH).toBeUndefined();
+      expect(env.HTTP_PROXY).toBeUndefined();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("passes the accepted gitConfig keys as -c flags and refuses anything else", async () => {
+    const { gitAuth, authServer } = await loadReadyGitAuth();
+    await gitAuth.$git("fetch", ["origin"], {
+      token: "tok",
+      cwd: "/work/repo",
+      gitConfig: {
+        "http.proxy": "http://proxy.corp.example:3128",
+        "http.sslCAInfo": "/etc/ca.pem",
+      },
+    });
+    const call = spawnMock.mock.calls[0]?.[0] as { args: string[] } | undefined;
+    const args = call?.args ?? [];
+    const at = args.indexOf("http.proxy=http://proxy.corp.example:3128");
+    expect(args[at - 1]).toBe("-c");
+    expect(args).toContain("http.sslCAInfo=/etc/ca.pem");
+    // before the subcommand, so nothing the caller passes can be read as one
+    expect(at).toBeLessThan(args.indexOf("fetch"));
+    expect(args).toContain("http.sslVerify=true");
+
+    for (const gitConfig of [
+      { "core.sshCommand": "evil" },
+      { "http.sslVerify": "false" },
+      { "url.http://evil/.insteadOf": "https://github.com/" },
+      { "http.proxy": "http://p\nhttp.sslVerify=false" },
+    ] as unknown as Record<string, string>[]) {
+      vi.mocked(authServer.register).mockClear();
+      await expect(
+        gitAuth.$git("fetch", ["origin"], { token: "tok", cwd: "/work/repo", gitConfig }),
+      ).rejects.toThrow(/gitConfig/);
+      // rejected before a code was registered or a script written
+      expect(authServer.register).not.toHaveBeenCalled();
+    }
   });
 
   it("revokes the code and deletes the askpass script even on success", async () => {

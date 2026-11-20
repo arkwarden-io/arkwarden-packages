@@ -377,8 +377,43 @@ describe("default retry predicate on message text", () => {
     }
   });
 
+  it("retries the message-only forms spawned CLIs and fetch wrappers throw", async () => {
+    // no `.status` on these errors, so the text is all the predicate has
+    for (const message of [
+      'API Error: 503 {"type":"error","error":{"type":"overloaded_error"}}',
+      "API error (429): Too Many Requests",
+      "429 You exceeded your current quota",
+      "Error: 502",
+      "got 504 from upstream",
+      "rate limit exceeded (429)",
+      "error 503",
+      "HTTPError: 503",
+      "Bad Gateway",
+      "Service Unavailable",
+      "Gateway Timeout",
+      "request failed with code 429",
+      "Request failed with status code 503",
+      "HTTP/1.1 503 Service Unavailable",
+      "upstream returned 502",
+      "(HTTP status 502)",
+    ]) {
+      expect(await run(message), message).toBe(2);
+    }
+  });
+
   it("does not retry a message that merely contains the digits", async () => {
-    for (const message of ["PR #502 not found", "line 429 of the plan", "issue 503 is closed"]) {
+    for (const message of [
+      "PR #502 not found",
+      "line 429 of the plan",
+      "issue 503 is closed",
+      "Error: PR #502 not found",
+      "error on line 429 of the plan",
+      "HTTP version 2 error on line 502",
+      "status 1 of 503",
+      "wrote 504 bytes",
+      "skipped 429 files",
+      "invalid argument: 503ms",
+    ]) {
       expect(await run(message), message).toBe(1);
     }
   });

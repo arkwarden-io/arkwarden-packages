@@ -110,3 +110,9 @@ This package is internal like the rest of the workspace. The **published MIT ver
 separate product package that wraps `runVerifyEvidenceCli` and ships under its own name — which is
 why the verifier core takes `prog`, `command`, `productName` and `exampleArtifact` as parameters
 and hard-codes none of them. An attestation only the vendor can verify is worthless to an auditor.
+
+## Breaking changes in the next release
+
+These changes were committed as `fix` or `feat` and break callers; they ship together in the next release of `@infraweaver-io/attest`.
+
+- `verifyBytes` returns `false` for any key that is not Ed25519. RSA and ECDSA public keys that verified before now fail; re-sign with an Ed25519 key.

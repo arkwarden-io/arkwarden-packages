@@ -11,9 +11,10 @@
  * github installation token.
  */
 
-import { execSync } from "node:child_process";
+import { execFileSync, execSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync, realpathSync, unlinkSync } from "node:fs";
+import { lstatSync, readFileSync, readlinkSync, realpathSync, unlinkSync } from "node:fs";
+import { join } from "node:path";
 import { errorMessage } from "@infraweaver-io/core/errors";
 import { log } from "@infraweaver-io/core/logger";
 import { redactSecrets } from "@infraweaver-io/core/redact";
@@ -40,11 +41,76 @@ type GitAuthOptions = {
   // refuses any other, and anything but https. Defaults to the host of
   // GITHUB_SERVER_URL, or github.com.
   allowedHost?: string;
+  // network settings that would normally come from the user or system git config, which this
+  // call does not read: pass the ones the host needs (a corporate proxy, a private CA bundle).
+  // Only these keys are accepted, and each value is a single line. Take them from the
+  // action's own trusted configuration, never from a file an agent can write: a proxy plus a
+  // CA of its choosing is a way to read the token off the wire.
+  gitConfig?: Partial<Record<GitNetworkConfigKey, string>>;
   // wall-clock cap for the git process in ms (default 30 minutes). A remote that
   // accepts the connection and then stalls would otherwise hold the run, with the
   // askpass code live, until the job limit. Raise it for very large pushes.
   timeoutMs?: number;
 };
+
+/** The `git config` keys a caller may pass through `GitAuthOptions.gitConfig`. */
+const GIT_NETWORK_CONFIG_KEYS = [
+  "http.proxy",
+  "http.proxyAuthMethod",
+  "http.sslCAInfo",
+  "http.sslCAPath",
+  "http.proxySSLCAInfo",
+] as const;
+type GitNetworkConfigKey = (typeof GIT_NETWORK_CONFIG_KEYS)[number];
+
+/**
+ * Proxy and CA settings git (through libcurl) reads from the environment. `filterEnv()` drops
+ * them, and the user and system config that usually carries the same settings is not read
+ * either, so a runner behind a proxy or a private CA could not fetch at all. They come from
+ * the action's own environment, which the agent cannot change, and are passed on by name;
+ * `http.sslVerify=true` is still pinned on the command line.
+ */
+const GIT_NETWORK_ENV_NAMES = [
+  "HTTPS_PROXY",
+  "HTTP_PROXY",
+  "ALL_PROXY",
+  "NO_PROXY",
+  "https_proxy",
+  "http_proxy",
+  "all_proxy",
+  "no_proxy",
+  "GIT_SSL_CAINFO",
+  "GIT_SSL_CAPATH",
+  "GIT_PROXY_SSL_CAINFO",
+  "SSL_CERT_FILE",
+  "SSL_CERT_DIR",
+  "CURL_CA_BUNDLE",
+] as const;
+
+function gitNetworkEnv(): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const name of GIT_NETWORK_ENV_NAMES) {
+    const value = process.env[name];
+    if (value) env[name] = value;
+  }
+  return env;
+}
+
+/** `-c key=value` pairs for the accepted network keys; throws on any other key or a multi-line value. */
+function gitConfigArgs(config: GitAuthOptions["gitConfig"]): string[] {
+  const args: string[] = [];
+  for (const [key, value] of Object.entries(config ?? {})) {
+    if (!(GIT_NETWORK_CONFIG_KEYS as readonly string[]).includes(key))
+      throw new Error(
+        `$git: gitConfig key '${key}' is not one of ${GIT_NETWORK_CONFIG_KEYS.join(", ")}`,
+      );
+    if (value === undefined) continue;
+    if (/[\r\n\0]/.test(value))
+      throw new Error(`$git: gitConfig value for '${key}' must be one line`);
+    args.push("-c", `${key}=${value}`);
+  }
+  return args;
+}
 
 /** generous enough for a large LFS push or a first fetch of a big repository. */
 export const DEFAULT_GIT_TIMEOUT_MS = 30 * 60_000;
@@ -61,20 +127,145 @@ type GitBinaryInfo = {
   sha256: string;
 };
 
+/**
+ * a program git executes by the path it builds under `--exec-path`, pinned as that path
+ * leads to its contents: the entry itself, the link it is when it is one, and the file
+ * the whole chain ends at.
+ */
+type PinnedHelper = {
+  /** the path git runs (`<exec-path>/git-remote-https`), NOT resolved */
+  path: string;
+  /** the entry's device and inode, and for a symlink its size and times too (they only move when it is replaced) */
+  identity: string;
+  /** what the entry links to, when it is a symlink */
+  linkTarget: string | undefined;
+  /** where the path resolves to, and the hash of the file there */
+  resolved: string;
+  sha256: string;
+};
+
 let gitBinary: GitBinaryInfo | undefined;
+/** the helpers `git` executes to talk to a remote; see GIT_REMOTE_HELPERS. */
+let gitHelpers: PinnedHelper[] = [];
+
+/**
+ * the programs a `fetch` or `push` over https runs besides `git` itself, looked up in
+ * `git --exec-path`. `git-remote-https` is the one that opens the connection and so
+ * handles the credential. `.exe` is the Windows spelling. A helper that is absent is not
+ * pinned (a build without libcurl has none, and then it cannot send a credential either).
+ */
+const GIT_REMOTE_HELPERS = ["git-remote-https", "git-remote-http"] as const;
 
 function hashFile(path: string): string {
   return createHash("sha256").update(readFileSync(path)).digest("hex");
 }
 
 /**
- * resolve and fingerprint the git binary. must be called once at startup
- * (in main()) before any agent code runs, so the path and hash reflect
- * the untampered binary.
+ * what one directory entry is, for telling a replaced one from the one that was pinned.
+ * the device and inode move when an entry is replaced (rename-over, unlink and recreate).
+ * a symlink's size and times are added: they only change when it is rewritten, whereas a
+ * regular file's times move for benign reasons (a `touch`, a chmod), and its contents are
+ * covered by the hash.
+ *
+ * the hash is recomputed on every call, not cached against these values: a file replaced
+ * and rewritten within one timestamp tick, or one whose times were set back, keeps the
+ * values it had, so they cannot stand in for reading the bytes.
+ */
+function identityOf(path: string): { identity: string; isLink: boolean } {
+  const s = lstatSync(path, { bigint: true });
+  const isLink = s.isSymbolicLink();
+  const base = `${s.dev}:${s.ino}`;
+  return {
+    identity: isLink ? `${base}:${s.size}:${s.mtimeNs}:${s.ctimeNs}` : base,
+    isLink,
+  };
+}
+
+/** pin the entry git would run at `path`, which may be a link: see PinnedHelper. */
+function pinHelper(path: string): PinnedHelper {
+  const { identity, isLink } = identityOf(path);
+  const resolved = realpathSync(path);
+  return {
+    path,
+    identity,
+    linkTarget: isLink ? readlinkSync(path) : undefined,
+    resolved,
+    sha256: hashFile(resolved),
+  };
+}
+
+/**
+ * throws when what git would run at `helper.path` is no longer what was pinned: another
+ * entry at the path (replaced file or link), a symlink pointing somewhere else, the chain
+ * resolving to another file, or other bytes in that file, including behind a link that has
+ * not changed.
+ */
+function verifyHelper(helper: PinnedHelper): void {
+  const refusal = (why: string): Error =>
+    new Error(`git helper tampered: ${why}. path: ${helper.path}`);
+  let now: PinnedHelper;
+  try {
+    now = pinHelper(helper.path);
+  } catch (err) {
+    throw refusal(`it can no longer be read (${errorMessage(err)})`);
+  }
+  if (now.identity !== helper.identity) throw refusal("the entry was replaced");
+  if (now.linkTarget !== helper.linkTarget) {
+    throw refusal(`the link pointed to ${helper.linkTarget}, now ${now.linkTarget}`);
+  }
+  if (now.resolved !== helper.resolved) {
+    throw refusal(`it resolved to ${helper.resolved}, now ${now.resolved}`);
+  }
+  if (now.sha256 !== helper.sha256) {
+    throw refusal(`expected sha256 ${helper.sha256}, got ${now.sha256}`);
+  }
+}
+
+/**
+ * the `git-remote-*` helpers under `git --exec-path`, pinned by the path git runs (not the
+ * resolved one, so a link that is repointed is seen); none when they cannot be found.
+ */
+function pinRemoteHelpers(gitPath: string): PinnedHelper[] {
+  let execPath: string;
+  try {
+    // the environment git is later run with, which has no GIT_EXEC_PATH to point it elsewhere
+    execPath = execFileSync(gitPath, ["--exec-path"], {
+      encoding: "utf-8",
+      env: filterEnv(),
+    }).trim();
+  } catch (err) {
+    log.info(`» git remote helpers not pinned: ${errorMessage(err)}`);
+    return [];
+  }
+  if (!execPath) return [];
+  const pinned: PinnedHelper[] = [];
+  for (const name of GIT_REMOTE_HELPERS) {
+    for (const candidate of [name, `${name}.exe`]) {
+      try {
+        pinned.push(pinHelper(join(execPath, candidate)));
+        break;
+      } catch {
+        // not installed under this spelling
+      }
+    }
+  }
+  return pinned;
+}
+
+/**
+ * resolve and fingerprint the git binary, and the helpers it runs to reach a remote
+ * (`git-remote-https`, `git-remote-http`). must be called once at startup
+ * (in main()) before any agent code runs, so the paths and hashes reflect
+ * the untampered binaries.
  *
  * resolves symlinks via realpath so the hash is of the actual binary.
- * a malicious agent with sudo could replace the binary later, which is
+ * a malicious agent with sudo could replace one later, which is
  * caught by verifyGitBinary() before each authenticated call.
+ *
+ * not covered: the shared libraries these link against (libcurl, libssl), `ssh`, hooks
+ * and the other programs under the exec path (`git-lfs` when it is installed there). A
+ * change to those needs the same privilege as one to the files above, and hashing every
+ * file git might start costs far more than it protects.
  */
 export function resolveGit(): void {
   // POSIX `which` / Windows `where` — the action runs on Linux, but this repo is
@@ -86,7 +277,11 @@ export function resolveGit(): void {
   const resolvedPath = realpathSync(whichPath);
   const sha256 = hashFile(resolvedPath);
   gitBinary = { path: resolvedPath, sha256 };
-  log.debug(`» git binary: ${resolvedPath} (sha256: ${sha256.slice(0, 12)}...)`);
+  gitHelpers = pinRemoteHelpers(resolvedPath);
+  log.debug(
+    `» git binary: ${resolvedPath} (sha256: ${sha256.slice(0, 12)}...), ` +
+      `${gitHelpers.length} remote helper(s) pinned`,
+  );
 }
 
 function verifyGitBinary(): string {
@@ -100,14 +295,15 @@ function verifyGitBinary(): string {
         `path: ${gitBinary.path}`,
     );
   }
+  for (const helper of gitHelpers) verifyHelper(helper);
   return gitBinary.path;
 }
 
 /**
- * the git binary pinned by resolveGit(), re-hashed on every call. for callers
- * that spawn git outside $git() (e.g. after untrusted code has run) and must
- * not re-resolve it from PATH. throws when resolveGit() has not run or the
- * binary no longer matches its startup hash.
+ * the git binary pinned by resolveGit(), re-hashed on every call along with the remote
+ * helpers. for callers that spawn git outside $git() (e.g. after untrusted code has run)
+ * and must not re-resolve it from PATH. throws when resolveGit() has not run or the
+ * binary, or a remote helper, no longer matches what was pinned.
  */
 export function verifiedGitPath(): string {
   return verifyGitBinary();
@@ -152,6 +348,8 @@ export async function $git(
   }
 
   const cwd = options.cwd ?? process.cwd();
+  // validated before a code is registered or a script written, so a bad option leaks neither
+  const networkConfig = gitConfigArgs(options.gitConfig);
 
   const code = authServer.register(options.token);
   const scriptPath = authServer.writeAskpassScript(code, options.allowedHost);
@@ -178,6 +376,7 @@ export async function $git(
     // is where actions/checkout records safe.directory, so say it here instead.
     "-c",
     `safe.directory=${cwd}`,
+    ...networkConfig,
     // neutralize git hooks for this authenticated call unless the caller opted
     // out (shell: enabled). a planted `pre-push`/`pre-receive` would otherwise
     // run in the action process with GIT_ASKPASS set and could exfiltrate the
@@ -196,6 +395,7 @@ export async function $git(
       cwd,
       env: {
         ...filterEnv(),
+        ...gitNetworkEnv(),
         GIT_ASKPASS: scriptPath,
         GIT_TERMINAL_PROMPT: "0",
         // no ~/.gitconfig, XDG or system config (GIT_CONFIG_GLOBAL, _NOSYSTEM), and no

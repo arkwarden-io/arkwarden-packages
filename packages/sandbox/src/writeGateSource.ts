@@ -16,6 +16,12 @@
  */
 
 import { globToRegex } from "./glob.ts";
+import {
+  denyMatchesGlob,
+  matchesAnyGlob,
+  normalizeRelativePath,
+  realpathDeepest,
+} from "./pathMatch.ts";
 
 /**
  * Shared helper source. Defines `refuseWrite(policy, rawPath, root)` returning
@@ -24,7 +30,7 @@ import { globToRegex } from "./glob.ts";
  */
 export const WRITE_GATE_HELPERS_SOURCE = `
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
-import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:path";
 
 // embedded verbatim from globToRegex in @infraweaver-io/sandbox/glob via
 // Function.prototype.toString, so these gates and the push-time guardrails
@@ -33,13 +39,29 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from "node:pat
 // valid through esbuild bundling and minification.
 const globToRegex = ${globToRegex.toString()};
 
+// the path handling around the compiler is embedded the same way, from pathMatch.ts, so the
+// gate and the push-time guardrails normalise, fold case and resolve symlinks with the same
+// code. Each is self-contained: the glob compiler and the file system arrive as arguments.
+const normalizeRelativePath = ${normalizeRelativePath.toString()};
+const matchesAnyGlob = ${matchesAnyGlob.toString()};
+const denyMatchesGlob = ${denyMatchesGlob.toString()};
+const realpathDeepest = ${realpathDeepest.toString()};
+
+const realpathOps = {
+  resolve,
+  dirname,
+  basename,
+  join,
+  realpathNative: realpathSync.native,
+  lstat: lstatSync,
+};
+
 function isGlobList(globs) {
   return Array.isArray(globs) && globs.every((g) => typeof g === "string");
 }
 
 function matchesAny(path, globs) {
-  if (!Array.isArray(globs)) return false;
-  return globs.some((g) => globToRegex(g).test(path));
+  return matchesAnyGlob(path, globs, globToRegex);
 }
 
 /**
@@ -50,10 +72,7 @@ function matchesAny(path, globs) {
  * whereas failing open on a deny-list is a security hole.
  */
 function denyMatches(path, globs) {
-  if (matchesAny(path, globs)) return true;
-  if (!Array.isArray(globs)) return false;
-  const lower = path.toLowerCase();
-  return globs.some((g) => globToRegex(String(g).toLowerCase()).test(lower));
+  return denyMatchesGlob(path, globs, globToRegex);
 }
 
 /**
@@ -68,35 +87,41 @@ function denyMatches(path, globs) {
  * so \`PRODUC~1/main.tf\` would reach the globs as a path no protected glob names
  * while the write lands in \`production/\`. Every existence probe of the walk
  * goes through this one call, so the ENOENT fallback sees the same resolver.
+ *
+ * The walk itself is realpathDeepest from pathMatch.ts, which resolveWithinCwd
+ * (the push-time and tool-side check) uses too: null is a component that exists
+ * and cannot be resolved, which must be refused rather than treated as a tail
+ * that is not created yet.
  */
 function realDeepest(p) {
-  let current = resolve(p);
-  const trailing = [];
-  for (;;) {
-    try {
-      const real = realpathSync.native(current);
-      return trailing.length === 0 ? real : join(real, ...trailing.slice().reverse());
-    } catch {
-      // realpath throws both for a component that does not exist and for one that
-      // exists and cannot be resolved: a symlink whose target is absent (a dangling
-      // link, where a write would CREATE the target wherever it points), a link loop,
-      // or a directory the process may not search. Only the first may be treated as
-      // "not created yet"; the rest must be refused, or a committed dangling link
-      // reaches outside the checkout.
-      try {
-        lstatSync(current);
-        return null;
-      } catch {
-        // nothing is there at all: an ordinary not-yet-created tail
-      }
-      const parent = dirname(current);
-      // reached the filesystem root without finding anything that exists —
-      // fall back to the lexical resolution rather than looping forever.
-      if (parent === current) return resolve(p);
-      trailing.push(basename(current));
-      current = parent;
+  return realpathDeepest(p, realpathOps);
+}
+
+/** how this platform splits a path into components (Windows also accepts a backslash). */
+const SEPARATOR = sep === "/" ? "/" : /[\\\\/]+/;
+
+/**
+ * The real path an OS open of rawPath reaches when the path has a ".." in it.
+ * resolve() folds a ".." against the PREVIOUS NAME, but the kernel applies it to the
+ * directory the earlier components led to: with dirlink -> ../outside/dir, the path
+ * dirlink/../x.tf is outside/x.tf on disk and x.tf to resolve(). So each ".." here
+ * climbs out of the REAL directory reached so far. Null when a component exists and
+ * cannot be resolved.
+ */
+function realWithDotDot(rawPath, realRoot) {
+  const start = isAbsolute(rawPath) ? parse(rawPath).root : realRoot;
+  let current = start;
+  for (const part of (isAbsolute(rawPath) ? rawPath.slice(start.length) : rawPath).split(SEPARATOR)) {
+    if (part === "" || part === ".") continue;
+    if (part === "..") {
+      const real = realDeepest(current);
+      if (real === null) return null;
+      current = dirname(real);
+    } else {
+      current = join(current, part);
     }
   }
+  return realDeepest(current);
 }
 
 /**
@@ -115,8 +140,14 @@ function repoRelativePath(rawPath, root) {
   const absolute = isAbsolute(rawPath) ? rawPath : resolve(realRoot, rawPath);
   const realTarget = realDeepest(absolute);
   if (realTarget === null) return null;
-  const rel = relative(realRoot, realTarget).replace(/\\\\/g, "/");
-  if (rel === "" || rel === ".." || rel.startsWith("../")) return null;
+  // a ".." after a symlink means the lexical path above and the one the write
+  // reaches are different files, and the globs were checked against the wrong one:
+  // refuse unless both readings agree
+  if (rawPath.split(SEPARATOR).includes("..") && realWithDotDot(rawPath, realRoot) !== realTarget) {
+    return null;
+  }
+  const rel = normalizeRelativePath(relative(realRoot, realTarget));
+  if (rel === null || rel === "" || rel === ".." || rel.startsWith("../")) return null;
   // on Windows, path.relative returns an ABSOLUTE path when the two roots
   // differ (another drive letter, or a UNC share). Such a path must be a
   // refusal, not something that happens to match \`**/*.tf\`.
@@ -132,6 +163,10 @@ function repoRelativePath(rawPath, root) {
  * become a pass.
  */
 function refuseWrite(policy, rawPath, root) {
+  // readWritePolicy returns this marker for a policy file that exists and cannot be read
+  if (policy && policy.unreadable === true) {
+    return "write blocked (protected-paths guardrail): the write policy file exists but cannot be read or parsed, so no write can be checked. No write is allowed until the policy is fixed.";
+  }
   // No Terraform file needs a newline, a NUL or another control character in its
   // name, and each is a way to make a path read differently to the matcher, to
   // git's quoted output and to the file system. Refuse rather than interpret.
@@ -185,11 +220,15 @@ function readWritePolicy(policyPath) {
     if (!parsed || typeof parsed.mode !== "string" || parsed.mode === "") return null;
     if (typeof parsed.root !== "string" || parsed.root === "") return null;
     return parsed;
-  } catch {
-    // no policy published yet (or unreadable). the push-time guardrails remain
-    // the fail-closed backstop, so allowing here cannot let a bad change reach
-    // a PR — it only defers the refusal to push time.
-    return null;
+  } catch (err) {
+    // no policy published yet: the push-time guardrails remain the fail-closed
+    // backstop, so allowing here cannot let a bad change reach a PR — it only
+    // defers the refusal to push time.
+    if (err && err.code === "ENOENT") return null;
+    // a file that is there but cannot be read or parsed is not "no policy": the publish is
+    // an atomic rename, so a reader never sees half a file, and a corrupt one means
+    // something else wrote it. refuse every write, as a malformed list does.
+    return { mode: "unreadable", root: "/", unreadable: true };
   }
 }
 `;

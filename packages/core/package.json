@@ -14,21 +14,153 @@
     "access": "restricted",
     "exports": {
       "./package.json": "./package.json",
-      "./*": {
-        "types": "./dist/*.d.ts",
-        "import": "./dist/*.js",
-        "default": "./dist/*.js"
+      "./contentHash": {
+        "types": "./dist/contentHash.d.ts",
+        "import": "./dist/contentHash.js",
+        "default": "./dist/contentHash.js"
+      },
+      "./env": {
+        "types": "./dist/env.d.ts",
+        "import": "./dist/env.js",
+        "default": "./dist/env.js"
+      },
+      "./errorCases": {
+        "types": "./dist/errorCases.d.ts",
+        "import": "./dist/errorCases.js",
+        "default": "./dist/errorCases.js"
+      },
+      "./errors": {
+        "types": "./dist/errors.d.ts",
+        "import": "./dist/errors.js",
+        "default": "./dist/errors.js"
+      },
+      "./logger": {
+        "types": "./dist/logger.d.ts",
+        "import": "./dist/logger.js",
+        "default": "./dist/logger.js"
+      },
+      "./normalizeEnv": {
+        "types": "./dist/normalizeEnv.d.ts",
+        "import": "./dist/normalizeEnv.js",
+        "default": "./dist/normalizeEnv.js"
+      },
+      "./packageManager": {
+        "types": "./dist/packageManager.d.ts",
+        "import": "./dist/packageManager.js",
+        "default": "./dist/packageManager.js"
+      },
+      "./redact": {
+        "types": "./dist/redact.d.ts",
+        "import": "./dist/redact.js",
+        "default": "./dist/redact.js"
+      },
+      "./retry": {
+        "types": "./dist/retry.d.ts",
+        "import": "./dist/retry.js",
+        "default": "./dist/retry.js"
+      },
+      "./secrets": {
+        "types": "./dist/secrets.d.ts",
+        "import": "./dist/secrets.js",
+        "default": "./dist/secrets.js"
+      },
+      "./time": {
+        "types": "./dist/time.d.ts",
+        "import": "./dist/time.js",
+        "default": "./dist/time.js"
+      },
+      "./timer": {
+        "types": "./dist/timer.d.ts",
+        "import": "./dist/timer.js",
+        "default": "./dist/timer.js"
+      },
+      "./version": {
+        "types": "./dist/version.d.ts",
+        "import": "./dist/version.js",
+        "default": "./dist/version.js"
       }
     }
   },
   "type": "module",
   "exports": {
     "./package.json": "./package.json",
-    "./*": {
-      "@infraweaver-io/source": "./src/*.ts",
-      "types": "./dist/*.d.ts",
-      "import": "./dist/*.js",
-      "default": "./dist/*.js"
+    "./contentHash": {
+      "@infraweaver-io/source": "./src/contentHash.ts",
+      "types": "./dist/contentHash.d.ts",
+      "import": "./dist/contentHash.js",
+      "default": "./dist/contentHash.js"
+    },
+    "./env": {
+      "@infraweaver-io/source": "./src/env.ts",
+      "types": "./dist/env.d.ts",
+      "import": "./dist/env.js",
+      "default": "./dist/env.js"
+    },
+    "./errorCases": {
+      "@infraweaver-io/source": "./src/errorCases.ts",
+      "types": "./dist/errorCases.d.ts",
+      "import": "./dist/errorCases.js",
+      "default": "./dist/errorCases.js"
+    },
+    "./errors": {
+      "@infraweaver-io/source": "./src/errors.ts",
+      "types": "./dist/errors.d.ts",
+      "import": "./dist/errors.js",
+      "default": "./dist/errors.js"
+    },
+    "./logger": {
+      "@infraweaver-io/source": "./src/logger.ts",
+      "types": "./dist/logger.d.ts",
+      "import": "./dist/logger.js",
+      "default": "./dist/logger.js"
+    },
+    "./normalizeEnv": {
+      "@infraweaver-io/source": "./src/normalizeEnv.ts",
+      "types": "./dist/normalizeEnv.d.ts",
+      "import": "./dist/normalizeEnv.js",
+      "default": "./dist/normalizeEnv.js"
+    },
+    "./packageManager": {
+      "@infraweaver-io/source": "./src/packageManager.ts",
+      "types": "./dist/packageManager.d.ts",
+      "import": "./dist/packageManager.js",
+      "default": "./dist/packageManager.js"
+    },
+    "./redact": {
+      "@infraweaver-io/source": "./src/redact.ts",
+      "types": "./dist/redact.d.ts",
+      "import": "./dist/redact.js",
+      "default": "./dist/redact.js"
+    },
+    "./retry": {
+      "@infraweaver-io/source": "./src/retry.ts",
+      "types": "./dist/retry.d.ts",
+      "import": "./dist/retry.js",
+      "default": "./dist/retry.js"
+    },
+    "./secrets": {
+      "@infraweaver-io/source": "./src/secrets.ts",
+      "types": "./dist/secrets.d.ts",
+      "import": "./dist/secrets.js",
+      "default": "./dist/secrets.js"
+    },
+    "./time": {
+      "@infraweaver-io/source": "./src/time.ts",
+      "types": "./dist/time.d.ts",
+      "import": "./dist/time.js",
+      "default": "./dist/time.js"
+    },
+    "./timer": {
+      "@infraweaver-io/source": "./src/timer.ts",
+      "types": "./dist/timer.d.ts",
+      "import": "./dist/timer.js",
+      "default": "./dist/timer.js"
+    },
+    "./version": {
+      "@infraweaver-io/source": "./src/version.ts",
+      "types": "./dist/version.d.ts",
+      "import": "./dist/version.js",
+      "default": "./dist/version.js"
     }
   },
   "files": [

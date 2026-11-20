@@ -14,21 +14,32 @@
     "access": "restricted",
     "exports": {
       "./package.json": "./package.json",
-      "./*": {
-        "types": "./dist/*.d.ts",
-        "import": "./dist/*.js",
-        "default": "./dist/*.js"
+      "./frameworks": {
+        "types": "./dist/frameworks.d.ts",
+        "import": "./dist/frameworks.js",
+        "default": "./dist/frameworks.js"
+      },
+      "./themes": {
+        "types": "./dist/themes.d.ts",
+        "import": "./dist/themes.js",
+        "default": "./dist/themes.js"
       }
     }
   },
   "type": "module",
   "exports": {
     "./package.json": "./package.json",
-    "./*": {
-      "@infraweaver-io/source": "./src/*.ts",
-      "types": "./dist/*.d.ts",
-      "import": "./dist/*.js",
-      "default": "./dist/*.js"
+    "./frameworks": {
+      "@infraweaver-io/source": "./src/frameworks.ts",
+      "types": "./dist/frameworks.d.ts",
+      "import": "./dist/frameworks.js",
+      "default": "./dist/frameworks.js"
+    },
+    "./themes": {
+      "@infraweaver-io/source": "./src/themes.ts",
+      "types": "./dist/themes.d.ts",
+      "import": "./dist/themes.js",
+      "default": "./dist/themes.js"
     }
   },
   "files": [

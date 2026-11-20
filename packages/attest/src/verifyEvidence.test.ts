@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { loadSigningKey, signBytes } from "./signing.ts";
+import { loadSigningKey, signatureMetadata, signBytes } from "./signing.ts";
 import { runVerifyEvidenceCli } from "./verifyEvidence.ts";
 
 let logSpy: ReturnType<typeof vi.spyOn>;
@@ -31,19 +31,30 @@ afterEach(() => {
 });
 
 /** write a signed bundle + sig + pubkey into a temp dir; returns the paths. */
-function signedFixture(): { bundle: string; sig: string; pubkey: string; dir: string } {
+function signedFixture(opts: { embedKey?: boolean } = {}): {
+  bundle: string;
+  sig: string;
+  pubkey: string;
+  dir: string;
+  fingerprint: string;
+} {
   const dir = mkdtempSync(join(tmpdir(), "infraweaver-verify-"));
   const { privateKey, publicKey } = generateKeyPairSync("ed25519");
   const pem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
   const key = loadSigningKey(Buffer.from(pem).toString("base64"))!;
-  const bytes = `{"schema":"infraweaver-evidence/v0.2","posture":"needs-attention"}\n`;
+  const bytes = opts.embedKey
+    ? `${JSON.stringify({
+        schema: "infraweaver-evidence/v0.2",
+        signature: signatureMetadata(key, "infraweaver-evidence.json.sig"),
+      })}\n`
+    : `{"schema":"infraweaver-evidence/v0.2","posture":"needs-attention"}\n`;
   const bundle = join(dir, "infraweaver-evidence.json");
   const sig = `${bundle}.sig`;
   const pubkey = join(dir, "signer.pub.pem");
   writeFileSync(bundle, bytes);
   writeFileSync(sig, `${signBytes(bytes, key)}\n`);
   writeFileSync(pubkey, publicKey.export({ type: "spki", format: "pem" }).toString());
-  return { bundle, sig, pubkey, dir };
+  return { bundle, sig, pubkey, dir, fingerprint: key.fingerprint };
 }
 
 describe("runVerifyEvidenceCli", () => {
@@ -54,6 +65,78 @@ describe("runVerifyEvidenceCli", () => {
     expect(out).toContain("signature OK");
     expect(out).toMatch(/key sha256:[0-9a-f]{64}/);
     expect(exitSpy).not.toHaveBeenCalled();
+  });
+
+  it("refuses the key embedded in the bundle unless explicitly allowed", async () => {
+    const f = signedFixture({ embedKey: true });
+    await expect(
+      runVerifyEvidenceCli({ ...cli, args: [f.bundle, f.sig, f.pubkey] }),
+    ).rejects.toThrow("process.exit:1");
+    expect(errorSpy.mock.calls.join("\n")).toContain("embedded in");
+    expect(logSpy).not.toHaveBeenCalled();
+  });
+
+  it("reports an embedded key it was told to accept as integrity only", async () => {
+    const f = signedFixture({ embedKey: true });
+    await runVerifyEvidenceCli({
+      ...cli,
+      args: [f.bundle, f.sig, f.pubkey, "--allow-embedded-key"],
+    });
+    const out = logSpy.mock.calls.map((c: unknown[]) => c.join(" ")).join("\n");
+    expect(out).toContain("integrity only");
+    expect(out).toContain("signer not checked");
+  });
+
+  it("accepts a key that matches the pinned fingerprint, even when the bundle embeds it", async () => {
+    const f = signedFixture({ embedKey: true });
+    await runVerifyEvidenceCli({
+      ...cli,
+      args: [f.bundle, f.sig, f.pubkey, "--fingerprint", `sha256:${f.fingerprint.toUpperCase()}`],
+    });
+    const out = logSpy.mock.calls.map((c: unknown[]) => c.join(" ")).join("\n");
+    expect(out).toContain("pinned Ed25519 key");
+    expect(out).not.toContain("integrity only");
+  });
+
+  it("fails when the key is not the pinned one", async () => {
+    const f = signedFixture();
+    await expect(
+      runVerifyEvidenceCli({
+        ...cli,
+        args: [f.bundle, f.sig, f.pubkey, `--fingerprint=${"0".repeat(64)}`],
+      }),
+    ).rejects.toThrow("process.exit:1");
+    expect(errorSpy.mock.calls.join("\n")).toContain("not the pinned");
+  });
+
+  it("does not accept a bundle re-signed with the attacker's own embedded key under a pin", async () => {
+    const real = signedFixture();
+    const forged = signedFixture({ embedKey: true });
+    await expect(
+      runVerifyEvidenceCli({
+        ...cli,
+        args: [forged.bundle, forged.sig, forged.pubkey, "--fingerprint", real.fingerprint],
+      }),
+    ).rejects.toThrow("process.exit:1");
+  });
+
+  it("asks for a sha256 after --fingerprint and rejects options it does not know", async () => {
+    const f = signedFixture();
+    await expect(
+      runVerifyEvidenceCli({ ...cli, args: [f.bundle, f.sig, f.pubkey, "--fingerprint", "abc"] }),
+    ).rejects.toThrow("process.exit:1");
+    await expect(
+      runVerifyEvidenceCli({ ...cli, args: [f.bundle, f.sig, f.pubkey, "--insecure"] }),
+    ).rejects.toThrow("process.exit:1");
+    expect(errorSpy.mock.calls.join("\n")).toContain("unknown option --insecure");
+  });
+
+  it("tells the auditor not to take the key from the bundle", async () => {
+    await runVerifyEvidenceCli({ ...cli, args: ["--help"] });
+    const out = logSpy.mock.calls.map((c: unknown[]) => c.join(" ")).join("\n");
+    expect(out).toContain("--fingerprint");
+    expect(out).toContain("NOT copied from the bundle");
+    expect(out).not.toContain("also embedded");
   });
 
   it("fails (exit 1) when the bundle bytes were modified after signing", async () => {

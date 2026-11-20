@@ -131,11 +131,18 @@ function unlimitedCostQuota(): RunCostQuota {
 /**
  * Create a per-run cost quota.
  *
- * `limit <= 0` yields {@link unlimitedCostQuota} — the explicit opt-out, which
- * an operator has to ask for. There is no accidental path to unlimited.
+ * `limit === 0` (or `Infinity`) yields {@link unlimitedCostQuota} — the explicit opt-out, which
+ * an operator has to ask for. There is no accidental path to unlimited: a `NaN`, a negative
+ * number or a non-number is refused with a `RangeError`, because a bound that silently
+ * never trips is the one outcome a miscomputed limit must not produce.
  */
 export function createCostQuota(limit: number): RunCostQuota {
-  if (!Number.isFinite(limit) || limit <= 0) return unlimitedCostQuota();
+  if (typeof limit !== "number" || Number.isNaN(limit) || limit < 0) {
+    throw new RangeError(
+      `createCostQuota: the limit must be a number, 0 or more (0 means unlimited); got ${String(limit)}`,
+    );
+  }
+  if (!Number.isFinite(limit) || limit === 0) return unlimitedCostQuota();
   return createMonotonicQuota({
     limit,
     unlimited: false,
@@ -155,8 +162,17 @@ export function createCostQuota(limit: number): RunCostQuota {
  * `$5` and `-1` all fail to parse rather than prefix-parsing to something the
  * operator did not write. Underscore separators are accepted for the same
  * readability reason as the token parser.
+ *
+ * @deprecated Returns `undefined` for an unset input and for an unreadable one alike, so a
+ * caller cannot warn about `"$5"` without re-reading the raw string. Use
+ * {@link inspectRunCostQuota}, which keeps the two apart.
  */
 export function parseRunCostQuota(raw: string | undefined): number | undefined {
+  return readCostLimit(raw);
+}
+
+/** The shared reader behind {@link parseRunCostQuota} and {@link inspectRunCostQuota}. */
+function readCostLimit(raw: string | undefined): number | undefined {
   if (raw === undefined) return undefined;
   const trimmed = raw.trim().replace(/_/g, "");
   if (!/^\d+(\.\d+)?$/.test(trimmed)) return undefined;
@@ -171,15 +187,17 @@ export type RunQuotaInput =
   | { kind: "ok"; value: number };
 
 /**
- * {@link parseRunCostQuota} with the three outcomes kept apart. `parseRunCostQuota` returns
- * `undefined` for an unset input and for `"$5"` alike, and `resolveRunCostQuota` then applies
- * the default to both, so a caller cannot warn about the second without re-reading the raw
- * string. A malformed limit becomes the default, never "no limit" — `"$5"` is 40 times looser
- * than written — so a host should fail the run, or at least say so, on `invalid`.
+ * Read the `max_run_cost_usd` input with the three outcomes kept apart. The deprecated
+ * `parseRunCostQuota` returns `undefined` for an unset input and for `"$5"` alike, and
+ * `resolveRunCostQuota` then applies the default to both, so a caller cannot warn about the
+ * second without re-reading the raw string. A malformed limit becomes the default, never "no
+ * limit" — `"$5"` is 40 times looser than written — so a host should fail the run, or at least
+ * say so, on `invalid`. Pass `ok` values (and `undefined` for `absent`) to
+ * {@link resolveRunCostQuota}.
  */
 export function inspectRunCostQuota(raw: string | undefined): RunQuotaInput {
   if (raw === undefined || raw.trim() === "") return { kind: "absent" };
-  const value = parseRunCostQuota(raw);
+  const value = readCostLimit(raw);
   return value === undefined ? { kind: "invalid", raw } : { kind: "ok", value };
 }
 

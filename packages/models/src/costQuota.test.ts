@@ -84,12 +84,19 @@ describe("createCostQuota", () => {
     expect(gap).toContain(RUN_COST_QUOTA_INPUT);
   });
 
-  it("degrades to unlimited only for a non-positive limit", () => {
-    for (const limit of [0, -1, Number.NaN]) {
+  it("degrades to unlimited only for an explicit zero (or infinite) limit", () => {
+    for (const limit of [0, Number.POSITIVE_INFINITY]) {
       const quota = createCostQuota(limit);
       quota.observe("a", 1_000_000);
       expect(quota.exhausted()).toBe(false);
     }
+  });
+
+  it("refuses a NaN, negative or non-number limit instead of never tripping", () => {
+    for (const limit of [Number.NaN, -1, -0.01, Number.NEGATIVE_INFINITY, undefined, "5"]) {
+      expect(() => createCostQuota(limit as number), String(limit)).toThrow(RangeError);
+    }
+    expect(() => createCostQuota(Number.NaN)).toThrow(/createCostQuota.*NaN/);
   });
 });
 

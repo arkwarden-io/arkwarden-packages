@@ -98,3 +98,11 @@ so the dependency is inverted rather than made circular.
 The plan lists all three under `core`; the survey against the real source says otherwise, and §1's
 domain-free rule decides it. `getDevDependencyVersion` DID move, but reads the caller's manifest as
 an argument rather than importing its own.
+
+## Breaking changes in the next release
+
+These changes were committed as `fix` or `feat` and break callers; they ship together in the next release of `@infraweaver-io/core`.
+
+- `canonicalize`, and so the content hash, serializes a `Date` or any value with `toJSON` as `JSON.stringify` does (a `Date` used to be `{}`), and throws past a depth limit. A hash stored from a value that held a `Date` does not recompute to the same string.
+- `filterEnv` and `inheritEnv` withhold the runner command files (`GITHUB_ENV`, `GITHUB_OUTPUT`, ...) unless the user allow-list names them, and more names and values count as secret.
+- Output that went straight to stdout or stderr (the Corepack and `packageManager` notes, `console.warn`) goes through the logger, so it is hidden unless debug is on.

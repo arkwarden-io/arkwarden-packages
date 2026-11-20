@@ -1,8 +1,8 @@
 /**
  * The accumulator shared by `costQuota.ts` and `tokenQuota.ts` — INTERNAL, and
  * the two quota modules (`costQuota.ts`, `tokenQuota.ts`) are the public
- * surface, and this is only the mechanism they agree on. The package has no
- * barrel and the `./*` export reaches this file too, but do not import it.
+ * surface, and this is only the mechanism they agree on. It is not in the
+ * package's `exports`, so a consumer cannot import it.
  *
  * WHAT IS SHARED. The monotonic-by-source charging (harnesses report running
  * TOTALS, not deltas, so a source is charged only for its increase), the latch

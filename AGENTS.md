@@ -54,7 +54,10 @@ and easy to lose in a refactor:
 
 - **`globToRegex` has ONE definition.** It is embedded VERBATIM into the standalone gate scripts
   via `Function.prototype.toString`, so the push-time and write-time gates compile identical
-  regexes. A second copy is a hole, not duplication.
+  regexes. A second copy is a hole, not duplication. The same goes for the path handling around
+  it in `pathMatch.ts` (normalisation, deny-list case, deepest-ancestor `realpath`): each function
+  is self-contained and takes the glob compiler or the file system as an argument, so it embeds
+  without naming a binding a bundler might rename.
 - **`publishWritePolicy` takes its policy as a THUNK**, so the caller's derivation runs inside
   the same try/catch as the write. It is best-effort by design and degrades to "no policy
   published", which is only safe because the caller's push-time gates still fail closed.

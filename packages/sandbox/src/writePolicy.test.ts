@@ -1,4 +1,11 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import {
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setLogger } from "@infraweaver-io/core/logger";
@@ -37,6 +44,22 @@ describe("publishWritePolicy", () => {
     expect(warning).not.toHaveBeenCalled();
   });
 
+  it("warns about each glob this dialect would match literally, and still publishes the policy as given", () => {
+    const odd: WritePolicy = {
+      ...policy,
+      allowed: ["**/*.{tf,tfvars}"],
+      protected: ["prod/", "**/*.tf"],
+      vendored: ["!vendor/**"],
+    };
+    publishWritePolicy({ tmpdir: dir, filename: FILENAME, buildPolicy: () => odd });
+    const messages = warning.mock.calls.map((c) => String(c[0]));
+    expect(messages).toHaveLength(3);
+    expect(messages[0]).toContain("the allowed path glob `**/*.{tf,tfvars}` uses braces");
+    expect(messages[1]).toContain("the protected path glob `prod/` ends in `/`");
+    expect(messages[2]).toContain("the vendored path glob `!vendor/**` starts with `!`");
+    expect(JSON.parse(readFileSync(writePolicyPath(dir, FILENAME), "utf8"))).toEqual(odd);
+  });
+
   it("publishes the no-restriction record for a null policy (clearing = publishing, not deleting)", () => {
     publishWritePolicy({ tmpdir: dir, filename: FILENAME, buildPolicy: () => policy });
     publishWritePolicy({ tmpdir: dir, filename: FILENAME, buildPolicy: () => null });
@@ -47,6 +70,15 @@ describe("publishWritePolicy", () => {
   it("leaves no staging file behind (temp + atomic rename)", () => {
     publishWritePolicy({ tmpdir: dir, filename: FILENAME, buildPolicy: () => policy });
     expect(readdirSync(dir)).toEqual([FILENAME]);
+  });
+
+  it("does not follow a link planted at the staging name", () => {
+    const victim = join(dir, "victim.txt");
+    writeFileSync(victim, "keep");
+    symlinkSync(victim, `${writePolicyPath(dir, FILENAME)}.${process.pid}.tmp`);
+    publishWritePolicy({ tmpdir: dir, filename: FILENAME, buildPolicy: () => policy });
+    expect(readFileSync(victim, "utf8")).toBe("keep");
+    expect(JSON.parse(readFileSync(writePolicyPath(dir, FILENAME), "utf8"))).toEqual(policy);
   });
 
   // the load-bearing property of the thunk parameter: deriving the policy can

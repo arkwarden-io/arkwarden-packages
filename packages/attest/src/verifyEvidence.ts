@@ -6,6 +6,13 @@
  * key, no CI context — an auditor can run it anywhere. Exit 0 = signature OK;
  * exit 1 = verification failed / unreadable input.
  *
+ * WHICH KEY. A signature only means something against a key the verifier got from
+ * somewhere other than the bundle: anyone can re-sign a bundle and embed their own
+ * key in its `signature.public_key` metadata. So the key must come from a trusted
+ * source, and the verifier refuses the bundle's own embedded key unless the caller
+ * says `--allow-embedded-key`, in which case a pass is reported as an integrity
+ * check only. `--fingerprint <sha256>` pins the signer: the key must hash to it.
+ *
  * This is the one component whose licence is deliberately more permissive than
  * the rest of the stack, because an attestation only the vendor can verify is
  * worthless to an auditor. The published MIT verifier is a separate PRODUCT
@@ -30,9 +37,19 @@ export interface VerifyEvidenceCliParams {
   showHelp?: boolean | undefined;
 }
 
+interface ParsedArgs {
+  positional: string[];
+  fingerprint?: string;
+  allowEmbeddedKey: boolean;
+  /** a flag or flag value the verifier does not understand. */
+  problem?: string;
+}
+
+const SHA256_HEX = /^[0-9a-f]{64}$/;
+
 function usageLine(params: VerifyEvidenceCliParams): string {
   const command = params.command ? `${params.command} ` : "";
-  return `usage: ${params.prog} ${command}<bundle> <sig> <pubkey>`;
+  return `usage: ${params.prog} ${command}<bundle> <sig> <pubkey> [--fingerprint <sha256>] [--allow-embedded-key]`;
 }
 
 function printUsage(params: VerifyEvidenceCliParams, stream: typeof console.log): void {
@@ -40,10 +57,49 @@ function printUsage(params: VerifyEvidenceCliParams, stream: typeof console.log)
   stream(`verify a ${params.productName} compliance artefact's detached Ed25519 signature:`);
   stream(`  <bundle>   the signed file (e.g. ${params.exampleArtifact})`);
   stream("  <sig>      the detached signature beside it (base64, e.g. …-evidence.json.sig)");
-  stream("  <pubkey>   the signer's public key (SPKI PEM — also embedded in the bundle's");
-  stream("             `signature.public_key` metadata)");
+  stream(
+    "  <pubkey>   the signer's public key (SPKI PEM), obtained from the publisher out of band —",
+  );
+  stream(
+    "             NOT copied from the bundle, whose own key proves nothing about who signed it",
+  );
+  stream("");
+  stream(
+    "  --fingerprint <sha256>   pin the signer: the key must hash to this value (hex, from the",
+  );
+  stream("                           publisher), otherwise verification fails");
+  stream(
+    "  --allow-embedded-key     accept a key that is the bundle's own `signature.public_key`.",
+  );
+  stream("                           A pass then proves the file is intact, not who signed it");
   stream("");
   stream("exits 0 when the signature verifies over the bundle's exact bytes, 1 otherwise.");
+}
+
+function parseArgs(args: string[]): ParsedArgs {
+  const out: ParsedArgs = { positional: [], allowEmbeddedKey: false };
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] as string;
+    if (arg === "--allow-embedded-key") {
+      out.allowEmbeddedKey = true;
+    } else if (arg === "--fingerprint" || arg.startsWith("--fingerprint=")) {
+      const value = arg === "--fingerprint" ? args[++i] : arg.slice("--fingerprint=".length);
+      const normalised = value
+        ?.trim()
+        .toLowerCase()
+        .replace(/^sha256:/, "");
+      if (!normalised || !SHA256_HEX.test(normalised)) {
+        out.problem = "--fingerprint takes a sha256 fingerprint: 64 hexadecimal characters";
+      } else {
+        out.fingerprint = normalised;
+      }
+    } else if (arg.startsWith("-")) {
+      out.problem = `unknown option ${arg}`;
+    } else {
+      out.positional.push(arg);
+    }
+  }
+  return out;
 }
 
 function readFileOrExit(path: string, what: string): Buffer {
@@ -55,12 +111,56 @@ function readFileOrExit(path: string, what: string): Buffer {
   }
 }
 
+/**
+ * The fingerprints of every key the bundle itself carries: any `public_key` PEM or
+ * `fingerprint_sha256` string in its JSON. A bundle that is not JSON carries none we
+ * can see, and a key that does not parse is skipped.
+ */
+function embeddedFingerprints(bundle: Buffer): Set<string> {
+  const found = new Set<string>();
+  let root: unknown;
+  try {
+    root = JSON.parse(bundle.toString("utf8"));
+  } catch {
+    return found;
+  }
+  const walk = (node: unknown, depth: number): void => {
+    if (depth > 8 || node === null || typeof node !== "object") return;
+    for (const [key, value] of Object.entries(node)) {
+      if (key === "public_key" && typeof value === "string") {
+        try {
+          found.add(publicKeyFingerprint(value));
+        } catch {
+          /* not a key */
+        }
+      } else if (key === "fingerprint_sha256" && typeof value === "string") {
+        found.add(
+          value
+            .trim()
+            .toLowerCase()
+            .replace(/^sha256:/, ""),
+        );
+      } else {
+        walk(value, depth + 1);
+      }
+    }
+  };
+  walk(root, 0);
+  return found;
+}
+
 export async function runVerifyEvidenceCli(params: VerifyEvidenceCliParams): Promise<void> {
   if (params.showHelp || params.args.includes("--help") || params.args.includes("-h")) {
     printUsage(params, console.log);
     return;
   }
-  const positional = params.args.filter((a) => !a.startsWith("-"));
+  const parsed = parseArgs(params.args);
+  if (parsed.problem) {
+    console.error(`${parsed.problem}\n`);
+    printUsage(params, console.error);
+    process.exit(1);
+  }
+  const { positional } = parsed;
   if (positional.length !== 3) {
     console.error(`expected exactly 3 arguments, got ${positional.length}\n`);
     printUsage(params, console.error);
@@ -71,16 +171,52 @@ export async function runVerifyEvidenceCli(params: VerifyEvidenceCliParams): Pro
   const sig = readFileOrExit(sigPath, "signature").toString("utf8");
   const pubkey = readFileOrExit(pubkeyPath, "public key").toString("utf8");
 
-  if (verifyBytes(bundle, sig, pubkey)) {
-    let fingerprint = "";
-    try {
-      fingerprint = ` (key sha256:${publicKeyFingerprint(pubkey)})`;
-    } catch {
-      /* verified above, so the key parsed — fingerprint is best-effort display */
+  let fingerprint: string | undefined;
+  try {
+    fingerprint = publicKeyFingerprint(pubkey);
+  } catch {
+    /* an unparseable key fails verification below, with the usual message */
+  }
+
+  let integrityOnly = false;
+  if (fingerprint !== undefined) {
+    if (parsed.fingerprint !== undefined) {
+      if (fingerprint !== parsed.fingerprint) {
+        console.error(
+          `the key at ${pubkeyPath} is sha256:${fingerprint}, not the pinned sha256:${parsed.fingerprint}; ` +
+            "not verifying against a key that is not the one you trusted",
+        );
+        process.exit(1);
+      }
+    } else if (embeddedFingerprints(bundle).has(fingerprint)) {
+      if (!parsed.allowEmbeddedKey) {
+        console.error(
+          `the key at ${pubkeyPath} is the one embedded in ${bundlePath}. A bundle's own key proves ` +
+            "nothing about who signed it, since anyone can re-sign a bundle and embed their own key.\n" +
+            "Verify against the key the publisher gave you, ideally pinned with --fingerprint <sha256>, " +
+            "or pass --allow-embedded-key to check only that the file is intact.",
+        );
+        process.exit(1);
+      }
+      integrityOnly = true;
     }
-    console.log(
-      `signature OK — ${bundlePath} verifies under the supplied Ed25519 key${fingerprint}`,
-    );
+  }
+
+  if (verifyBytes(bundle, sig, pubkey)) {
+    const shown = fingerprint ? ` (key sha256:${fingerprint})` : "";
+    if (integrityOnly) {
+      console.log(
+        `signature OK, integrity only: ${bundlePath} verifies under the key embedded in the bundle${shown}; ` +
+          "signer not checked",
+      );
+    } else if (parsed.fingerprint !== undefined) {
+      console.log(`signature OK: ${bundlePath} verifies under the pinned Ed25519 key${shown}`);
+    } else {
+      console.log(
+        `signature OK: ${bundlePath} verifies under the supplied Ed25519 key${shown}; ` +
+          "the key was not pinned, so confirm it came from the publisher (or pass --fingerprint)",
+      );
+    }
     return;
   }
   console.error(

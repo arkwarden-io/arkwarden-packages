@@ -254,11 +254,20 @@ describe("readWritePolicy", () => {
     expect(gate.readWritePolicy(p)).toBeNull();
   });
 
-  it("returns null for a missing or unparseable file (the push-time gate stays the backstop)", () => {
+  it("returns null for a missing file (the push-time gate stays the backstop)", () => {
     expect(gate.readWritePolicy(join(work, "does-not-exist.json"))).toBeNull();
+  });
+
+  it("refuses every write when the file is there but cannot be parsed or read", () => {
     const p = join(work, "policy-bad.json");
     writeFileSync(p, "{not json");
-    expect(gate.readWritePolicy(p)).toBeNull();
+    const unreadable = gate.readWritePolicy(p);
+    expect(unreadable).not.toBeNull();
+    expect(gate.refuseWrite(unreadable as Policy, "modules/a.tf", repo)).toMatch(
+      /cannot be read or parsed/,
+    );
+    // a directory where the file should be is an unreadable policy, not an absent one
+    expect(gate.readWritePolicy(work)).not.toBeNull();
   });
 });
 
@@ -295,5 +304,60 @@ describe("the gate and isPathDenied agree on a shared table", () => {
     );
     const gateDenies = refusal?.includes("protected-paths guardrail") === true;
     expect(gateDenies).toBe(isPathDenied(path, globs));
+  });
+});
+
+describe("repoRelativePath — a `..` after a symlink", () => {
+  // resolve() folds `dirlink/..` away by name, but an OS open applies the `..` to the
+  // directory `dirlink` points at: `dirlink/../x.tf` is a different file from `x.tf`.
+  function linkInto(name: string, target: string): boolean {
+    try {
+      symlinkSync(target, join(repo, name), "dir");
+      return true;
+    } catch {
+      return false; // symlinks need a privilege on some Windows setups
+    }
+  }
+
+  it("refuses a `..` that climbs out of a link pointing OUTSIDE the checkout", () => {
+    mkdirSync(join(work, "outside", "dir"), { recursive: true });
+    if (!linkInto("dirlink", join(work, "outside", "dir"))) return;
+    // on disk this is work/outside/x.tf
+    expect(realpathSync.native(join(repo, "dirlink"))).toBe(
+      realpathSync.native(join(work, "outside", "dir")),
+    );
+    // the lead is real: the OS applies the `..` to the link's target, not to the checkout
+    // (a raw string, because join() would fold the `..` away by name)
+    expect(realpathSync.native(`${repo}/dirlink/..`)).toBe(
+      realpathSync.native(join(work, "outside")),
+    );
+    expect(gate.repoRelativePath("dirlink/../x.tf", repo)).toBeNull();
+    expect(gate.refuseWrite(policy(), "dirlink/../x.tf", repo)).toMatch(
+      /outside the repository workspace/,
+    );
+  });
+
+  it("refuses a `..` that climbs out of a link pointing INSIDE the checkout, where the globs differ", () => {
+    // sublink -> modules/net, so `sublink/../x.tf` is modules/x.tf on disk, not x.tf
+    if (!linkInto("sublink", join(repo, "modules", "net"))) return;
+    expect(gate.repoRelativePath("sublink/../x.tf", repo)).toBeNull();
+    expect(
+      gate.refuseWrite(policy({ protected: ["modules/**"] }), "sublink/../x.tf", repo),
+    ).toMatch(/outside the repository workspace/);
+    // the same through an absolute path
+    expect(gate.repoRelativePath(`${repo}/sublink/../x.tf`, repo)).toBeNull();
+  });
+
+  it("still folds a `..` where no symlink is involved", () => {
+    expect(gate.repoRelativePath("modules/net/../vpc.tf", repo)).toBe("modules/vpc.tf");
+    expect(gate.repoRelativePath("modules/../main.tf", repo)).toBe("main.tf");
+    expect(gate.repoRelativePath(join(repo, "modules", "..", "main.tf"), repo)).toBe("main.tf");
+    expect(gate.repoRelativePath("modules/net/./vpc.tf", repo)).toBe("modules/net/vpc.tf");
+  });
+
+  it("lets a `..` through a link that climbs back to the same place", () => {
+    // sameparent -> modules (inside), `sameparent/net/..` is modules on disk and by name
+    if (!linkInto("sameparent", join(repo, "modules"))) return;
+    expect(gate.repoRelativePath("sameparent/net/../x.tf", repo)).toBe("modules/x.tf");
   });
 });

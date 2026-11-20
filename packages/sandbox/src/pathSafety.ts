@@ -1,5 +1,6 @@
 import { lstatSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { type RealpathOps, realpathDeepest as sharedRealpathDeepest } from "./pathMatch.ts";
 
 /** C0 and C1 controls, DEL and the Unicode line separators: no real file name needs one. */
 function hasControlCharacter(value: string): boolean {
@@ -12,50 +13,22 @@ function hasControlCharacter(value: string): boolean {
 }
 
 /**
- * Resolve symlinks for as much of `target` as actually exists on disk, then
- * re-append the tail that does not exist yet.
- *
- * Output paths (SARIF, evidence, OSCAL, cost) legitimately name a file that has
- * not been created — `realpathSync` throws on those — but every ANCESTOR of that
- * file can still be a symlink, and so can the final component when the file does
- * already exist. Resolving the deepest existing prefix covers both: what doesn't
- * exist can't be a link, and everything that does is followed.
- *
- * Returns null when a component EXISTS but cannot be resolved: a symlink whose
- * target is absent (a dangling link, where a write would create the target wherever
- * it points), a link loop, or a directory that cannot be searched. `realpath` throws
- * for those exactly as it does for a component that is not there yet, so without the
- * `lstat` probe a dangling link committed by a pull request would resolve to its own
- * in-workspace path and pass the confinement check.
- *
- * The NATIVE `realpath`, like the write gate's: the JavaScript one only follows
- * symlinks and leaves a Windows 8.3 short name or the caller's letter case as typed.
- *
- * Falls back to the input when nothing resolves (a wholly imaginary path), which
- * keeps the lexical containment check below meaningful in unit tests and on
- * filesystems that refuse the call.
+ * The deepest-existing-ancestor resolution, shared with the write gate (`pathMatch.ts`):
+ * output paths (SARIF, evidence, OSCAL, cost) legitimately name a file that has not been
+ * created, but every ancestor can still be a symlink. Null when a component exists and
+ * cannot be resolved (a dangling link, a loop, an unsearchable directory).
  */
+const REALPATH_OPS: RealpathOps = {
+  resolve,
+  dirname,
+  basename,
+  join,
+  realpathNative: realpathSync.native,
+  lstat: lstatSync,
+};
+
 function realpathDeepest(target: string): string | null {
-  const tail: string[] = [];
-  let current = target;
-  for (;;) {
-    try {
-      const real = realpathSync.native(current);
-      return tail.length > 0 ? join(real, ...tail) : real;
-    } catch {
-      try {
-        lstatSync(current);
-        return null;
-      } catch {
-        // nothing is there at all: an ordinary not-yet-created tail
-      }
-      const parent = dirname(current);
-      // reached the filesystem root without resolving anything
-      if (parent === current) return target;
-      tail.unshift(basename(current));
-      current = parent;
-    }
-  }
+  return sharedRealpathDeepest(target, REALPATH_OPS);
 }
 
 /**

@@ -14,21 +14,54 @@
     "access": "restricted",
     "exports": {
       "./package.json": "./package.json",
-      "./*": {
-        "types": "./dist/*.d.ts",
-        "import": "./dist/*.js",
-        "default": "./dist/*.js"
+      "./catalog": {
+        "types": "./dist/catalog.d.ts",
+        "import": "./dist/catalog.js",
+        "default": "./dist/catalog.js"
+      },
+      "./costQuota": {
+        "types": "./dist/costQuota.d.ts",
+        "import": "./dist/costQuota.js",
+        "default": "./dist/costQuota.js"
+      },
+      "./tokenQuota": {
+        "types": "./dist/tokenQuota.d.ts",
+        "import": "./dist/tokenQuota.js",
+        "default": "./dist/tokenQuota.js"
+      },
+      "./usage": {
+        "types": "./dist/usage.d.ts",
+        "import": "./dist/usage.js",
+        "default": "./dist/usage.js"
       }
     }
   },
   "type": "module",
   "exports": {
     "./package.json": "./package.json",
-    "./*": {
-      "@infraweaver-io/source": "./src/*.ts",
-      "types": "./dist/*.d.ts",
-      "import": "./dist/*.js",
-      "default": "./dist/*.js"
+    "./catalog": {
+      "@infraweaver-io/source": "./src/catalog.ts",
+      "types": "./dist/catalog.d.ts",
+      "import": "./dist/catalog.js",
+      "default": "./dist/catalog.js"
+    },
+    "./costQuota": {
+      "@infraweaver-io/source": "./src/costQuota.ts",
+      "types": "./dist/costQuota.d.ts",
+      "import": "./dist/costQuota.js",
+      "default": "./dist/costQuota.js"
+    },
+    "./tokenQuota": {
+      "@infraweaver-io/source": "./src/tokenQuota.ts",
+      "types": "./dist/tokenQuota.d.ts",
+      "import": "./dist/tokenQuota.js",
+      "default": "./dist/tokenQuota.js"
+    },
+    "./usage": {
+      "@infraweaver-io/source": "./src/usage.ts",
+      "types": "./dist/usage.d.ts",
+      "import": "./dist/usage.js",
+      "default": "./dist/usage.js"
     }
   },
   "files": [

@@ -92,7 +92,7 @@ exports[`published export surface > @infraweaver-io/ci/gitAuthServer 1`] = `
 
 exports[`published export surface > @infraweaver-io/ci/progressComment 1`] = `
 [
-  "createLeapingProgressComment",
+  "createProgressComment",
   "deleteProgressCommentApi",
   "getProgressComment",
   "parseProgressComment",
@@ -265,12 +265,6 @@ exports[`published export surface > @infraweaver-io/models/costQuota 1`] = `
 ]
 `;
 
-exports[`published export surface > @infraweaver-io/models/monotonicQuota 1`] = `
-[
-  "createMonotonicQuota",
-]
-`;
-
 exports[`published export surface > @infraweaver-io/models/tokenQuota 1`] = `
 [
   "CACHE_READ_NOTE",
@@ -382,7 +376,17 @@ exports[`published export surface > @infraweaver-io/sandbox/nativeFsDenies 1`] =
   "GIT_NATIVE_WRITE_DENY_CLAUDE",
   "GIT_NATIVE_WRITE_DENY_OPENCODE",
   "harnessTmpdirWriteDenyClaude",
+  "runnerHomeReadDenyClaude",
   "runnerHomeWriteDenyClaude",
+]
+`;
+
+exports[`published export surface > @infraweaver-io/sandbox/pathMatch 1`] = `
+[
+  "denyMatchesGlob",
+  "matchesAnyGlob",
+  "normalizeRelativePath",
+  "realpathDeepest",
 ]
 `;
 
@@ -395,10 +399,12 @@ exports[`published export surface > @infraweaver-io/sandbox/pathSafety 1`] = `
 exports[`published export surface > @infraweaver-io/sandbox/shell 1`] = `
 [
   "$",
+  "$async",
   "DEFAULT_MAX_BUFFER",
   "DEFAULT_TIMEOUT_MS",
   "GIT_CONFIG_ISOLATION_ENV",
   "gitExec",
+  "gitExecAsync",
 ]
 `;
 

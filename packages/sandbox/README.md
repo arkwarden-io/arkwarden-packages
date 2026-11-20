@@ -10,10 +10,11 @@ confinement, the glob matcher, native-FS denies, the write gate).
 | Module | Exports |
 |---|---|
 | `subprocess` | `spawn`, `SpawnOptions`, `TailBuffer`, `SpawnTimeoutError`, `SPAWN_TIMEOUT_CODE`, `SPAWN_ACTIVITY_TIMEOUT_CODE`, `DEFAULT_MAX_RETAINED_BYTES`, `trackChild`, `untrackChild`, `killTrackedChildren` |
-| `shell` | `$`, `DEFAULT_TIMEOUT_MS`, `DEFAULT_MAX_BUFFER` |
+| `shell` | `$` (synchronous, for short calls), `$async` (same contract without blocking the host: for anything that can run long), `gitExec`, `gitExecAsync`, `GIT_CONFIG_ISOLATION_ENV`, `DEFAULT_TIMEOUT_MS`, `DEFAULT_MAX_BUFFER` |
 | `exitHandler` | `onExitSignal`, `exitWithSignal` |
 | `activity` | `DEFAULT_ACTIVITY_TIMEOUT_MS`, `DEFAULT_ACTIVITY_CHECK_INTERVAL_MS` |
 | `glob` | `globToRegex`, `isPathAllowed` |
+| `pathMatch` | `normalizeRelativePath`, `matchesAnyGlob`, `denyMatchesGlob`, `realpathDeepest`, `RealpathOps`: the path handling around the glob compiler, with one definition, embedded in the write gate like `globToRegex` |
 | `writePolicy` | `WritePolicy`, `writePolicyPath`, `publishWritePolicy` |
 | `nativeFsDenies` | the per-agent native read/write deny tables + `harnessTmpdirWriteDenyClaude`, `runnerHomeWriteDenyClaude` |
 | `pathSafety` | `resolveWithinCwd` |
@@ -59,3 +60,13 @@ them into scaffolding or feature work.
 When it lands, the cut line is already decided: the policy **mechanism** (allowed paths, refresh,
 gate server, pre-tool interception, filesystem denies) moves; the policy **content** — which
 paths a given product allows — is passed in, and `WRITE_POLICY_FILENAME` becomes a parameter.
+
+## Breaking changes in the next release
+
+These changes were committed as `fix` or `feat` and break callers; they ship together in the next release of `@infraweaver-io/sandbox`.
+
+- `DEFAULT_ACTIVITY_TIMEOUT_MS` is `0` (it was `300000`). A `spawn()` call that passes no `activityTimeout` no longer has an idle bound, so give it `activityTimeout` or a wall-clock `timeout`; code that imports the constant as a number to compute a budget now gets `0`.
+- `$` throws on `ETIMEDOUT` and `ENOBUFS` even when `onError` is given (`onError` runs first, then the call throws). It used to return the empty or truncated output, which callers could mistake for a result.
+- `harnessTmpdirWriteDenyClaude(tmpdir, filePrefix)` throws on a prefix that is not a plain file-name prefix, and the `.git` read and write deny sets are longer, so a command the previous lists allowed may now be refused.
+- `RUNNER_COMMAND_FILES` (`GITHUB_ENV`, `GITHUB_OUTPUT`, `GITHUB_PATH`, `GITHUB_STEP_SUMMARY` and the like) are withheld from a child's environment in both modes; a child that appends to one needs it on the user allow-list.
+- `$` redacts the command echo and the output it logs, and Corepack output goes to `log.debug`; output that used to appear on stdout or stderr is gone unless the host's logger shows debug.

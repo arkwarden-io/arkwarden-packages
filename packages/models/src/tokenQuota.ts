@@ -165,11 +165,18 @@ function unlimitedTokenQuota(): RunTokenQuota {
 /**
  * Create a per-run token quota.
  *
- * `limit <= 0` yields {@link unlimitedTokenQuota} — the explicit opt-out, which
- * an operator has to ask for. There is no accidental path to unlimited.
+ * `limit === 0` (or `Infinity`) yields {@link unlimitedTokenQuota} — the explicit opt-out, which
+ * an operator has to ask for. There is no accidental path to unlimited: a `NaN`, a negative
+ * number or a non-number is refused with a `RangeError`, because a bound that silently
+ * never trips is the one outcome a miscomputed limit must not produce.
  */
 export function createTokenQuota(limit: number): RunTokenQuota {
-  if (!Number.isFinite(limit) || limit <= 0) return unlimitedTokenQuota();
+  if (typeof limit !== "number" || Number.isNaN(limit) || limit < 0) {
+    throw new RangeError(
+      `createTokenQuota: the limit must be a number, 0 or more (0 means unlimited); got ${String(limit)}`,
+    );
+  }
+  if (!Number.isFinite(limit) || limit === 0) return unlimitedTokenQuota();
   return createMonotonicQuota({
     limit: Math.floor(limit),
     unlimited: false,
@@ -190,8 +197,17 @@ export function createTokenQuota(limit: number): RunTokenQuota {
  * plausible-looking limit into a one-token quota that aborts every run at the
  * first message. Underscore separators are accepted because a limit of
  * `10_000_000` is far easier to read — and to get right — than `10000000`.
+ *
+ * @deprecated Returns `undefined` for an unset input and for an unreadable one alike, so a
+ * caller cannot warn about `"2M"` without re-reading the raw string. Use
+ * {@link inspectRunTokenQuota}, which keeps the two apart.
  */
 export function parseRunTokenQuota(raw: string | undefined): number | undefined {
+  return readTokenLimit(raw);
+}
+
+/** The shared reader behind {@link parseRunTokenQuota} and {@link inspectRunTokenQuota}. */
+function readTokenLimit(raw: string | undefined): number | undefined {
   if (raw === undefined) return undefined;
   const trimmed = raw.trim().replace(/_/g, "");
   if (!/^\d+$/.test(trimmed)) return undefined;
@@ -200,14 +216,14 @@ export function parseRunTokenQuota(raw: string | undefined): number | undefined 
 }
 
 /**
- * {@link parseRunTokenQuota} with "not set" and "not parseable" kept apart, so a host can fail
+ * Read the `max_run_tokens` input with "not set" and "not parseable" kept apart, so a host can fail
  * the run, or say so, when `max_run_tokens` was written but unreadable (`"2M"`, `"2e6"`)
  * instead of silently getting the default. The result type is shared with
  * `inspectRunCostQuota`.
  */
 export function inspectRunTokenQuota(raw: string | undefined): RunQuotaInput {
   if (raw === undefined || raw.trim() === "") return { kind: "absent" };
-  const value = parseRunTokenQuota(raw);
+  const value = readTokenLimit(raw);
   return value === undefined ? { kind: "invalid", raw } : { kind: "ok", value };
 }
 

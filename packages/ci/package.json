@@ -14,21 +14,65 @@
     "access": "restricted",
     "exports": {
       "./package.json": "./package.json",
-      "./*": {
-        "types": "./dist/*.d.ts",
-        "import": "./dist/*.js",
-        "default": "./dist/*.js"
+      "./diffCoverage": {
+        "types": "./dist/diffCoverage.d.ts",
+        "import": "./dist/diffCoverage.js",
+        "default": "./dist/diffCoverage.js"
+      },
+      "./gitAuth": {
+        "types": "./dist/gitAuth.d.ts",
+        "import": "./dist/gitAuth.js",
+        "default": "./dist/gitAuth.js"
+      },
+      "./gitAuthServer": {
+        "types": "./dist/gitAuthServer.d.ts",
+        "import": "./dist/gitAuthServer.js",
+        "default": "./dist/gitAuthServer.js"
+      },
+      "./progressComment": {
+        "types": "./dist/progressComment.d.ts",
+        "import": "./dist/progressComment.js",
+        "default": "./dist/progressComment.js"
+      },
+      "./rangeDiff": {
+        "types": "./dist/rangeDiff.d.ts",
+        "import": "./dist/rangeDiff.js",
+        "default": "./dist/rangeDiff.js"
       }
     }
   },
   "type": "module",
   "exports": {
     "./package.json": "./package.json",
-    "./*": {
-      "@infraweaver-io/source": "./src/*.ts",
-      "types": "./dist/*.d.ts",
-      "import": "./dist/*.js",
-      "default": "./dist/*.js"
+    "./diffCoverage": {
+      "@infraweaver-io/source": "./src/diffCoverage.ts",
+      "types": "./dist/diffCoverage.d.ts",
+      "import": "./dist/diffCoverage.js",
+      "default": "./dist/diffCoverage.js"
+    },
+    "./gitAuth": {
+      "@infraweaver-io/source": "./src/gitAuth.ts",
+      "types": "./dist/gitAuth.d.ts",
+      "import": "./dist/gitAuth.js",
+      "default": "./dist/gitAuth.js"
+    },
+    "./gitAuthServer": {
+      "@infraweaver-io/source": "./src/gitAuthServer.ts",
+      "types": "./dist/gitAuthServer.d.ts",
+      "import": "./dist/gitAuthServer.js",
+      "default": "./dist/gitAuthServer.js"
+    },
+    "./progressComment": {
+      "@infraweaver-io/source": "./src/progressComment.ts",
+      "types": "./dist/progressComment.d.ts",
+      "import": "./dist/progressComment.js",
+      "default": "./dist/progressComment.js"
+    },
+    "./rangeDiff": {
+      "@infraweaver-io/source": "./src/rangeDiff.ts",
+      "types": "./dist/rangeDiff.d.ts",
+      "import": "./dist/rangeDiff.js",
+      "default": "./dist/rangeDiff.js"
     }
   },
   "files": [

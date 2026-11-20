@@ -22,6 +22,7 @@
     "lint:rules": "biome lint .",
     "lock": "pnpm install --no-frozen-lockfile",
     "test": "vitest",
+    "test:catalog": "vitest run --config vitest.catalog.config.ts",
     "test:coverage": "vitest run --coverage",
     "test:run": "vitest run",
     "typecheck": "tsc --noEmit",

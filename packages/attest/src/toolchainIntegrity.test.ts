@@ -135,12 +135,22 @@ describe("createToolchainIntegrity", () => {
     expect(probe).toHaveBeenCalledWith("trivy", ["--version"], "/repo");
   });
 
-  it("caches the null result too, so an absent tool is not re-probed per root", () => {
-    const probe = vi.fn<ToolVersionProbe>(() => absent);
+  it("does not cache a miss, so a tool installed after the first probe is still checked", () => {
+    const probe = vi
+      .fn<ToolVersionProbe>()
+      .mockReturnValueOnce(absent)
+      .mockReturnValue(found("Version: 0.69.4"));
     const integrity = gate(probe);
     expect(integrity.detectToolVersion("trivy", "/a")).toBeNull();
-    expect(integrity.detectToolVersion("trivy", "/b")).toBeNull();
-    expect(probe).toHaveBeenCalledTimes(1);
+    expect(() => integrity.assertToolchainIntegrity("trivy", "/b")).toThrow(/0\.69\.4/);
+    expect(probe).toHaveBeenCalledTimes(2);
+  });
+
+  it("matches the advisory on the file name when a tool is called by path", () => {
+    const integrity = gate(vi.fn<ToolVersionProbe>(() => found("Version: 0.69.4")));
+    expect(() => integrity.assertToolchainIntegrity("/usr/local/bin/trivy", "/repo")).toThrow(
+      /refusing to run/,
+    );
   });
 
   it("reports only what it actually probed, sorted by tool name", () => {

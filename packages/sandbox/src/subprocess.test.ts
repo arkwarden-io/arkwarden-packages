@@ -87,6 +87,91 @@ describe("spawn error path", () => {
     20_000,
   );
 
+  // POSIX-only: a background grandchild is what keeps the pipe open after the child is gone.
+  describe.skipIf(process.platform === "win32")(
+    "a killed child whose grandchild holds the pipe",
+    () => {
+      const env = { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "" };
+      /** The grandchild's pid, announced on stdout before the wait, so the test can clean it up. */
+      const pidOf = (stdout: string): number => Number(/^(\d+)$/m.exec(stdout)?.[1]);
+      const reap = (pid: number): void => {
+        try {
+          process.kill(pid, "SIGKILL");
+        } catch {
+          /* already gone */
+        }
+      };
+
+      it("rejects soon after a timeout without killGroup, instead of waiting for the grandchild", async () => {
+        const before = performance.now();
+        const err = await spawn({
+          cmd: "sh",
+          args: ["-c", "sleep 20 & echo $!; echo started; wait"],
+          env,
+          timeout: 300,
+        }).catch((e) => e);
+        const elapsed = performance.now() - before;
+        reap(pidOf((err as SpawnTimeoutError).stdout));
+
+        expect(err).toBeInstanceOf(SpawnTimeoutError);
+        expect((err as Error).message).toContain("timed out after 300ms");
+        // the output written before the kill is kept
+        expect((err as SpawnTimeoutError).stdout).toContain("started");
+        // before the fix this waited for the 20 s sleep to end
+        expect(elapsed).toBeLessThan(3000);
+      }, 15_000);
+
+      it("settles after the SIGKILL escalation when the child ignores SIGTERM", async () => {
+        const before = performance.now();
+        const err = await spawn({
+          cmd: "sh",
+          args: ["-c", "trap '' TERM; sleep 30 & echo $!; wait; sleep 30"],
+          env,
+          timeout: 300,
+        }).catch((e) => e);
+        const elapsed = performance.now() - before;
+        reap(pidOf((err as SpawnTimeoutError).stdout));
+
+        expect(err).toBeInstanceOf(SpawnTimeoutError);
+        // the SIGKILL goes out after the 5 s grace; the sleeping grandchild must not add 30 s
+        expect(elapsed).toBeLessThan(9000);
+      }, 20_000);
+
+      it("rejects with the abort reason soon after an abort", async () => {
+        const controller = new AbortController();
+        const before = performance.now();
+        let seen = "";
+        const pending = spawn({
+          cmd: "sh",
+          args: ["-c", "sleep 20 & echo $!; wait"],
+          env,
+          abortSignal: controller.signal,
+          onStdout: (chunk) => {
+            seen += chunk;
+          },
+        }).catch((e) => e);
+        setTimeout(() => controller.abort(new Error("stop now")), 300);
+        const err = await pending;
+        const elapsed = performance.now() - before;
+
+        expect((err as Error).message).toBe("stop now");
+        reap(pidOf(seen));
+        expect(elapsed).toBeLessThan(3000);
+      }, 15_000);
+
+      it("still waits for the streams when the child exits on its own", async () => {
+        // no kill was involved, so the output a grandchild writes after the child is gone still counts
+        const result = await spawn({
+          cmd: "sh",
+          args: ["-c", "(sleep 0.5; echo late) & echo early"],
+          env,
+        });
+        expect(result.stdout).toContain("early");
+        expect(result.stdout).toContain("late");
+      });
+    },
+  );
+
   it('retain:"tail" caps stderr at maxRetainedBytes and prepends a truncation sentinel', async () => {
     // regression: unbounded `stderrBuffer += chunk` previously crashed the
     // wrapper with `RangeError: Invalid string length` once V8's ~1 GiB
@@ -220,12 +305,13 @@ describe("spawn error path", () => {
           env,
           activityTimeout: 0,
           timeout: 300,
+          killGraceMs: 200,
         }).catch((e) => e);
         expect(err).toBeInstanceOf(SpawnTimeoutError);
-        // 300 ms to the timeout, 5 s of grace, then SIGKILL: settled, not hung
-        expect(performance.now() - started).toBeLessThan(9000);
+        // 300 ms to the timeout, 200 ms of grace, then SIGKILL: settled, not hung
+        expect(performance.now() - started).toBeLessThan(4000);
       },
-      15_000,
+      10_000,
     );
 
     it.skipIf(process.platform === "win32")(
@@ -237,11 +323,12 @@ describe("spawn error path", () => {
           env,
           activityTimeout: 0,
           timeout: 300,
+          killGraceMs: 200,
           killGroup: true,
         }).catch((e) => e);
         expect(err).toBeInstanceOf(SpawnTimeoutError);
       },
-      15_000,
+      10_000,
     );
 
     it("ends stdin when no input is given, so a child that reads to EOF finishes", async () => {
