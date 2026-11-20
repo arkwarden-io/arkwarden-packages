@@ -121,7 +121,7 @@ export interface SpawnOptions {
   input?: string;
   timeout?: number;
   // activity timeout: kill process if no output for this many ms (default:
-  // DEFAULT_ACTIVITY_TIMEOUT_MS, 0 to disable). stdout resets the timer, and so
+  // DEFAULT_ACTIVITY_TIMEOUT_MS, which is 0: off. Opt in per call). stdout resets the timer, and so
   // does stderr unless `stderrIsActivity` is false. A stream that is not a pipe
   // cannot reset it, so the timer is not armed at all when no counted stream is one.
   // The child is sent SIGTERM first and SIGKILL if it is still there 5 s later.

@@ -10,17 +10,17 @@
  */
 
 /**
- * Generic `spawn()` idle default for ordinary short-lived subprocesses (probes,
- * package-manager invocations, dependency installs). These should be producing
- * output steadily, so a comparatively tight budget catches a wedged command
- * promptly.
+ * Generic `spawn()` idle default: none (0 disables the idle timer).
  *
- * A long-silent-tool tolerance (an agent harness waiting on a multi-minute git
- * fetch) is NOT the default — pass an explicit, larger `activityTimeout` at those
- * call sites, so the generous budget is visible where it is taken rather than
- * applied to every subprocess in the process.
+ * A quiet child is not a wedged one: a dependency install that reports little, a
+ * scanner that prints nothing until it finishes, a build step behind a pipe. A
+ * default of 300 s killed those, with SIGTERM and then SIGKILL, in every consumer
+ * that did not pass its own value. The idle timer is for a caller that knows how
+ * its child behaves: pass an explicit `activityTimeout` (and `timeout`, the wall
+ * clock) where a hang rather than a failure is the risk, so the budget is visible
+ * where it is taken rather than applied to every subprocess in the process.
  */
-export const DEFAULT_ACTIVITY_TIMEOUT_MS = 300_000;
+export const DEFAULT_ACTIVITY_TIMEOUT_MS = 0;
 
 /** How often the activity timer compares idle time against its budget. */
 export const DEFAULT_ACTIVITY_CHECK_INTERVAL_MS = 5_000;

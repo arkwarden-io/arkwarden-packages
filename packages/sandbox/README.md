@@ -21,10 +21,13 @@ confinement, the glob matcher, native-FS denies, the write gate).
 
 The load-bearing behaviours, all covered by tests that moved with the code:
 
-- **Two independent timeouts.** `timeout` bounds wall clock; `activityTimeout` bounds IDLENESS —
-  no stdout for N ms. Only stdout resets the idle timer, because stderr is where retry chatter
-  lives and a provider retrying in a loop is not progress. This is the mechanism that detects a
-  child which hangs rather than fails.
+- **Two independent timeouts, both opt-in.** `timeout` bounds wall clock; `activityTimeout` bounds
+  IDLENESS — no output for N ms. Neither has a default (`DEFAULT_ACTIVITY_TIMEOUT_MS` is 0): a quiet
+  child is not a wedged one, so a caller that knows its child opts in. Stdout resets the idle timer,
+  and so does stderr unless `stderrIsActivity: false` (for a harness whose stderr is retry chatter,
+  where a provider retrying in a loop is not progress). The timer is not armed when no counted
+  stream is a pipe, and it sends SIGTERM before SIGKILL. This is the mechanism that detects a child
+  which hangs rather than fails.
 - **`abortSignal` bounds everything the timers can't.** A runaway loop is never idle, so a caller
   that can see the problem from outside (a token quota, a budget) aborts with an `Error` reason,
   and that reason — not a derived "activity timeout" — is what the promise rejects with.
