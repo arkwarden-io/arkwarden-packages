@@ -405,6 +405,7 @@ exports[`published export surface > @infraweaver-io/sandbox/shell 1`] = `
   "GIT_CONFIG_ISOLATION_ENV",
   "gitExec",
   "gitExecAsync",
+  "gitRepositoryRoot",
 ]
 `;
 

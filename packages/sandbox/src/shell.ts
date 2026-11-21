@@ -1,4 +1,6 @@
 import { type ChildProcess, spawn as nodeSpawn, spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { redactSecrets } from "@infraweaver-io/core/redact";
 import { type EnvMode, resolveEnv } from "@infraweaver-io/core/secrets";
 import { trackChild, untrackChild } from "./subprocess.ts";
@@ -316,6 +318,33 @@ export const GIT_CONFIG_ISOLATION_ENV: Readonly<Record<string, string>> = Object
   GIT_CONFIG_PARAMETERS: "",
 });
 
+/**
+ * the top of the repository that holds `cwd`, for `safe.directory`. git matches that
+ * setting against the repository root, so the working directory only works when it is
+ * the root; in a monorepo subdirectory of a repository owned by another user (a job
+ * container) it would still report "dubious ownership".
+ *
+ * the root is found by walking up to the nearest `.git` (a directory, or a file for a
+ * worktree or submodule), not by running `git rev-parse --show-toplevel`: that command
+ * would read the untrusted repository's own config, and it fails with the very error
+ * this setting is there to prevent. nothing is executed and nothing is read from the
+ * repository. when no `.git` is found, or the check throws, the working directory is
+ * used, which is what was passed before.
+ */
+export function gitRepositoryRoot(cwd: string): string {
+  try {
+    let dir = resolve(cwd);
+    for (;;) {
+      if (existsSync(join(dir, ".git"))) return dir;
+      const parent = dirname(dir);
+      if (parent === dir) return cwd;
+      dir = parent;
+    }
+  } catch {
+    return cwd;
+  }
+}
+
 interface GitExecOptions extends Omit<ShellOptions, "env"> {
   /** extra environment, merged over the restricted base and the isolation set. */
   env?: Record<string, string>;
@@ -352,7 +381,7 @@ function gitInvocation(
   const cwd = options.cwd ?? process.cwd();
   return [
     gitPath ?? "git",
-    ["-c", `safe.directory=${cwd}`, ...args],
+    ["-c", `safe.directory=${gitRepositoryRoot(cwd)}`, ...args],
     { ...rest, cwd, env: { ...GIT_CONFIG_ISOLATION_ENV, ...env } },
   ];
 }

@@ -1,4 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { computeIncrementalDiff, postProcessRangeDiff } from "./rangeDiff.ts";
 
 describe("computeIncrementalDiff", () => {
@@ -41,6 +44,55 @@ describe("computeIncrementalDiff", () => {
       }),
     ).resolves.toBeNull();
     expect(exec).not.toHaveBeenCalled();
+  });
+});
+
+describe("computeIncrementalDiff safe.directory", () => {
+  const sha = (c: string) => c.repeat(40);
+  let base: string;
+
+  beforeEach(() => {
+    base = mkdtempSync(join(tmpdir(), "rangediff-root-"));
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    rmSync(base, { recursive: true, force: true });
+  });
+
+  /** the `safe.directory` value the range-diff child gets when the process runs in `cwd`. */
+  async function safeDirectoryFor(cwd: string): Promise<string | undefined> {
+    vi.spyOn(process, "cwd").mockReturnValue(cwd);
+    const exec = vi.fn(async () => "");
+    await computeIncrementalDiff({
+      baseBranch: "main",
+      beforeSha: sha("a"),
+      headSha: sha("b"),
+      exec,
+    });
+    const options = (exec.mock.calls[0] as unknown[] | undefined)?.[2] as
+      | { env: Record<string, string> }
+      | undefined;
+    expect(options?.env.GIT_CONFIG_KEY_0).toBe("safe.directory");
+    return options?.env.GIT_CONFIG_VALUE_0;
+  }
+
+  it("resolves a subdirectory of a repository to the root", async () => {
+    mkdirSync(join(base, ".git"));
+    const sub = join(base, "packages", "web");
+    mkdirSync(sub, { recursive: true });
+    expect(await safeDirectoryFor(sub)).toBe(base);
+  });
+
+  it("counts a .git file, as in a worktree or submodule, as the root", async () => {
+    writeFileSync(join(base, ".git"), "gitdir: /elsewhere/.git/worktrees/x\n");
+    const sub = join(base, "deep", "er");
+    mkdirSync(sub, { recursive: true });
+    expect(await safeDirectoryFor(sub)).toBe(base);
+  });
+
+  it("falls back to the working directory outside a repository", async () => {
+    expect(await safeDirectoryFor("/work/not/a/repo")).toBe("/work/not/a/repo");
   });
 });
 

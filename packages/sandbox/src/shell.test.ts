@@ -1,5 +1,8 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { _resetRegisteredSecrets, registerSecret } from "@infraweaver-io/core/redact";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   $,
   $async,
@@ -8,6 +11,7 @@ import {
   GIT_CONFIG_ISOLATION_ENV,
   gitExec,
   gitExecAsync,
+  gitRepositoryRoot,
 } from "./shell.ts";
 
 // these tests spawn real subprocesses on purpose: `$` is the primitive under
@@ -332,7 +336,55 @@ describe("gitExec", () => {
     expect(gitExec(["--version"], { log: false })).toMatch(/^git version/);
   });
 
-  it("passes safe.directory on the command line for the working directory", () => {
-    expect(gitExec(["config", "--get-all", "safe.directory"], { log: false })).toBe(process.cwd());
+  it("passes safe.directory on the command line for the repository root", () => {
+    const base = mkdtempSync(join(tmpdir(), "gitexec-root-"));
+    try {
+      mkdirSync(join(base, ".git"));
+      const sub = join(base, "packages", "web");
+      mkdirSync(sub, { recursive: true });
+      expect(gitExec(["config", "--get-all", "safe.directory"], { log: false, cwd: sub })).toBe(
+        base,
+      );
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("gitRepositoryRoot", () => {
+  let base: string;
+
+  beforeEach(() => {
+    base = mkdtempSync(join(tmpdir(), "gitroot-"));
+  });
+
+  afterEach(() => {
+    rmSync(base, { recursive: true, force: true });
+  });
+
+  it("resolves a subdirectory of a repository to the root", () => {
+    mkdirSync(join(base, ".git"));
+    const sub = join(base, "packages", "web");
+    mkdirSync(sub, { recursive: true });
+    expect(gitRepositoryRoot(sub)).toBe(base);
+    expect(gitRepositoryRoot(base)).toBe(base);
+  });
+
+  it("counts a .git file, as in a worktree or submodule, as the root", () => {
+    writeFileSync(join(base, ".git"), "gitdir: /elsewhere/.git/worktrees/x\n");
+    const sub = join(base, "deep", "er");
+    mkdirSync(sub, { recursive: true });
+    expect(gitRepositoryRoot(sub)).toBe(base);
+  });
+
+  it("stops at the nearest repository when repositories are nested", () => {
+    mkdirSync(join(base, ".git"));
+    const inner = join(base, "vendor", "lib");
+    mkdirSync(join(inner, ".git"), { recursive: true });
+    expect(gitRepositoryRoot(join(inner, "src"))).toBe(inner);
+  });
+
+  it("falls back to the working directory outside a repository", () => {
+    expect(gitRepositoryRoot("/work/not/a/repo")).toBe("/work/not/a/repo");
   });
 });

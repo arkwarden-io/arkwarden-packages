@@ -1,6 +1,6 @@
 import { errorMessage } from "@infraweaver-io/core/errors";
 import { log } from "@infraweaver-io/core/logger";
-import { $async, GIT_CONFIG_ISOLATION_ENV } from "@infraweaver-io/sandbox/shell";
+import { $async, GIT_CONFIG_ISOLATION_ENV, gitRepositoryRoot } from "@infraweaver-io/sandbox/shell";
 
 /**
  * The command runner. A structural subset of `@infraweaver-io/sandbox`'s `$async`, so that
@@ -104,7 +104,7 @@ export async function computeIncrementalDiff(
           // read; git accepts the setting from the environment's command-scope config.
           GIT_CONFIG_COUNT: "1",
           GIT_CONFIG_KEY_0: "safe.directory",
-          GIT_CONFIG_VALUE_0: process.cwd(),
+          GIT_CONFIG_VALUE_0: gitRepositoryRoot(process.cwd()),
         },
       },
     );
