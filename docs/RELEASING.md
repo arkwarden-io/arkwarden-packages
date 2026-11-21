@@ -107,6 +107,6 @@ PowerShell, pipe JSON via stdin to `gh workflow run --json` instead.
 
 - **`infraweaver-ui`** IS a consumer. It used to mirror the shared functions it
   needed rather than depend on the restricted registry; it now declares `core`,
-  `sandbox`, `attest`, `crosswalk`, `policy-spec` and `report-contract` as
-  ordinary dependencies, so a release here reaches it the same way it reaches
+  `sandbox`, `crosswalk`, `policy-spec` and `report-contract` as
+  ordinary dependencies (not `attest`), so a release here reaches it the same way it reaches
   the action — on its own range bump (see `contracts/README.md`).

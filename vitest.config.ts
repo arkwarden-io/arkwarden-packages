@@ -48,7 +48,7 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       include: ["packages/*/src/**/*.ts"],
-      exclude: ["**/*.test.ts", "**/index.ts"],
+      exclude: ["**/*.test.ts"],
       /**
        * Ratchet, not target — set just below the measured level (94.8 / 90.9 / 96.7 /
        * 95.8 on 2026-11-20; it was 88.5 / 82.7 / 89.1 / 89.4 when introduced). CI runs `test:coverage`, so
