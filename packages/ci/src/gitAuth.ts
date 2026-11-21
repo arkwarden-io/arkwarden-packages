@@ -13,8 +13,15 @@
 
 import { execFileSync, execSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { lstatSync, readFileSync, readlinkSync, realpathSync, unlinkSync } from "node:fs";
-import { join } from "node:path";
+import {
+  existsSync,
+  lstatSync,
+  readFileSync,
+  readlinkSync,
+  realpathSync,
+  unlinkSync,
+} from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { errorMessage } from "@infraweaver-io/core/errors";
 import { log } from "@infraweaver-io/core/logger";
 import { redactSecrets } from "@infraweaver-io/core/redact";
@@ -155,6 +162,33 @@ let gitHelpers: PinnedHelper[] = [];
  * pinned (a build without libcurl has none, and then it cannot send a credential either).
  */
 const GIT_REMOTE_HELPERS = ["git-remote-https", "git-remote-http"] as const;
+
+/**
+ * the top of the repository that holds `cwd`, for `safe.directory`. git matches that
+ * setting against the repository root, so the working directory only works when it is
+ * the root; in a monorepo subdirectory of a repository owned by another user (a job
+ * container) it would still report "dubious ownership".
+ *
+ * the root is found by walking up to the nearest `.git` (a directory, or a file for a
+ * worktree or submodule), not by running `git rev-parse --show-toplevel`: that command
+ * would read the untrusted repository's own config, and it fails with the very error
+ * this setting is there to prevent. nothing is executed and nothing is read from the
+ * repository. when no `.git` is found, or the check throws, the working directory is
+ * used, which is what was passed before.
+ */
+function gitSafeDirectory(cwd: string): string {
+  try {
+    let dir = resolve(cwd);
+    for (;;) {
+      if (existsSync(join(dir, ".git"))) return dir;
+      const parent = dirname(dir);
+      if (parent === dir) return cwd;
+      dir = parent;
+    }
+  } catch {
+    return cwd;
+  }
+}
 
 function hashFile(path: string): string {
   return createHash("sha256").update(readFileSync(path)).digest("hex");
@@ -375,7 +409,7 @@ export async function $git(
     // the user and system config are not read (see the env below), and the global one
     // is where actions/checkout records safe.directory, so say it here instead.
     "-c",
-    `safe.directory=${cwd}`,
+    `safe.directory=${gitSafeDirectory(cwd)}`,
     ...networkConfig,
     // neutralize git hooks for this authenticated call unless the caller opted
     // out (shell: enabled). a planted `pre-push`/`pre-receive` would otherwise
@@ -496,7 +530,7 @@ export async function $gitFetchWithDeepen(
     const isShallow =
       $(
         verifiedGitPath(),
-        ["-c", `safe.directory=${cwd}`, "rev-parse", "--is-shallow-repository"],
+        ["-c", `safe.directory=${gitSafeDirectory(cwd)}`, "rev-parse", "--is-shallow-repository"],
         { log: false, cwd, env: { ...GIT_CONFIG_ISOLATION_ENV } },
       ).trim() === "true";
     if (!isShallow) throw err;

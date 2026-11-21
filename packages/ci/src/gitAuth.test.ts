@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GitAuthServer } from "./gitAuthServer.ts";
 
@@ -544,6 +547,94 @@ describe("$git invocation hardening", () => {
   });
 });
 
+describe("safe.directory is the repository root", () => {
+  let base: string;
+
+  beforeEach(() => {
+    base = mkdtempSync(join(tmpdir(), "gitauth-root-"));
+  });
+
+  afterEach(() => {
+    rmSync(base, { recursive: true, force: true });
+  });
+
+  /** the `safe.directory` value `$git` passes when it runs in `cwd`. */
+  async function safeDirectoryFor(cwd: string): Promise<string | undefined> {
+    const { gitAuth } = await loadReadyGitAuth();
+    spawnMock.mockClear();
+    await gitAuth.$git("fetch", ["origin"], { token: "tok", cwd });
+    const params = spawnMock.mock.calls[0]?.[0] as { args: string[] } | undefined;
+    const args = params?.args ?? [];
+    return args.find((a) => a.startsWith("safe.directory="))?.slice("safe.directory=".length);
+  }
+
+  it("returns the directory itself when it is the repository root", async () => {
+    mkdirSync(join(base, ".git"));
+    expect(await safeDirectoryFor(base)).toBe(base);
+  });
+
+  it("walks up from a monorepo subdirectory to the root", async () => {
+    mkdirSync(join(base, ".git"));
+    const sub = join(base, "packages", "web");
+    mkdirSync(sub, { recursive: true });
+    expect(await safeDirectoryFor(sub)).toBe(base);
+  });
+
+  it("accepts a .git file, as in a worktree or submodule", async () => {
+    writeFileSync(join(base, ".git"), "gitdir: /elsewhere/.git/worktrees/x\n");
+    const sub = join(base, "deep", "er");
+    mkdirSync(sub, { recursive: true });
+    expect(await safeDirectoryFor(sub)).toBe(base);
+  });
+
+  it("stops at the nearest repository when repositories are nested", async () => {
+    mkdirSync(join(base, ".git"));
+    const inner = join(base, "vendor", "lib");
+    mkdirSync(join(inner, ".git"), { recursive: true });
+    expect(await safeDirectoryFor(join(inner, "src"))).toBe(inner);
+  });
+
+  it("falls back to the working directory outside a repository", async () => {
+    // no .git on the way up to the filesystem root, and the path need not exist
+    expect(await safeDirectoryFor("/work/not/a/repo")).toBe("/work/not/a/repo");
+  });
+
+  it("$git passes the root, not the subdirectory, and keeps running in the subdirectory", async () => {
+    const { gitAuth } = await loadReadyGitAuth();
+    mkdirSync(join(base, ".git"));
+    const sub = join(base, "services", "api");
+    mkdirSync(sub, { recursive: true });
+
+    await gitAuth.$git("fetch", ["origin"], { token: "tok", cwd: sub });
+
+    const spawnParams = spawnMock.mock.calls[0]?.[0] as { args: string[]; cwd: string };
+    expect(spawnParams.cwd).toBe(sub);
+    expect(spawnParams.args).toContain(`safe.directory=${base}`);
+    expect(spawnParams.args).not.toContain(`safe.directory=${sub}`);
+  });
+
+  it("the shallow check in $gitFetchWithDeepen uses the root too", async () => {
+    const { gitAuth } = await loadReadyGitAuth();
+    mkdirSync(join(base, ".git"));
+    const sub = join(base, "services", "api");
+    mkdirSync(sub, { recursive: true });
+    const oid = "c".repeat(40);
+    spawnMock.mockResolvedValueOnce(
+      okSpawnResult({ exitCode: 1, stderr: `fatal: Could not read ${oid}` }),
+    );
+    shellMock.mockReturnValueOnce("false\n");
+
+    await expect(
+      gitAuth.$gitFetchWithDeepen(["origin"], { token: "tok", cwd: sub }),
+    ).rejects.toThrow(/Could not read/);
+    expect(shellMock).toHaveBeenCalledWith(
+      "/usr/libexec/git-core/git",
+      ["-c", `safe.directory=${base}`, "rev-parse", "--is-shallow-repository"],
+      expect.objectContaining({ cwd: sub }),
+    );
+  });
+});
+
 describe("$gitFetchWithDeepen", () => {
   it("passes through on first-attempt success", async () => {
     const { gitAuth } = await loadReadyGitAuth();
@@ -585,7 +676,7 @@ describe("$gitFetchWithDeepen", () => {
     // the pinned binary, in the fetch's directory, with the user config switched off
     expect(shellMock).toHaveBeenCalledWith(
       "/usr/libexec/git-core/git",
-      ["-c", `safe.directory=${process.cwd()}`, "rev-parse", "--is-shallow-repository"],
+      ["-c", expect.stringMatching(/^safe\.directory=\//), "rev-parse", "--is-shallow-repository"],
       expect.objectContaining({
         log: false,
         cwd: process.cwd(),

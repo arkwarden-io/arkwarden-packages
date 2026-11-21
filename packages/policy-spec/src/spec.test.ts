@@ -266,14 +266,62 @@ describe("ReDoS refusal on `matches`", () => {
 
   it("refuses a group repeated more than once over an unbounded quantifier", () => {
     // `^(.*a){12}$` took 11 s on 31 characters; the count hides the nesting from a star check
+    for (const p of ["^(.*a){12}$", "^((a+)b){2}$", "^(.*a){2,5}$"]) {
+      expect(rejectUnsafePattern(p), p).not.toBeNull();
+    }
+  });
+
+  it("accepts a repeated group that can only be matched one way", () => {
+    // nested repeats that are linear in RE2: each pass is cut off at a character the repeat
+    // cannot match, or the alternatives start with different characters
     for (const p of [
-      "^(.*a){12}$",
+      "^[a-z]+(-[a-z]+)*$",
+      "^([a-z0-9-]+\\.)+[a-z]{2,}$",
+      "^(?:[a-z0-9]+-)*[a-z0-9]+$",
+      "^[a-z]{2,}(?:_[a-z]{2,})*$",
+      "(a|b)+",
+      "^(dev|stage|prod)+$",
       "^(\\d+x){3}$",
       "^(?:\\w+-){4}$",
-      "^((a+)b){2}$",
-      "^(.*a){2,5}$",
+      "^(-[a-z]+){2,5}$",
+    ]) {
+      expect(rejectUnsafePattern(p), p).toBeNull();
+    }
+  });
+
+  it("still refuses a repeated group with no fixed edge for the repeat to stop at", () => {
+    for (const p of [
+      "(a+)+$",
+      "^(.*a){12}$",
+      "^(a|a)+$",
+      "^(a|ab)+$",
+      "^(a+a)+$", // the repeat can match the `a` that ends each pass
+      "^(a+-?)+$",
+      "^(-a*a*)*$", // two ways to split each pass, and they multiply
+      "^(.-a+)+$", // a class at the edge is not a fixed character
+      "^(\\s[a-z]+)*$",
+      "^(-[a-z]+(-[a-z]+)*)*$", // a group inside the group
+      "^(?<w>-[a-z]+)*$", // a group kind whose body is not read
+      "^(-[a-z]+$)*$",
     ]) {
       expect(rejectUnsafePattern(p), p).not.toBeNull();
+    }
+  });
+
+  it("runs the accepted shapes in linear time on a hostile subject", () => {
+    // what the structural rule lets through must not be slow: no match at the very end
+    // of a long value, the input that makes `(a+)+$` take years
+    const cases: [string, string][] = [
+      ["^[a-z]+(-[a-z]+)*$", `${"ab-".repeat(1300)}!`],
+      ["^([a-z0-9-]+\\.)+[a-z]{2,}$", `${"ab.".repeat(1300)}!`],
+      ["^(a|b)+$", `${"ab".repeat(1900)}!`],
+    ];
+    for (const [pattern, subject] of cases) {
+      expect(rejectUnsafePattern(pattern), pattern).toBeNull();
+      const spec: PolicyRuleSpec = { ...base, operator: "matches", value: pattern };
+      const started = performance.now();
+      expect(valueSatisfies(spec, subject)).toBe(false);
+      expect(performance.now() - started, pattern).toBeLessThan(100);
     }
   });
 

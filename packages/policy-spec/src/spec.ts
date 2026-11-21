@@ -115,6 +115,10 @@ export interface PolicyRuleSpec {
  *  1. A small, sound structural refusal at AUTHORING time, where the author is told and can
  *     write something else: a quantified group whose body itself repeats or alternates, or
  *     that is repeated more than once over an unbounded quantifier (`(a+)+`, `(.*a){12}`).
+ *     Not refused: a flat body that can only be matched one way, because it is cut off at
+ *     a plain character the repeat cannot match or is plain text that starts differently in
+ *     each alternative (`(-[a-z]+)*`, `([a-z0-9-]+\.)+`, `(a|b)+`), which is linear in RE2
+ *     and does not backtrack in JavaScript either; see `isSingleWayGroupBody`.
  *  2. EVERY evaluation of a pattern in this module — the self-test and `valueSatisfies` —
  *     runs in a `node:vm` context under a hard time budget ({@link MATCH_BUDGET_MS}), which
  *     V8 enforces by interrupting the running regex. A pattern that exceeds it is refused
@@ -147,6 +151,116 @@ function braceQuantifier(
   const unbounded = m[2] !== undefined && m[3] === "";
   const max = unbounded ? Number.POSITIVE_INFINITY : Number(m[3] || m[1]);
   return { length: m[0].length, ranged: m[2] !== undefined, unbounded, min: Number(m[1]), max };
+}
+
+/** One unit of a group body: a character, an escape, a class or `.`, and whether it repeats without bound. */
+type BodyAtom = {
+  source: string;
+  /** The single character it matches when it is plain text or an escaped punctuation mark. */
+  literal: string | null;
+  unbounded: boolean;
+};
+
+/**
+ * Split the body of a group that holds no other group into alternatives of atoms, or null
+ * for anything this reading does not cover (an anchor, a `?` or counted quantifier, a
+ * class escape it does not know), which the caller then treats as ambiguous.
+ */
+function splitGroupBody(body: string): BodyAtom[][] | null {
+  const branches: BodyAtom[][] = [[]];
+  let i = 0;
+  while (i < body.length) {
+    const c = body[i] as string;
+    if (c === "|") {
+      branches.push([]);
+      i++;
+      continue;
+    }
+    let atom: BodyAtom;
+    if (c === "\\") {
+      const e = body[i + 1] ?? "";
+      if (/[A-Za-z0-9]/.test(e)) {
+        if (!SHARED_ESCAPE.test(e)) return null;
+        atom = { source: `\\${e}`, literal: null, unbounded: false };
+      } else {
+        atom = { source: `\\${e}`, literal: e, unbounded: false };
+      }
+      i += 2;
+    } else if (c === "[") {
+      let j = i + 1;
+      if (body[j] === "^") j++;
+      while (j < body.length && body[j] !== "]") j += body[j] === "\\" ? 2 : 1;
+      if (j >= body.length) return null;
+      atom = { source: body.slice(i, j + 1), literal: null, unbounded: false };
+      i = j + 1;
+    } else if (c === ".") {
+      atom = { source: ".", literal: null, unbounded: false };
+      i++;
+    } else if ("()^$*+?".includes(c) || braceQuantifier(body.slice(i)) !== null) {
+      return null;
+    } else {
+      atom = { source: c, literal: c, unbounded: false };
+      i++;
+    }
+    const q = body[i];
+    if (q === "*" || q === "+") {
+      atom.unbounded = true;
+      i++;
+    } else if (q === "?") {
+      return null;
+    } else if (q === "{") {
+      const brace = braceQuantifier(body.slice(i));
+      if (brace) {
+        if (!brace.unbounded) return null;
+        atom.unbounded = true;
+        i += brace.length;
+      }
+    }
+    if (body[i] === "?") i++; // lazy: the same matches in the same number of ways
+    (branches[branches.length - 1] as BodyAtom[]).push(atom);
+  }
+  return branches;
+}
+
+/**
+ * Whether a repeated group with this body can match any text in only one way, so repeating
+ * it cannot backtrack exponentially even though the body repeats or alternates. Two shapes:
+ *  - alternatives that are plain text and start with different characters: `(a|b)+`;
+ *  - one unbounded atom between plain characters, one of which is an end that the atom can
+ *    never match, so each pass of the group is cut off at a fixed place: `(-[a-z]+)*`
+ *    (it starts with `-`) and `([a-z0-9-]+\.)+` (it ends with `.`).
+ * `(a+)+`, `(a|aa)+`, `(.*a){12}` and `(\w+\s?)+` have no such end and stay refused.
+ */
+function isSingleWayGroupBody(body: string): boolean {
+  const branches = splitGroupBody(body);
+  if (!branches || branches.some((atoms) => atoms.length === 0)) return false;
+  if (branches.length > 1) {
+    const firsts = new Set<string>();
+    for (const atoms of branches) {
+      if (atoms.some((a) => a.literal === null || a.unbounded)) return false;
+      const first = (atoms[0] as BodyAtom).literal as string;
+      if (firsts.has(first)) return false;
+      firsts.add(first);
+    }
+    return true;
+  }
+  const atoms = branches[0] as BodyAtom[];
+  const repeated = atoms.filter((a) => a.unbounded);
+  const only = repeated[0];
+  if (repeated.length !== 1 || !only) return false;
+  if (atoms.some((a) => a !== only && a.literal === null)) return false;
+  let onlyMatches: RegExp;
+  try {
+    onlyMatches = new RegExp(`^(?:${only.source})$`);
+  } catch {
+    return false;
+  }
+  const first = atoms[0] as BodyAtom;
+  const last = atoms[atoms.length - 1] as BodyAtom;
+  return (
+    (first !== only && !onlyMatches.test(first.literal as string)) ||
+    (last !== only && !onlyMatches.test(last.literal as string))
+  );
 }
 
 type PatternScan = {
@@ -185,7 +299,14 @@ function scanPattern(pattern: string): PatternScan {
   const flag = (why: string) => {
     notRe2 ??= why;
   };
-  const groups: { repeats: boolean; unbounded: boolean }[] = [];
+  const groups: {
+    repeats: boolean;
+    unbounded: boolean;
+    /** Where the body starts, or -1 for a group kind whose body is not read (named, lookaround). */
+    bodyStart: number;
+    /** Holds another group, which a flat reading of the body cannot follow. */
+    hasGroup: boolean;
+  }[] = [];
   const markRepeating = () => {
     const top = groups[groups.length - 1];
     if (top) top.repeats = true;
@@ -242,6 +363,7 @@ function scanPattern(pattern: string): PatternScan {
       const first = pattern[i + 1] === "^" ? pattern[i + 2] : pattern[i + 1];
       if (first === "]") flag("an empty character class ([] or [^])");
     } else if (c === "(") {
+      const groupOpen = i;
       if (pattern[i + 1] === "?") {
         const k = pattern[i + 2];
         if (k === "=" || k === "!") flag(`lookahead (?${k}`);
@@ -249,7 +371,15 @@ function scanPattern(pattern: string): PatternScan {
           flag(`lookbehind (?<${pattern[i + 3]}`);
         i++; // the `?` introduces the group; it is not a quantifier
       }
-      groups.push({ repeats: false, unbounded: false });
+      const open =
+        pattern[groupOpen + 1] === "?"
+          ? pattern[groupOpen + 2] === ":"
+            ? groupOpen + 3
+            : -1
+          : groupOpen + 1;
+      const parent = groups[groups.length - 1];
+      if (parent) parent.hasGroup = true;
+      groups.push({ repeats: false, unbounded: false, bodyStart: open, hasGroup: false });
       repeatCounts.push(1);
     } else if (c === ")") {
       const group = groups.pop();
@@ -267,8 +397,17 @@ function scanPattern(pattern: string): PatternScan {
       const repeated = unbounded || (brace?.ranged ?? false) || (brace !== null && brace.max > 1);
       // `){n,m}` is refused even over a plain body, as it always was. So is a group repeated
       // more than once over an unbounded quantifier, whatever the count: `(.*a){12}`.
-      if (group && ((unbounded && group.repeats) || brace?.ranged === true)) nestedRepeat = true;
-      if (group?.unbounded && repeated) nestedRepeat = true;
+      const ambiguous =
+        (group !== undefined && ((unbounded && group.repeats) || brace?.ranged === true)) ||
+        (group?.unbounded === true && repeated);
+      // a flat body that can only be matched one way is not the `(a+)+` shape, whatever repeats
+      // in it: `(-[a-z]+)*`, `([a-z0-9-]+\.)+`, `(a|b)+`
+      const singleWay =
+        group !== undefined &&
+        group.bodyStart >= 0 &&
+        !group.hasGroup &&
+        isSingleWayGroupBody(pattern.slice(group.bodyStart, i));
+      if (ambiguous && !singleWay) nestedRepeat = true;
       if (group?.repeats || unbounded) markRepeating();
       if (group?.unbounded || unbounded) markUnbounded();
     } else if (c === "*" || c === "+" || c === "|") {
