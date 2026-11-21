@@ -202,6 +202,10 @@ const SAFE_ENV_NAMES = new Set([
   "XDG_CONFIG_HOME",
   "XDG_RUNTIME_DIR",
   "DEBIAN_FRONTEND",
+  // a runner whose checkout borrows objects from a shared store names it here; without it
+  // git cannot find the repository's own commits and fails with "bad object HEAD". It
+  // holds paths to object directories, never a credential.
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
   // runner image toolchain
   "ACCEPT_EULA",
   "AGENT_TOOLSDIRECTORY",

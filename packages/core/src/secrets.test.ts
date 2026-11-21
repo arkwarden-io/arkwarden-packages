@@ -142,6 +142,21 @@ describe("filterEnv GITHUB_* exact allowlist (fail-closed)", () => {
     const env = filterEnv();
     expect(env.RUNNER_TEMP).toBe("/tmp/runner");
   });
+
+  it("passes the shared object store a runner's checkout borrows from", () => {
+    process.env.GIT_ALTERNATE_OBJECT_DIRECTORIES = "/mnt/shared/objects";
+    expect(filterEnv().GIT_ALTERNATE_OBJECT_DIRECTORIES).toBe("/mnt/shared/objects");
+  });
+
+  it("still drops the git variables that can carry config or a credential", () => {
+    process.env.GIT_CONFIG_VALUE_0 = "Authorization: Basic abc";
+    process.env.GIT_ASKPASS = "/tmp/askpass";
+    process.env.GIT_DIR = "/elsewhere/.git";
+    const env = filterEnv();
+    expect(env.GIT_CONFIG_VALUE_0).toBeUndefined();
+    expect(env.GIT_ASKPASS).toBeUndefined();
+    expect(env.GIT_DIR).toBeUndefined();
+  });
 });
 
 describe("resolveEnv", () => {

@@ -149,7 +149,35 @@ describe("resolveCliModel", () => {
   // Zen no longer serves gemini-3.1-pro (the engine's catalogue check failed on
   // it); the alias points at the Gemini 4 line it lists instead.
   it("points Zen's Gemini Pro at a Gemini 4 id, not the retired 3.1 Pro", () => {
-    expect(resolveCliModel("opencode/gemini-pro")).toBe("opencode/gemini-4-carbon");
+    expect(resolveCliModel("opencode/gemini-pro")).toBe("opencode/gemini-4-argon");
+  });
+
+  // ids as the providers publish them: Anthropic's models overview and Google's model
+  // pages name `claude-haiku-5-5` and `gemini-4-argon`; OpenRouter and Vercel write the
+  // Claude version with a dot.
+  it.each([
+    ["anthropic/claude-haiku", "anthropic/claude-haiku-5-5"],
+    ["opencode/claude-haiku", "opencode/claude-haiku-5-5"],
+    ["openrouter/claude-haiku", "openrouter/anthropic/claude-haiku-5.5"],
+    ["vercel/claude-haiku", "vercel/anthropic/claude-haiku-5.5"],
+    ["google/gemini-pro", "google/gemini-4-argon"],
+    ["opencode/gemini-pro", "opencode/gemini-4-argon"],
+    ["openrouter/gemini-pro", "openrouter/google/gemini-4-argon"],
+    ["vercel/gemini-pro", "vercel/google/gemini-4-argon"],
+  ])("resolves %s to %s", (slug, resolved) => {
+    expect(resolveCliModel(slug)).toBe(resolved);
+  });
+
+  it("routes Haiku and Gemini Pro through OpenRouter to the current models", () => {
+    expect(resolveOpenRouterModel("anthropic/claude-haiku")).toBe(
+      "openrouter/anthropic/claude-haiku-5.5",
+    );
+    expect(resolveOpenRouterModel("google/gemini-pro")).toBe("openrouter/google/gemini-4-argon");
+  });
+
+  it("names no retired Haiku or Gemini Pro id in any alias", () => {
+    const ids = modelAliases.flatMap((a) => [a.resolve, a.openRouterResolve ?? ""]);
+    expect(ids.filter((id) => /claude-haiku-4|gemini-3\.1-pro/.test(id))).toEqual([]);
   });
 
   it("walks fallback chain for hidden deprecated minimax-m2.5-free", () => {

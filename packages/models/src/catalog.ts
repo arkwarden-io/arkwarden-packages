@@ -153,8 +153,8 @@ export const providers = {
       },
       "claude-haiku": {
         displayName: "Claude Haiku",
-        resolve: "anthropic/claude-haiku-4-5",
-        openRouterResolve: "openrouter/anthropic/claude-haiku-4.5",
+        resolve: "anthropic/claude-haiku-5-5",
+        openRouterResolve: "openrouter/anthropic/claude-haiku-5.5",
       },
     },
   }),
@@ -243,8 +243,11 @@ export const providers = {
     models: {
       "gemini-pro": {
         displayName: "Gemini Pro",
-        resolve: "google/gemini-3.1-pro-preview",
-        openRouterResolve: "openrouter/google/gemini-3.1-pro-preview",
+        // Gemini 4 Argon: Google's efficient Gemini 4 reasoning model, the same
+        // $2 / $10 as Carbon with faster turns and lower token spend, and it
+        // supersedes 3.1 Pro Preview. Carbon, Neon and Hydrogen are not aliased.
+        resolve: "google/gemini-4-argon",
+        openRouterResolve: "openrouter/google/gemini-4-argon",
         preferred: true,
         // Inherit (subagents stay on Pro). Google has no in-between tier;
         // dropping to Flash for review work was a meaningful capability cliff
@@ -374,8 +377,8 @@ export const providers = {
       },
       "claude-haiku": {
         displayName: "Claude Haiku",
-        resolve: "opencode/claude-haiku-4-5",
-        openRouterResolve: "openrouter/anthropic/claude-haiku-4.5",
+        resolve: "opencode/claude-haiku-5-5",
+        openRouterResolve: "openrouter/anthropic/claude-haiku-5.5",
       },
       // GPT-6 flagship — see openai above. on Zen's served list.
       "gpt-astra": {
@@ -429,12 +432,11 @@ export const providers = {
       // no "-codex" aliases — see the openai provider above.
       "gemini-pro": {
         displayName: "Gemini Pro",
-        // Zen dropped gemini-3.1-pro; its Pro-tier Gemini is now the Gemini 4
-        // line (argon, carbon, hydrogen, neon). Carbon is the newest reasoning
-        // flagship Zen lists, at the same $2 / $10 as 3.1 Pro on OpenRouter.
-        // The OpenRouter route below still serves 3.1 Pro Preview.
-        resolve: "opencode/gemini-4-carbon",
-        openRouterResolve: "openrouter/google/gemini-3.1-pro-preview",
+        // Zen dropped gemini-3.1-pro; its Pro-tier Gemini is the Gemini 4 line
+        // (argon, carbon, hydrogen, neon). Argon, as on every other route: the
+        // same $2 / $10 as Carbon with lower token spend per turn.
+        resolve: "opencode/gemini-4-argon",
+        openRouterResolve: "openrouter/google/gemini-4-argon",
         // Inherit — see google/gemini-pro for rationale.
       },
       "gemini-flash": {
@@ -562,8 +564,8 @@ export const providers = {
       },
       "claude-haiku": {
         displayName: "Claude Haiku",
-        resolve: "openrouter/anthropic/claude-haiku-4.5",
-        openRouterResolve: "openrouter/anthropic/claude-haiku-4.5",
+        resolve: "openrouter/anthropic/claude-haiku-5.5",
+        openRouterResolve: "openrouter/anthropic/claude-haiku-5.5",
       },
       // GPT-6 flagship — see openai above.
       "gpt-astra": {
@@ -630,8 +632,8 @@ export const providers = {
       },
       "gemini-pro": {
         displayName: "Gemini Pro",
-        resolve: "openrouter/google/gemini-3.1-pro-preview",
-        openRouterResolve: "openrouter/google/gemini-3.1-pro-preview",
+        resolve: "openrouter/google/gemini-4-argon",
+        openRouterResolve: "openrouter/google/gemini-4-argon",
         // Inherit — see google/gemini-pro for rationale.
       },
       "gemini-flash": {
@@ -703,7 +705,7 @@ export const providers = {
       },
       "claude-haiku": {
         displayName: "Claude Haiku",
-        resolve: "vercel/anthropic/claude-haiku-4.5",
+        resolve: "vercel/anthropic/claude-haiku-5.5",
       },
       "gpt-astra": {
         displayName: "GPT Astra",
@@ -725,7 +727,7 @@ export const providers = {
       },
       "gemini-pro": {
         displayName: "Gemini Pro",
-        resolve: "vercel/google/gemini-3.1-pro-preview",
+        resolve: "vercel/google/gemini-4-argon",
       },
       "gemini-flash": {
         displayName: "Gemini Flash",
