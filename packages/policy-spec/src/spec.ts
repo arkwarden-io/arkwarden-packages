@@ -97,8 +97,8 @@ export interface PolicyRuleSpec {
   example_violating?: PolicyScalar;
 }
 
-// Mirrored verbatim from the engine's policyAuthor.ts — the Cloud gate must
-// never accept a spec the engine's validateSpec would refuse at emit time.
+// The single definition: the Cloud and the engine (`policyAuthor.ts`) both import it
+// from this package, so the Cloud gate cannot accept a spec the engine would refuse.
 /**
  * Bounds on a `matches` pattern, and why a compile check is not enough.
  *
@@ -126,11 +126,12 @@ export interface PolicyRuleSpec {
  *     and linear; this budget protects the JavaScript side, which has no time limit.
  * The pattern length (512) and the subject length (4096) are capped as well.
  *
- * MIRRORED in the engine (infraweaver-action `src/mcp/terraform/policyAuthor.ts`
- * `rejectUnsafePattern`) and pinned from both sides by
- * `contracts/policy-rule-selftest.json`. If the two drift, an org saves a rule
- * the engine refuses to emit — a policy that reads as enforced and enforces
- * nothing, the exact failure this contract exists to prevent.
+ * The engine (infraweaver-action `src/mcp/terraform/policyAuthor.ts`) imports this
+ * check from this package rather than keeping a copy, and
+ * `contracts/policy-rule-selftest.json` pins the behaviour from both sides. A change
+ * here reaches the engine only when a new release of this package is published and
+ * the engine's dependency is bumped. Until then the Cloud and the engine can
+ * disagree, and an org could save a rule the engine refuses to emit.
  */
 const MAX_PATTERN_LENGTH = 512;
 /** Longest planned value a `matches` rule is run against. */
