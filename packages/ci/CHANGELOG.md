@@ -5,7 +5,10 @@
 
 ### ⚠ BREAKING CHANGES
 
-* attest verifyBytes returns false for any non-Ed25519 key; every package uses an explicit export map instead of "./*".
+* ci renames `createLeapingProgressComment` to `createProgressComment`.
+* ci `computeIncrementalDiff` returns a Promise, and its `exec` option must return one too.
+* ci `$git` ignores user and system git config, askpass answers only the expected https host, and non-hex refs return null.
+* ci uses an explicit export map instead of `./*`, so only `./diffCoverage`, `./gitAuth`, `./gitAuthServer`, `./progressComment`, `./rangeDiff` and `./package.json` resolve and a deep import of any other path fails.
 
 ### Features
 

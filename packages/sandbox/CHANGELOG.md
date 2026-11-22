@@ -5,7 +5,10 @@
 
 ### ⚠ BREAKING CHANGES
 
-* attest verifyBytes returns false for any non-Ed25519 key; every package uses an explicit export map instead of "./*".
+* sandbox `DEFAULT_ACTIVITY_TIMEOUT_MS` is 0, so the idle timer is off unless the caller asks for it.
+* sandbox `$` throws when it times out.
+* sandbox `harnessTmpdirWriteDenyClaude` requires `filePrefix`.
+* sandbox uses an explicit export map instead of `./*`, so only `./activity`, `./exitHandler`, `./glob`, `./nativeFsDenies`, `./pathMatch`, `./pathSafety`, `./shell`, `./subprocess`, `./writeGateSource`, `./writePolicy` and `./package.json` resolve and a deep import of any other path fails.
 
 ### Features
 

@@ -5,7 +5,9 @@
 
 ### ⚠ BREAKING CHANGES
 
-* attest verifyBytes returns false for any non-Ed25519 key; every package uses an explicit export map instead of "./*".
+* core `canonicalize` hashes differently, so hashes stored from the old output change.
+* core withholds the runner command files from child environments.
+* core uses an explicit export map instead of `./*`, so only `./contentHash`, `./env`, `./errorCases`, `./errors`, `./logger`, `./normalizeEnv`, `./packageManager`, `./redact`, `./retry`, `./secrets`, `./time`, `./timer`, `./version` and `./package.json` resolve and a deep import of any other path fails.
 
 ### Features
 

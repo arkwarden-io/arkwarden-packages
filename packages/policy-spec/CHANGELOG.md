@@ -5,7 +5,10 @@
 
 ### ⚠ BREAKING CHANGES
 
-* attest verifyBytes returns false for any non-Ed25519 key; every package uses an explicit export map instead of "./*".
+* policy-spec `non_empty` fails on an empty list.
+* policy-spec `matches` refuses patterns that are slow or that RE2 does not share.
+* policy-spec `buildFixtures` has brand-neutral default fixture values.
+* policy-spec uses an explicit export map instead of `./*`, so only `./spec` and `./package.json` resolve and a deep import of any other path fails.
 
 ### Bug Fixes
 

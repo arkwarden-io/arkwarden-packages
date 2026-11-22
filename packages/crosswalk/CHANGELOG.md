@@ -5,7 +5,7 @@
 
 ### ⚠ BREAKING CHANGES
 
-* attest verifyBytes returns false for any non-Ed25519 key; every package uses an explicit export map instead of "./*".
+* crosswalk uses an explicit export map instead of `./*`, so only `./frameworks`, `./themes` and `./package.json` resolve and a deep import of any other path fails.
 
 ### Bug Fixes
 

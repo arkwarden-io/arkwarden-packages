@@ -5,7 +5,10 @@
 
 ### ⚠ BREAKING CHANGES
 
-* attest verifyBytes returns false for any non-Ed25519 key; every package uses an explicit export map instead of "./*".
+* models drops the aliases of retired models: `gpt-codex`, `gpt-codex-mini`, `deepseek-reasoner`, `deepseek-chat`, `grok-fast` and `grok-code-fast`.
+* models no longer exposes `monotonicQuota` as a public subpath, and refuses NaN or negative quota limits.
+* models `RunCostQuota` and `RunTokenQuota` require `unusable()`, and `ModelAlias` gains required fallback fields.
+* models uses an explicit export map instead of `./*`, so only `./catalog`, `./costQuota`, `./tokenQuota`, `./usage` and `./package.json` resolve and a deep import of any other path fails.
 
 ### Features
 

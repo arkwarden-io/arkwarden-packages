@@ -5,7 +5,8 @@
 
 ### ⚠ BREAKING CHANGES
 
-* attest verifyBytes returns false for any non-Ed25519 key; every package uses an explicit export map instead of "./*".
+* attest `verifyBytes` returns false for any key that is not Ed25519.
+* attest uses an explicit export map instead of `./*`, so only `./eidas`, `./envelope`, `./keyless`, `./keylessOidc`, `./signing`, `./toolchainIntegrity`, `./verifyEvidence` and `./package.json` resolve and a deep import of any other path fails.
 
 ### Features
 
