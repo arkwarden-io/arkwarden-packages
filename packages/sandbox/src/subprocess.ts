@@ -289,11 +289,34 @@ export async function spawn(options: SpawnOptions): Promise<SpawnResult> {
     // SIGTERM it can never say whether the child is still running. This flag is
     // set only when the process has really gone.
     let hasExited = false;
+    // how the child ended, once it has: the drain after a kill settles with it
+    let exitStatus: { code: number | null; signal: NodeJS.Signals | null } | undefined;
+    let settled = false;
+    let drainTimerId: NodeJS.Timeout | undefined;
+    // set when a timeout, idle kill or abort has decided the child is finished
+    let isKilled = false;
+
+    // `close` needs the pipes closed as well as the process gone. After a kill we have decided the
+    // child is finished, so do not let a grandchild that kept a pipe open hold the promise: give
+    // the buffered output a moment to arrive, then destroy the streams and settle. The kill and
+    // the exit can come in either order (a child that has exited while a grandchild holds the
+    // pipe is killed later by the timers), so this runs from both and acts once both have happened.
+    const armDrain = (): void => {
+      if (settled || drainTimerId || !isKilled || !exitStatus) return;
+      const { code, signal } = exitStatus;
+      drainTimerId = setTimeout(() => {
+        child.stdout?.destroy();
+        child.stderr?.destroy();
+        settleFromExit(code, signal);
+      }, KILLED_DRAIN_MS);
+    };
 
     // SIGTERM now, SIGKILL after a grace period if the child ignores it. Tracked so
     // a prompt exit clears it instead of keeping node alive for the grace period.
     const terminate = (): void => {
+      isKilled = true;
       killSelf("SIGTERM");
+      armDrain();
       if (sigkillEscalatorId) return;
       sigkillEscalatorId = setTimeout(() => {
         if (!hasExited) killSelf("SIGKILL");
@@ -366,7 +389,9 @@ export async function spawn(options: SpawnOptions): Promise<SpawnResult> {
       log.info(
         `aborting pid=${child.pid} (${options.cmd})${killGroup ? " group" : ""}: ${abortReason.message}`,
       );
+      isKilled = true;
       killSelf("SIGKILL");
+      armDrain();
     };
     if (options.abortSignal) {
       if (options.abortSignal.aborted) onAbort();
@@ -442,9 +467,6 @@ export async function spawn(options: SpawnOptions): Promise<SpawnResult> {
         }
       }
     }
-
-    let settled = false;
-    let drainTimerId: NodeJS.Timeout | undefined;
 
     // the settle path shared by `close` (every stream ended) and, for a child that was killed, a
     // short drain after `exit`. Runs once.
@@ -522,18 +544,10 @@ export async function spawn(options: SpawnOptions): Promise<SpawnResult> {
 
     child.on("close", settleFromExit);
 
-    // `close` needs the pipes closed as well as the process gone. After a kill we have decided the
-    // child is finished, so do not let a grandchild that kept a pipe open hold the promise: give
-    // the buffered output a moment to arrive, then destroy the streams and settle.
     child.on("exit", (exitCode, signal) => {
       hasExited = true;
-      if (settled || drainTimerId) return;
-      if (!isTimedOut && !isActivityTimedOut && !abortReason) return;
-      drainTimerId = setTimeout(() => {
-        child.stdout?.destroy();
-        child.stderr?.destroy();
-        settleFromExit(exitCode, signal);
-      }, KILLED_DRAIN_MS);
+      exitStatus = { code: exitCode, signal };
+      armDrain();
     });
 
     child.on("error", (error) => {

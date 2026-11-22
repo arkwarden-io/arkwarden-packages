@@ -159,6 +159,55 @@ describe("spawn error path", () => {
         expect(elapsed).toBeLessThan(3000);
       }, 15_000);
 
+      describe("a child that exits first, leaving a grandchild on the pipe", () => {
+        // the child is gone before the kill, so there is no `exit` to arm the drain after it
+        const args = ["-c", "sleep 20 & echo $!; exit 0"];
+
+        it("rejects soon after the overall timeout", async () => {
+          const before = performance.now();
+          const err = await spawn({ cmd: "sh", args, env, timeout: 600 }).catch((e) => e);
+          const elapsed = performance.now() - before;
+          reap(pidOf((err as SpawnTimeoutError).stdout));
+
+          expect(err).toBeInstanceOf(SpawnTimeoutError);
+          expect((err as Error).message).toContain("timed out after 600ms");
+          expect(elapsed).toBeLessThan(4000);
+        }, 15_000);
+
+        it("rejects soon after the idle timeout", async () => {
+          const before = performance.now();
+          const err = await spawn({ cmd: "sh", args, env, activityTimeout: 400 }).catch((e) => e);
+          const elapsed = performance.now() - before;
+          reap(pidOf((err as SpawnTimeoutError).stdout));
+
+          expect(err).toBeInstanceOf(SpawnTimeoutError);
+          expect((err as Error).message).toContain("activity timeout");
+          expect(elapsed).toBeLessThan(4000);
+        }, 15_000);
+
+        it("rejects soon after an abort", async () => {
+          const controller = new AbortController();
+          const before = performance.now();
+          let seen = "";
+          const pending = spawn({
+            cmd: "sh",
+            args,
+            env,
+            abortSignal: controller.signal,
+            onStdout: (chunk) => {
+              seen += chunk;
+            },
+          }).catch((e) => e);
+          setTimeout(() => controller.abort(new Error("stop now")), 600);
+          const err = await pending;
+          const elapsed = performance.now() - before;
+          reap(pidOf(seen));
+
+          expect((err as Error).message).toBe("stop now");
+          expect(elapsed).toBeLessThan(4000);
+        }, 15_000);
+      });
+
       it("still waits for the streams when the child exits on its own", async () => {
         // no kill was involved, so the output a grandchild writes after the child is gone still counts
         const result = await spawn({

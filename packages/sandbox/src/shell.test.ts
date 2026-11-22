@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { _resetRegisteredSecrets, registerSecret } from "@infraweaver-io/core/redact";
@@ -282,6 +282,64 @@ describe("$async subprocess primitive", () => {
     },
   );
 
+  describe.skipIf(process.platform === "win32")("a grandchild of a killed child", () => {
+    const alive = (pid: number): boolean => {
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    const gone = async (pid: number): Promise<boolean> => {
+      for (let i = 0; i < 40; i++) {
+        if (!alive(pid)) return true;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      return false;
+    };
+
+    it("does not outlive a timeout", async () => {
+      let stdout = "";
+      await expect(
+        $async("sh", ["-c", "sleep 30 & echo $!; wait"], {
+          log: false,
+          timeoutMs: 400,
+          onError: (info) => {
+            stdout = info.stdout;
+          },
+        }),
+      ).rejects.toThrowError(/timed out/);
+      const pid = Number(stdout.trim());
+      try {
+        expect(pid).toBeGreaterThan(1);
+        expect(await gone(pid)).toBe(true);
+      } finally {
+        if (alive(pid)) process.kill(pid, "SIGKILL");
+      }
+    });
+
+    it("does not outlive an output overflow", async () => {
+      let stdout = "";
+      await expect(
+        $async("sh", ["-c", "sleep 30 & echo $!; head -c 200000 /dev/zero; wait"], {
+          log: false,
+          maxBuffer: 1024,
+          onError: (info) => {
+            stdout = info.stdout;
+          },
+        }),
+      ).rejects.toThrowError(/cap/);
+      const pid = Number(stdout.split("\n")[0]);
+      try {
+        expect(pid).toBeGreaterThan(1);
+        expect(await gone(pid)).toBe(true);
+      } finally {
+        if (alive(pid)) process.kill(pid, "SIGKILL");
+      }
+    });
+  });
+
   it("names a command that cannot be started", async () => {
     await expect($async("definitely-not-a-command-ih", [], { log: false })).rejects.toThrowError(
       /Command failed with exit code -1(.|\n)*ENOENT/,
@@ -387,4 +445,57 @@ describe("gitRepositoryRoot", () => {
   it("falls back to the working directory outside a repository", () => {
     expect(gitRepositoryRoot("/work/not/a/repo")).toBe("/work/not/a/repo");
   });
+
+  it("does not climb above GITHUB_WORKSPACE to a repository someone else put there", () => {
+    mkdirSync(join(base, ".git"));
+    const workspace = join(base, "work");
+    const sub = join(workspace, "pkg");
+    mkdirSync(sub, { recursive: true });
+    vi.stubEnv("GITHUB_WORKSPACE", workspace);
+    try {
+      expect(gitRepositoryRoot(sub)).toBe(sub);
+      mkdirSync(join(workspace, ".git"));
+      expect(gitRepositoryRoot(sub)).toBe(workspace);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("ignores a .git planted directly in a shared temporary directory", () => {
+    const shared = mkdtempSync(join(tmpdir(), "gitroot-shared-"));
+    try {
+      // stand in for /tmp itself: the temporary directory is the one a stranger can write to
+      vi.stubEnv("TMPDIR", shared);
+      mkdirSync(join(shared, ".git"));
+      const cwd = join(shared, "job");
+      mkdirSync(cwd);
+      expect(gitRepositoryRoot(cwd)).toBe(cwd);
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(shared, { recursive: true, force: true });
+    }
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "returns the real path, which is what git compares, for a working directory behind a symlink",
+    () => {
+      const real = join(base, "real");
+      mkdirSync(join(real, ".git"), { recursive: true });
+      mkdirSync(join(real, "sub"));
+      const link = join(base, "link");
+      symlinkSync(real, link);
+      expect(gitRepositoryRoot(join(link, "sub"))).toBe(real);
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "finds the repository the working directory really is in, not the one its symlink name sits in",
+    () => {
+      mkdirSync(join(base, "outer", ".git"), { recursive: true });
+      const inner = join(base, "elsewhere", "repo");
+      mkdirSync(join(inner, ".git"), { recursive: true });
+      symlinkSync(inner, join(base, "outer", "alias"));
+      expect(gitRepositoryRoot(join(base, "outer", "alias"))).toBe(inner);
+    },
+  );
 });

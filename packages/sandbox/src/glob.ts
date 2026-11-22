@@ -37,6 +37,13 @@ import { denyMatchesGlob, matchesAnyGlob, normalizeRelativePath } from "./pathMa
  * walks the same tokens once per character, keeping every position that could still
  * match, so it takes time proportional to path length times glob length whatever the
  * wildcards. Only `test` is promised; `exec`, `match` and `replace` still run the engine.
+ *
+ * That walk costs about a hundred times what the engine does on an ordinary path, so a glob
+ * that cannot backtrack badly gets the plain RegExp: at most one `**` (a trailing one costs
+ * nothing), no `*` beside a `**` that is not followed by `/`, and at most one `*` in each
+ * segment. That is nearly every real glob (`**\/*.tf`, `modules/**`, `*.tfvars`,
+ * `src/*\/*.ts`, `**\/prod/**`). Wildcards in different segments are separated by a literal
+ * `/`, so the engine has one way to place each of them and the match stays linear.
  */
 export function globToRegex(glob: string): RegExp {
   // one entry per matcher: a literal character, "?" (one char but /), "*" (any run but /),
@@ -73,6 +80,32 @@ export function globToRegex(glob: string): RegExp {
     }
   }
   const size = tokens.length;
+  // The engine is linear when each wildcard has one way to be placed. A literal `/` or a `**/`
+  // ends a segment, and a trailing `**` matches the rest without backtracking.
+  let doubles = 0;
+  let stars = 0;
+  let starsInSegment = 0;
+  let midDouble = false;
+  let backtracks = false;
+  for (let i = 0; i < size; i++) {
+    const token = tokens[i]!;
+    if (token === "*") {
+      stars++;
+      if (++starsInSegment > 1) backtracks = true;
+    } else if (token === "**/") {
+      doubles++;
+      starsInSegment = 0;
+    } else if (token === "**") {
+      if (i < size - 1) {
+        doubles++;
+        midDouble = true;
+      }
+    } else if (token === "=/") {
+      starsInSegment = 0;
+    }
+  }
+  if (doubles > 1 || (midDouble && stars > 0)) backtracks = true;
+  if (!backtracks) return new RegExp(`^${re}$`);
   // `at[i]`: token i is the next to match. `inside[i]`: the "**/" token i has taken some
   // characters and has not yet taken its closing "/".
   let at = new Uint8Array(size + 1);

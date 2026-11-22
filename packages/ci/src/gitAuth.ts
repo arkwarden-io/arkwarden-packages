@@ -21,9 +21,20 @@ import { redactSecrets } from "@infraweaver-io/core/redact";
 import { filterEnv } from "@infraweaver-io/core/secrets";
 import { $, GIT_CONFIG_ISOLATION_ENV, gitRepositoryRoot } from "@infraweaver-io/sandbox/shell";
 import { spawn } from "@infraweaver-io/sandbox/subprocess";
-import type { GitAuthServer } from "./gitAuthServer.ts";
+import { defaultGitHost, type GitAuthServer } from "./gitAuthServer.ts";
 
 type SafeGitSubcommand = "fetch" | "push";
+
+/** `-c http.https://<host>/.sslVerify=true`: the same pin, in the scope a URL-scoped key would win in. */
+function hostScopedSslVerify(allowedHost: string | undefined): string[] {
+  let host: string;
+  try {
+    host = new URL(`https://${allowedHost ?? defaultGitHost()}`).host;
+  } catch {
+    return []; // a host git could not be asked for either: the plain pin stays
+  }
+  return ["-c", `http.https://${host}/.sslVerify=true`];
+}
 
 type GitAuthOptions = {
   token: string;
@@ -369,9 +380,13 @@ export async function $git(
     "-c",
     "core.sshCommand=ssh",
     // the credential only ever travels over verified TLS. A local config line that
-    // turns verification off would let anything on the path read it.
+    // turns verification off would let anything on the path read it. git prefers a key
+    // scoped to a URL over the plain one wherever each was set, so the host-scoped key is
+    // pinned too; a repository-local key scoped to a longer path on that host is still more
+    // specific than either, which is why the writes to `.git/config` are denied as well.
     "-c",
     "http.sslVerify=true",
+    ...hostScopedSslVerify(options.allowedHost),
     // the user and system config are not read (see the env below), and the global one
     // is where actions/checkout records safe.directory, so say it here instead.
     "-c",

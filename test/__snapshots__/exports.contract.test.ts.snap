@@ -283,6 +283,12 @@ exports[`published export surface > @infraweaver-io/models/usage 1`] = `
 ]
 `;
 
+exports[`published export surface > @infraweaver-io/policy-spec/operators 1`] = `
+[
+  "POLICY_OPERATORS",
+]
+`;
+
 exports[`published export surface > @infraweaver-io/policy-spec/spec 1`] = `
 [
   "AUTHORED_RULE_PREFIX",

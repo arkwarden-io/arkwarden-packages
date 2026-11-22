@@ -156,8 +156,10 @@ const KEY_START =
   /(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|(?<=[?&;])sig)(?:\\*["'`])?\s{0,8}[=:]\s{0,8}/gi;
 
 // A value that already carries a mask is left alone, which keeps the scheme-preserving masks
-// above (`token=iwvr_***`, `token:***@host`) and makes the whole pass idempotent.
-const ALREADY_MASKED = /^[\w.-]{0,32}\*\*\*(?:@|$)/;
+// above (`token=iwvr_***`, `sk-ant-***`, `AIza***`, `token:***@host`) and makes the whole pass
+// idempotent. The prefix of such a mask ends at a separator (or is Google's `AIza`), so a
+// secret that merely ends in `***` (`Zq9xK2mP7wL***`) is not mistaken for one.
+const ALREADY_MASKED = /^(?:[\w.-]{0,31}[_-]|AIza)?\*\*\*(?:@|$)/;
 // characters that end an unquoted value
 const BARE_STOP = /[\s"'`&]/;
 
@@ -165,7 +167,8 @@ const BARE_STOP = /[\s"'`&]/;
  * Mask the value after every credential word. Three shapes of value:
  *  - quoted (`'x y'`, `"x"`, `\`x\``, or the same behind escaping backslashes, as in JSON that
  *    was itself stringified): runs to the closing quote, and to the end of the line when
- *    there is none, so a cut-off line fails closed;
+ *    there is none, so a cut-off line fails closed. A doubled quote inside the value
+ *    (`'it''s'`, SQL's escape) belongs to it;
  *  - unquoted: runs to whitespace, a quote or `&`; a `,` or `;` ends it only when what
  *    follows is a delimiter too, so `password=ab,cdefghij` is one value;
  *  - anything else (nothing after the separator) has no value to mask.
@@ -204,6 +207,10 @@ function maskKeyValues(text: string): string {
           }
           i++;
         } else if (c === quote) {
+          if (i > bodyStart && text[i + 1] === quote) {
+            i += 2; // a doubled quote is part of the value
+            continue;
+          }
           bodyEnd = i;
           break;
         } else {

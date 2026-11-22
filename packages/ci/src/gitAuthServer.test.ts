@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,15 +9,24 @@ import { type GitAuthServer, startGitAuthServer } from "./gitAuthServer.ts";
 
 let server: GitAuthServer | undefined;
 
+// every directory a test makes is removed once the test is over, and the removal is checked:
+// the server writes its scripts into a directory the caller owns, so the caller cleans it up
+const madeDirs: string[] = [];
+
 afterEach(async () => {
   if (server) {
     await server.close();
     server = undefined;
   }
+  const dirs = madeDirs.splice(0);
+  for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+  expect(dirs.filter((dir) => existsSync(dir))).toEqual([]);
 });
 
 function makeTmpdir(): string {
-  return mkdtempSync(join(tmpdir(), "askpass-test-"));
+  const dir = mkdtempSync(join(tmpdir(), "askpass-test-"));
+  madeDirs.push(dir);
+  return dir;
 }
 
 describe("git auth server lifecycle", () => {

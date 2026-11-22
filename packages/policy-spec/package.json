@@ -14,6 +14,11 @@
     "access": "restricted",
     "exports": {
       "./package.json": "./package.json",
+      "./operators": {
+        "types": "./dist/operators.d.ts",
+        "import": "./dist/operators.js",
+        "default": "./dist/operators.js"
+      },
       "./spec": {
         "types": "./dist/spec.d.ts",
         "import": "./dist/spec.js",
@@ -24,6 +29,12 @@
   "type": "module",
   "exports": {
     "./package.json": "./package.json",
+    "./operators": {
+      "@infraweaver-io/source": "./src/operators.ts",
+      "types": "./dist/operators.d.ts",
+      "import": "./dist/operators.js",
+      "default": "./dist/operators.js"
+    },
     "./spec": {
       "@infraweaver-io/source": "./src/spec.ts",
       "types": "./dist/spec.d.ts",

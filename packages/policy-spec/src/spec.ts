@@ -29,30 +29,16 @@
 import { createContext, Script } from "node:vm";
 import { CROSSWALK_THEMES, isCrosswalkTheme } from "@infraweaver-io/crosswalk/themes";
 import { SEVERITIES, type Severity } from "@infraweaver-io/report-contract/enums";
+import { POLICY_OPERATORS, type PolicyOperator } from "./operators.ts";
+
+// The operator vocabulary lives in `./operators`, which imports nothing, so a client bundle can
+// take it without this module's `node:vm`. Re-exported here for the callers that already do.
+export { POLICY_OPERATORS, type PolicyOperator };
 
 /** Membership probe for the severity vocabulary — `severity` arrives from an
  *  authored spec, so it is a runtime value, not a checked type. */
 const SEVERITY_SET: ReadonlySet<string> = new Set(SEVERITIES);
 
-/** The closed predicate set. Anything not expressible here is not authorable —
- *  an operator we cannot evaluate in process is one whose rule we cannot
- *  self-test. */
-export const POLICY_OPERATORS = [
-  "equals",
-  "not_equals",
-  "in",
-  "not_in",
-  "present",
-  "absent",
-  "is_true",
-  "is_false",
-  "matches",
-  "gte",
-  "lte",
-  "non_empty",
-] as const;
-
-export type PolicyOperator = (typeof POLICY_OPERATORS)[number];
 type PolicyScalar = string | number | boolean;
 type WhenAbsent = "violation" | "compliant";
 
@@ -462,23 +448,36 @@ export function rejectUnsafePattern(pattern: string): string | null {
  */
 const MATCH_BUDGET_MS = 100;
 // One context for every evaluation. Creating one costs about as much as a few thousand tests,
-// and the script only reads two globals that are reset after each call.
-const matchContext = createContext({ re: null as RegExp | null, subject: "" });
-const matchScript = new Script("re.test(subject)");
+// and the script only reads two globals that are reset after each call. Made on the first
+// evaluation, not at import, so loading this module has no side effect.
+interface MatchSandbox {
+  re: RegExp | null;
+  subject: string;
+}
+let matchSandbox: { context: MatchSandbox; script: Script } | undefined;
+
+function sandboxForMatching(): { context: MatchSandbox; script: Script } {
+  matchSandbox ??= {
+    context: createContext({ re: null, subject: "" } satisfies MatchSandbox) as MatchSandbox,
+    script: new Script("re.test(subject)"),
+  };
+  return matchSandbox;
+}
 
 /** Run `re.test(subject)` under the budget: the answer, or "slow" when V8 had to interrupt it. */
 function testWithinBudget(re: RegExp, subject: string): boolean | "slow" {
-  matchContext.re = re;
-  matchContext.subject = subject;
+  const { context, script } = sandboxForMatching();
+  context.re = re;
+  context.subject = subject;
   try {
-    return matchScript.runInContext(matchContext, { timeout: MATCH_BUDGET_MS }) as boolean;
+    return script.runInContext(context, { timeout: MATCH_BUDGET_MS }) as boolean;
   } catch {
     // the timeout, or anything else that stops the test from finishing (a stack overflow from
     // deep backtracking): the pattern cannot be evaluated here, which is the same refusal
     return "slow";
   } finally {
-    matchContext.re = null;
-    matchContext.subject = "";
+    context.re = null;
+    context.subject = "";
   }
 }
 

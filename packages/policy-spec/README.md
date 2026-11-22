@@ -16,6 +16,12 @@ import { validateSpec, selfTestSpec, evaluateSpec } from "@infraweaver-io/policy
 | `rejectUnsafePattern` / `MAX_MATCH_SUBJECT` | The ReDoS and non-RE2-syntax refusal for `matches` (lookaround, backreferences, `\p`, other JS-only escapes) |
 | `authoredRuleId` / `AUTHORED_RULE_PREFIX` | The fully-qualified rule id |
 
+`POLICY_OPERATORS` and `PolicyOperator` are also exported from
+`@infraweaver-io/policy-spec/operators`, a module with no imports. `/spec` evaluates
+`matches` patterns in a `node:vm` context, so browser code that only needs the operator
+list (a rule editor's dropdown) imports it from `/operators` and keeps `node:vm` out of its
+bundle. `/spec` re-exports the same values and creates its context on the first match.
+
 ## Why this exists
 
 Rego's worst failure mode is silent. A rule referencing a field the plan JSON does

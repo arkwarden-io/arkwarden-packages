@@ -224,6 +224,34 @@ describe("globToRegex on a hostile glob", () => {
     expect(slow(`${"**a*".repeat(10)}b`, "a".repeat(2000))).toBeLessThan(500);
   });
 
+  it("hands an ordinary glob to the native engine and keeps the walk for the rest", () => {
+    const native = (glob: string) => Object.getPrototypeOf(globToRegex(glob)) === RegExp.prototype;
+    for (const glob of [
+      "**/*.tf",
+      "modules/**",
+      "*.tfvars",
+      "src/*/*.ts",
+      "**/prod/**",
+      "**/.git/config",
+      "a/**/b*/c?",
+      "a*b**",
+      "plain/path.txt",
+    ]) {
+      expect(native(glob), glob).toBe(true);
+    }
+    for (const glob of ["**/**/x", "a/**/b/**/c", "*a*b", "**/*a*b", "a**b*c", "**a/**/b"]) {
+      expect(native(glob), glob).toBe(false);
+    }
+  });
+
+  it("matches an ordinary glob against a very long path in linear time", () => {
+    const deep = `${"a/".repeat(300_000)}y`;
+    expect(slow("**/*.tf", deep)).toBeLessThan(500);
+    expect(slow("**/a*/b", deep)).toBeLessThan(500);
+    expect(slow("**/prod/**", deep)).toBeLessThan(500);
+    expect(slow("*a", "a".repeat(600_000).concat("/"))).toBeLessThan(500);
+  });
+
   it("still answers a long path that does match", () => {
     expect(globToRegex(`${"*a".repeat(30)}*b`).test(`${"a".repeat(3000)}b`)).toBe(true);
     expect(globToRegex("**/**/**/x").test("a/b/c/x")).toBe(true);

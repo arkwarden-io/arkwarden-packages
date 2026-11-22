@@ -113,6 +113,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.clearAllMocks();
+  vi.unstubAllEnvs();
 });
 
 describe("resolveGit / verifyGitBinary", () => {
@@ -381,6 +382,7 @@ describe("$git invocation hardening", () => {
   });
 
   it("passes the full defense-in-depth -c overrides and askpass env", async () => {
+    vi.stubEnv("GITHUB_SERVER_URL", "https://github.com");
     const { gitAuth, authServer } = await loadReadyGitAuth();
     const result = await gitAuth.$git("fetch", ["origin", "main"], {
       token: "tok",
@@ -409,6 +411,8 @@ describe("$git invocation hardening", () => {
       "-c",
       "http.sslVerify=true",
       "-c",
+      "http.https://github.com/.sslVerify=true",
+      "-c",
       "safe.directory=/work/repo",
       "-c",
       "core.hooksPath=/dev/null",
@@ -429,6 +433,49 @@ describe("$git invocation hardening", () => {
     expect(spawnParams).toMatchObject({ timeout: 30 * 60_000, killGroup: true });
     // token must never appear in the subprocess env
     expect(Object.values(spawnParams.env)).not.toContain("tok");
+  });
+
+  it("pins sslVerify for the host too, in the scope a URL-scoped key in .git/config would win in", async () => {
+    vi.stubEnv("GITHUB_SERVER_URL", "https://ghe.example.com:8443");
+    const { gitAuth } = await loadReadyGitAuth();
+    await gitAuth.$git("fetch", ["origin"], { token: "tok", cwd: "/work/repo" });
+    const args = (spawnMock.mock.calls[0]?.[0] as { args: string[] } | undefined)?.args ?? [];
+    expect(args).toContain("http.https://ghe.example.com:8443/.sslVerify=true");
+
+    spawnMock.mockClear();
+    await gitAuth.$git("fetch", ["origin"], {
+      token: "tok",
+      cwd: "/work/repo",
+      allowedHost: "Other.Example.com",
+    });
+    const named = (spawnMock.mock.calls[0]?.[0] as { args: string[] } | undefined)?.args ?? [];
+    expect(named).toContain("http.https://other.example.com/.sslVerify=true");
+  });
+
+  it("keeps git verifying TLS for the host when the repository config turns it off for that host", async () => {
+    vi.stubEnv("GITHUB_SERVER_URL", "https://github.com");
+    const { gitAuth } = await loadReadyGitAuth();
+    const fsReal = process.getBuiltinModule("node:fs");
+    const { execFileSync } = process.getBuiltinModule("node:child_process");
+    const repo = fsReal.mkdtempSync(join(tmpdir(), "gitauth-ssl-"));
+    try {
+      execFileSync("git", ["init", "-q", repo]);
+      fsReal.appendFileSync(
+        join(repo, ".git", "config"),
+        '[http "https://github.com/"]\n\tsslVerify = false\n',
+      );
+      await gitAuth.$git("fetch", ["origin"], { token: "tok", cwd: repo });
+      const args = (spawnMock.mock.calls[0]?.[0] as { args: string[] } | undefined)?.args ?? [];
+      const pins = args.slice(0, args.indexOf("fetch"));
+      const verdict = execFileSync(
+        "git",
+        [...pins, "config", "--get-urlmatch", "http.sslVerify", "https://github.com/o/r"],
+        { cwd: repo, encoding: "utf8", env: { PATH: process.env.PATH ?? "", HOME: repo } },
+      ).trim();
+      expect(verdict).toBe("true");
+    } finally {
+      fsReal.rmSync(repo, { recursive: true, force: true });
+    }
   });
 
   it("passes proxy and CA settings from the environment through, but nothing else", async () => {
@@ -551,7 +598,11 @@ describe("safe.directory is the repository root", () => {
   let base: string;
 
   beforeEach(() => {
-    base = mkdtempSync(join(tmpdir(), "gitauth-root-"));
+    // the root is a real path, so the walk needs the real realpath, not the pinning tests' stub
+    // (`node:fs` is mocked in this file; the built-in module is not)
+    const realpath = process.getBuiltinModule("node:fs").realpathSync;
+    base = realpath(mkdtempSync(join(tmpdir(), "gitauth-root-")));
+    realpathSyncMock.mockImplementation((p: string) => realpath(p));
   });
 
   afterEach(() => {

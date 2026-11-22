@@ -1,6 +1,7 @@
 import { type ChildProcess, spawn as nodeSpawn, spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { existsSync, realpathSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { redactSecrets } from "@infraweaver-io/core/redact";
 import { type EnvMode, resolveEnv } from "@infraweaver-io/core/secrets";
 import { trackChild, untrackChild } from "./subprocess.ts";
@@ -204,7 +205,8 @@ function settle(
  * for a few milliseconds is cheaper than awaiting. While `$` runs, nothing else in the
  * process does: not the other tool calls, the heartbeat nor the idle watchdog, up to its
  * 10-minute timeout. This one is bounded the same two ways, and the memory it can hold is
- * bounded too: each stream is read only up to `maxBuffer` bytes, and the child is killed
+ * bounded too: each stream is read only up to `maxBuffer` bytes, and the child, with its
+ * whole process group (the command's own children included), is killed
  * (SIGKILL, as `$` does) the moment either stream passes it or `timeoutMs` elapses. Both
  * reject right away rather than waiting for the child's pipes to close, which a grandchild
  * that inherited them could hold open indefinitely.
@@ -218,6 +220,7 @@ export function $async(cmd: string, args: string[], options?: ShellOptions): Pro
   const encoding = options?.encoding ?? "utf-8";
   const timeout = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const maxBuffer = options?.maxBuffer ?? DEFAULT_MAX_BUFFER;
+  const killsGroup = process.platform !== "win32";
 
   return new Promise<string>((resolve, reject) => {
     const chunks: Record<"stdout" | "stderr", Buffer[]> = { stdout: [], stderr: [] };
@@ -257,6 +260,10 @@ export function $async(cmd: string, args: string[], options?: ShellOptions): Pro
         stdio: ["ignore", "pipe", "pipe"],
         cwd: options?.cwd,
         env: resolveEnv(options?.env),
+        // its own process group, so the kill on a timeout or overflow reaches what the command
+        // started as well (a build daemon, a background job). POSIX only: on Windows `detached`
+        // opens a console window and the group signal does not exist.
+        detached: killsGroup,
         windowsHide: true,
       });
     } catch (err) {
@@ -264,10 +271,19 @@ export function $async(cmd: string, args: string[], options?: ShellOptions): Pro
       return;
     }
     const running = child;
-    trackChild({ child: running });
+    trackChild({ child: running, killGroup: killsGroup });
 
     const kill = (code: "ETIMEDOUT" | "ENOBUFS"): void => {
-      running.kill("SIGKILL");
+      let groupKilled = false;
+      if (killsGroup && running.pid) {
+        try {
+          process.kill(-running.pid, "SIGKILL");
+          groupKilled = true;
+        } catch {
+          // the group is gone or was never made: signal the child itself
+        }
+      }
+      if (!groupKilled) running.kill("SIGKILL");
       finish({ status: null, code, signal: "SIGKILL", errorMessage: undefined });
     };
 
@@ -330,19 +346,75 @@ export const GIT_CONFIG_ISOLATION_ENV: Readonly<Record<string, string>> = Object
  * this setting is there to prevent. nothing is executed and nothing is read from the
  * repository. when no `.git` is found, or the check throws, the working directory is
  * used, which is what was passed before.
+ *
+ * git compares `safe.directory` with the real path of the repository, so the walk starts
+ * from the real path of `cwd` and the result is a real path (a symlinked checkout would
+ * otherwise still report "dubious ownership", or resolve to the repository the link's name
+ * sits in rather than the one it points to).
+ *
+ * a `.git` that is trusted is one a checkout could have made: the walk does not leave
+ * `GITHUB_WORKSPACE` when `cwd` is inside it, and never accepts the filesystem root or a
+ * shared temporary directory itself, where any local user can plant a `.git` and have it
+ * declared safe.
  */
 export function gitRepositoryRoot(cwd: string): string {
   try {
-    let dir = resolve(cwd);
+    const start = realPathOfDeepest(resolve(cwd));
+    const ceiling = workspaceCeiling(start);
+    const shared = sharedDirectories();
+    let dir = start;
     for (;;) {
-      if (existsSync(join(dir, ".git"))) return dir;
       const parent = dirname(dir);
-      if (parent === dir) return cwd;
+      if (parent === dir || shared.has(dir)) return cwd;
+      if (existsSync(join(dir, ".git"))) return dir;
+      if (dir === ceiling) return cwd;
       dir = parent;
     }
   } catch {
     return cwd;
   }
+}
+
+/** `path` with the symlinks of its deepest existing ancestor resolved; what does not exist is kept as written. */
+function realPathOfDeepest(path: string): string {
+  const missing: string[] = [];
+  let dir = path;
+  for (;;) {
+    try {
+      return join(realpathSync(dir), ...missing.reverse());
+    } catch {
+      const parent = dirname(dir);
+      if (parent === dir) return path;
+      missing.push(basename(dir));
+      dir = parent;
+    }
+  }
+}
+
+/** The real path of `GITHUB_WORKSPACE` when `start` is inside it: the walk goes no higher. */
+function workspaceCeiling(start: string): string | undefined {
+  const workspace = process.env.GITHUB_WORKSPACE;
+  if (!workspace) return undefined;
+  try {
+    const real = realpathSync(resolve(workspace));
+    const inside = relative(real, start);
+    return inside === "" || (!inside.startsWith("..") && !isAbsolute(inside)) ? real : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Directories every local user can write to, as real paths. */
+function sharedDirectories(): Set<string> {
+  const shared = new Set<string>();
+  for (const candidate of [tmpdir(), "/tmp", "/var/tmp", "/dev/shm"]) {
+    try {
+      shared.add(realpathSync(candidate));
+    } catch {
+      // not present on this system
+    }
+  }
+  return shared;
 }
 
 interface GitExecOptions extends Omit<ShellOptions, "env"> {

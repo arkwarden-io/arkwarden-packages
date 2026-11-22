@@ -552,3 +552,36 @@ describe("redactSecrets — further shapes", () => {
     }
   });
 });
+
+describe("quoted values with a doubled quote, and secrets that end in the mask", () => {
+  it("masks the whole of a SQL-style quoted value that doubles its quote", () => {
+    expect(redactSecrets("password='it''s secret' ok")).toBe("password='***' ok");
+    expect(redactSecrets('password="say ""hi"" now" ok')).toBe('password="***" ok');
+    expect(redactSecrets("connect password='it''s secret'")).not.toContain("secret");
+  });
+
+  it("still ends a quoted value at its closing quote", () => {
+    expect(redactSecrets("password='abc' user='bob'")).toBe("password='***' user='bob'");
+    expect(redactSecrets("password='' user='bob'")).toBe("password='' user='bob'");
+  });
+
+  it("masks a secret that ends in three asterisks, and keeps a prefix mask", () => {
+    expect(redactSecrets("password=Zq9xK2mP7wL***")).toBe("password=***");
+    expect(redactSecrets("token: abcdef123456***")).toBe("token: ***");
+    expect(redactSecrets("token=iwvr_***")).toBe("token=iwvr_***");
+    expect(redactSecrets("token=sk-ant-***")).toBe("token=sk-ant-***");
+    expect(redactSecrets("password=***")).toBe("password=***");
+    expect(redactSecrets("url token:***@host")).toBe("url token:***@host");
+  });
+
+  it("stays idempotent", () => {
+    for (const text of [
+      "password='it''s secret'",
+      "password=Zq9xK2mP7wL***",
+      "token=iwvr_abcDEF12",
+    ]) {
+      const once = redactSecrets(text);
+      expect(redactSecrets(once)).toBe(once);
+    }
+  });
+});
