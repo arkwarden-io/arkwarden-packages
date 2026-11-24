@@ -1,6 +1,6 @@
 # zizmor config for this repo's workflows.
 #
-# Read by the gating `zizmor` job in ci.yml, as in the engine and Cloud repos.
+# Read by the gating `zizmor` job in ci.yml, as in the infraweaver-action and Cloud repos.
 # The two ACCEPTED deviations below carry their reasoning next to the rule
 # rather than in a chat log; anything not listed here is a real finding and
 # must be fixed in the workflow.
@@ -38,7 +38,7 @@ rules:
   # install time — for the bot, for a human running `pnpm add`, and for
   # transitive dependencies the cooldown cannot see at all. That is a strictly
   # wider net than a PR-scheduling delay, and it carries no exemptions (the
-  # engine's soak config carries several).
+  # the Action's soak config carries several).
   #
   # A 7-day cooldown on top would delay only the PR, behind a gate that has
   # already passed by the time it opens, at the cost of bumps landing a week

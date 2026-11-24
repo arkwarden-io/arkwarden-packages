@@ -29,8 +29,8 @@ not have is not an error — it is **vacuously satisfied**, so it never denies. 
 policy that reads as enforced and passes everything is worse than no policy,
 because a control owner ticks the box and nothing in the diff shows it.
 
-The engine refuses such a spec at emit time. The Cloud has to refuse the *same*
-spec when a human saves it, or an org carries a rule the engine will never emit.
+The Action refuses such a spec at emit time. The Cloud has to refuse the *same*
+spec when a human saves it, or an org carries a rule the Action will never emit.
 So both sides need identical validate/evaluate/self-test semantics.
 
 Until this package they each had their own copy, pinned by a hand-authored
@@ -43,8 +43,8 @@ implementations to hold together.
 
 ## What stays with each consumer
 
-- **The engine** keeps Rego emission (`emitRego`, `REGO_PRELUDE`) on top of these
-  primitives. Generation is the engine's job; this module emits no Rego.
+- **The Action** keeps Rego emission (`emitRego`, `REGO_PRELUDE`) on top of these
+  primitives. Generation is the Action's job; this module emits no Rego.
 - **The Cloud** keeps its authoring gate — the composition of `validateSpec` +
   `selfTestSpec` into one save-time decision — because its messages are
   author-facing UI copy, not shared semantics.

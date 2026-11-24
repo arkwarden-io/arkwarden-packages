@@ -3,7 +3,7 @@
 # infraweaver-packages
 
 Shared packages under the `@infraweaver-io` scope, hosted on **GitHub Packages**. The
-consumer-side reference — which engine modules moved, which deliberately did not, and the seams a
+consumer-side reference — which Action modules moved, which deliberately did not, and the seams a
 second consumer programs against — is [`docs/SHARED-PACKAGES.md`](../docs/SHARED-PACKAGES.md)
 (workspace-level, private).
 
@@ -32,12 +32,12 @@ release-please moves them, so treat this column as a snapshot.
 | [`@infraweaver-io/models`](packages/models) | 0.1.7 | model catalog (providers · aliases · slug/env resolution) · cost & token quotas · usage record |
 | [`@infraweaver-io/crosswalk`](packages/crosswalk) | 1.2.0 | the compliance-crosswalk vocabulary — framework registry with machine-enforced licence, the 12 themes, the NIST 800-53 hub layer |
 | [`@infraweaver-io/policy-spec`](packages/policy-spec) | 1.2.0 | the authored-policy rule spec — validate, evaluate against planned values, self-test |
-| [`@infraweaver-io/report-contract`](packages/report-contract) | 0.1.5 | the engine ⇄ Cloud ⇄ MCP report wire — contract types, enums, limits |
+| [`@infraweaver-io/report-contract`](packages/report-contract) | 0.1.5 | the Action ⇄ Cloud ⇄ MCP report wire — contract types, enums, limits |
 
 `core → sandbox → ci` is the dependency chain; `attest` takes only `core` (for `errorMessage`),
 `models` takes nothing, and `policy-spec` takes `crosswalk` (themes) and `report-contract`
 (severities). `crosswalk`, `policy-spec` and `report-contract` are pure declarations (a
-vocabulary, a spec, a wire contract) rather than code lifted out of the engine, which is why
+vocabulary, a spec, a wire contract) rather than code lifted out of the Action, which is why
 `crosswalk` and `policy-spec` are past 1.0 while the extracted runtime packages — and
 `report-contract` — are still 0.x. The one
 inversion worth knowing: `core`'s `ensurePackageManager` takes a subprocess runner as a parameter
@@ -81,7 +81,7 @@ Two properties are load-bearing and easy to lose in a refactor:
 
 ### Step 8: why there is no `cloud` package
 
-`action.yml` runs both engine entrypoints as raw TypeScript under `using: node24`, with **no
+`action.yml` runs both Action entrypoints as raw TypeScript under `using: node24`, with **no
 `node_modules`**. `utils/cloud/cloudFetchCore.ts` is inside that graph, and it is the transport *core* —
 `apiUrl`, `apiFetch` and `cloudClient` are all thin wrappers over it. Extracting the wrappers while
 the core stays behind would invert the dependency: the package would import its own core back from

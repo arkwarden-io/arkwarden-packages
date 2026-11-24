@@ -5,7 +5,7 @@ Node **24**, pnpm **11**, TypeScript **7.0.2**, Biome, Vitest. One repo, eight p
 one publish workflow, hosted on **GitHub Packages** (never public npm).
 
 [README.md](README.md) is the real reference: what each package holds, what moved out of the
-engine and what deliberately did not, the registry/auth setup, and the consumption rules. Read
+Action and what deliberately did not, the registry/auth setup, and the consumption rules. Read
 it before extracting anything. This file is only what an agent must know before editing.
 
 ## Gates
@@ -69,7 +69,7 @@ and easy to lose in a refactor:
   likewise asserts every `.git` exec surface by name for both agent dialects.
 
 The policy *mechanism* is generic and lives here; the policy *content* (`buildWritePolicy`,
-`gateServer`, `claudePretoolGate`) is product-bound and stays in the engine. Don't compress that
+`gateServer`, `claudePretoolGate`) is product-bound and stays in the Action. Don't compress that
 line.
 
 ## The extraction rules

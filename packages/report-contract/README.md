@@ -1,6 +1,6 @@
 # `@infraweaver-io/report-contract`
 
-The engine ⇄ Cloud ⇄ MCP report wire, declared once.
+Action ⇄ Cloud ⇄ MCP report wire, declared once.
 
 | Module | What it is |
 |---|---|
@@ -20,7 +20,7 @@ import { SEVERITIES, type Assessability } from "@infraweaver-io/report-contract/
 ## Why this exists
 
 Three codebases speak this wire, and each held its own copy of the vocabulary:
-the engine as `const` arrays in `cloudReport.ts`, the Cloud as zod enums in
+the Action as `const` arrays in `cloudReport.ts`, the Cloud as zod enums in
 `schemas.ts`, and the MCP server as bare `string` — its `Finding.severity` and
 `Finding.assessability` are untyped, so a value none of the three recognises
 reaches a user's editor without anything objecting.
@@ -31,7 +31,7 @@ not catch is a **semantic** disagreement — two functions computing different
 answers from the same well-formed message. Both of these had already happened:
 
 - **`derivePosture`** was implemented twice with different predicates. They
-  agreed only by accident, because the engine was not sending `assessability` at
+  agreed only by accident, because the Action was not sending `assessability` at
   all and the Cloud's schema default made the difference invisible. Sending the
   real value would have produced one snapshot with two postures.
 - **The `compliance[]` control ids** are the actual join key, and nothing checked
@@ -47,7 +47,7 @@ A fixture pins syntax. Sharing the function is what settles meaning.
 **In:** the closed vocabularies, the caps, the field-name manifest, the join-key
 list, and the two derivations both ends run over the same findings.
 
-**Out:** anything that knows *how* a finding is produced. The engine owns the
+**Out:** anything that knows *how* a finding is produced. The Action owns the
 mapping from a defect to a crosswalk theme; the Cloud owns the control text and
 framework structure. This package owns only the agreed intersection — which is
 what a contract is.
@@ -70,7 +70,7 @@ degrade one field, it 400s every customer's run at once.
 
 1. Ship the Cloud's enum / pack rows.
 2. Publish this package.
-3. Ship the engine that emits the new value.
+3. Ship the Action release that emits the new value.
 
 Adding a value to an existing enum is not a `version` bump; restructuring the
 document is.
