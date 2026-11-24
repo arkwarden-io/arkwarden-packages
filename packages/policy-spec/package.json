@@ -2,7 +2,7 @@
   "name": "@infraweaver-io/policy-spec",
   "version": "2.0.0",
   "description": "The authored-policy rule spec shared by the engine and the Cloud: validate, evaluate against planned values, and self-test a rule so a vacuously-satisfied policy cannot be saved or emitted.",
-  "license": "UNLICENSED",
+  "license": "AGPL-3.0-or-later",
   "author": "Gabriel Ignat",
   "repository": {
     "type": "git",
@@ -44,7 +44,8 @@
   },
   "files": [
     "dist/",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json"

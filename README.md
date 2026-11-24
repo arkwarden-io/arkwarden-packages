@@ -2,7 +2,7 @@
 
 # infraweaver-packages
 
-Internal shared packages under the `@infraweaver-io` scope, hosted on **GitHub Packages**. The
+Shared packages under the `@infraweaver-io` scope, hosted on **GitHub Packages**. The
 consumer-side reference — which engine modules moved, which deliberately did not, and the seams a
 second consumer programs against — is [`docs/SHARED-PACKAGES.md`](../docs/SHARED-PACKAGES.md)
 (workspace-level, private).
@@ -19,7 +19,7 @@ plan, a mode verb, or a compliance framework stays in the product. Where a modul
 
 ## Packages
 
-All eight are live, `"license": "UNLICENSED"` with `publishConfig.access: "restricted"`. Versions
+All eight are live, `"license": "AGPL-3.0-or-later"` with `publishConfig.access: "restricted"` (see [Licensing](#licensing)). Versions
 are the latest published to GitHub Packages (`npm view @infraweaver-io/<name> version`, 2026-11-19);
 release-please moves them, so treat this column as a snapshot.
 
@@ -107,10 +107,11 @@ costs a migration.
 4. **Brand constants become parameters.** No module here reads `src/brand.ts`, an
    `INFRAWEAVER_*` env var, or a product name. Each package README lists the parameters that
    replaced its constants.
-5. **Packages are private/internal**, dual-usable across the org's AGPL and proprietary surfaces.
-   Nothing here publishes to the public npm registry. The one deliberately-public artefact in the
-   wider stack — the MIT verifier — is a *product* package that consumes `attest`'s verifier core
-   and ships under its own name.
+5. **Published to GitHub Packages only, never to the public npm registry.** All eight packages are
+   AGPL-3.0-or-later (see [Licensing](#licensing)); the registry stays private so consumers are
+   chosen by access, not by licence. The one deliberately-public artefact in the wider stack — the
+   MIT verifier — is a *product* package that consumes `attest`'s verifier core and ships under
+   its own name.
 6. **Target the TypeScript version every consumer can compile.** Don't let a shared package adopt
    `tsgo`-only behaviour before every consumer can follow.
 
@@ -159,6 +160,24 @@ That is deliberate for the intended shape, one host per process (a GitHub Action
 server). Two hosts in one process would see each other's secrets and loggers. If a second consumer
 needs that, add a factory next to the variable rather than reaching around it, and reset the
 variable in tests.
+
+## Licensing
+
+Every package in this repository is licensed under **AGPL-3.0-or-later**, with the full text in
+each package's own `LICENSE`: `attest`, `ci`, `core`, `crosswalk`, `models`, `policy-spec`,
+`report-contract` and `sandbox`. They are the packages that the Infraweaver GitHub Action and the
+Infraweaver MCP server depend on, and an AGPL package's own dependencies must be AGPL too, so the
+dependency chain is covered end to end.
+
+Anything else in this repository — workspace tooling, and any package added later without its own
+`LICENSE` — is proprietary: all rights reserved, with no licence granted to third parties.
+
+The copyright holder, Gabriel Ignat, uses the packages under his own rights, which the AGPL does
+not restrict, including in proprietary software. A commercial licence for the AGPL packages is
+available for organisations that cannot use them under the AGPL, for example to embed them in a
+closed-source product; contact [contact@infraweaver.io](mailto:contact@infraweaver.io). The
+MIT-licensed evidence verifier is a separate product package that consumes `attest`'s verifier
+core and ships under its own name and licence.
 
 ## Registry
 

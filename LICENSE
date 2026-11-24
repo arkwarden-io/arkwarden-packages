@@ -1,17 +1,51 @@
-Copyright (c) 2026 Gabriel Ignat / infraweaver-io
+Copyright (c) 2026 Gabriel Ignat
 
-ALL RIGHTS RESERVED — INTERNAL USE ONLY
+This repository is licensed per package. Which terms apply is decided by
+whether a package directory carries its own LICENSE file.
 
-The packages in this repository are internal, unpublished works. They are
-licensed for use only within software owned by infraweaver-io, and are
-deliberately dual-usable across that org's AGPL-3.0 and proprietary surfaces:
-the copyright holder grants itself both, which is why these packages are never
-published to the public npm registry.
+1. AGPL-3.0-or-later packages
 
-No licence is granted to any third party to use, copy, modify, or distribute
-this software.
+   Every package under packages/ is licensed under the GNU Affero General
+   Public License, version 3 or (at your option) any later version. The full
+   text is in the LICENSE file of each package directory:
 
-The one deliberately-public artefact in the wider stack — the MIT-licensed
-evidence verifier — is a separate PRODUCT package that consumes the verifier
-core from `@infraweaver-io/attest` and ships under its own name and licence.
-Nothing in this repository is published under those terms.
+     @infraweaver-io/attest
+     @infraweaver-io/ci
+     @infraweaver-io/core
+     @infraweaver-io/crosswalk
+     @infraweaver-io/models
+     @infraweaver-io/policy-spec
+     @infraweaver-io/report-contract
+     @infraweaver-io/sandbox
+
+   These are the packages the Infraweaver GitHub Action and the Infraweaver
+   MCP server depend on, and they are licensed under the same terms as the
+   software that uses them.
+
+2. Proprietary material
+
+   Everything in this repository that is not covered by a package LICENSE
+   file above (workspace tooling and configuration, and any package added
+   later without its own LICENSE file) is proprietary. ALL RIGHTS RESERVED.
+   No licence is granted to any third party to use, copy, modify, or
+   distribute it.
+
+3. The copyright holder
+
+   Gabriel Ignat holds the copyright in all of the above and uses it under
+   his own rights. The AGPL terms bind everyone else; they do not restrict
+   the copyright holder, who also uses the packages in proprietary software.
+
+4. Commercial licences
+
+   A commercial licence for the AGPL-3.0-or-later packages is available for
+   organisations that cannot use them under the AGPL, for example to embed
+   them in a closed-source product. Contact contact@infraweaver.io.
+
+5. The evidence verifier
+
+   The MIT-licensed evidence verifier is a separate product package. It
+   consumes the verifier core from @infraweaver-io/attest and ships under its
+   own name and licence, which the copyright holder grants for that product
+   under his own rights. Nothing in this repository is otherwise published
+   under those terms.

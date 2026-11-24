@@ -2,7 +2,7 @@
   "name": "@infraweaver-io/core",
   "version": "0.2.0",
   "description": "Shared utilities: injectable logger, secret redaction, env filtering, retry, timers, time parsing.",
-  "license": "UNLICENSED",
+  "license": "AGPL-3.0-or-later",
   "author": "Gabriel Ignat",
   "repository": {
     "type": "git",
@@ -165,7 +165,8 @@
   },
   "files": [
     "dist/",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json"

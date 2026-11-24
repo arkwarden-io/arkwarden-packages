@@ -106,7 +106,8 @@ after 1.0 it costs a migration. Do it before 1.0 or don't do it.
 
 ## Licensing note
 
-This package is internal like the rest of the workspace. The **published MIT verifier** is a
+This package is licensed under AGPL-3.0-or-later, like the rest of the workspace; a commercial licence is
+available from [contact@infraweaver.io](mailto:contact@infraweaver.io). The **published MIT verifier** is a
 separate product package that wraps `runVerifyEvidenceCli` and ships under its own name — which is
 why the verifier core takes `prog`, `command`, `productName` and `exampleArtifact` as parameters
 and hard-codes none of them. An attestation only the vendor can verify is worthless to an auditor.

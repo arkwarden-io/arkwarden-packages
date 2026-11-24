@@ -2,7 +2,7 @@
   "name": "@infraweaver-io/ci",
   "version": "0.2.0",
   "description": "CI primitives: incremental range-diff between PR versions, and diff read-coverage tracking.",
-  "license": "UNLICENSED",
+  "license": "AGPL-3.0-or-later",
   "author": "Gabriel Ignat",
   "repository": {
     "type": "git",
@@ -77,7 +77,8 @@
   },
   "files": [
     "dist/",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json"
