@@ -62,11 +62,13 @@ export const RUN_MODES = [
 ] as const;
 
 /**
- * A pull-request review run's gate verdict, evaluated over the findings the PR
- * introduced. The wire carries `null` rather than a third value when the gate
- * was not evaluated, so "no gate" can never be read as a pass.
+ * The gate verdict a review or branch run reports, evaluated over the findings
+ * it judged. `inconclusive` is a gate that ran but could not reach a verdict (a
+ * scanner did not run): a consumer must never read it as a pass. A gate that was
+ * never evaluated is `null` on the wire, not a value here, so "no gate" can
+ * never be read as a pass either.
  */
-export const REVIEW_GATE_VERDICTS = ["pass", "fail"] as const;
+export const REVIEW_GATE_VERDICTS = ["pass", "fail", "inconclusive"] as const;
 export type ReviewGateVerdict = (typeof REVIEW_GATE_VERDICTS)[number];
 
 /** Finding severity, worst-first — the order the array itself declares. */

@@ -124,10 +124,11 @@ describe("contract document", () => {
     expect(enums.review_gate).toEqual([...REVIEW_GATE_VERDICTS]);
   });
 
-  it("keeps an un-evaluated gate out of the verdict vocabulary", () => {
-    // `null` on the wire means the gate never ran. A third value such as
-    // "skipped" in the enum would invite a consumer to lump it with pass.
-    expect(REVIEW_GATE_VERDICTS).toEqual(["pass", "fail"]);
+  it("names a gate that could not decide, and keeps an un-evaluated gate out of the verdict vocabulary", () => {
+    // `inconclusive` is a verdict: the gate ran and could not decide. `null` on
+    // the wire means the gate never ran. A value such as "skipped" in the enum
+    // would invite a consumer to lump it with pass.
+    expect(REVIEW_GATE_VERDICTS).toEqual(["pass", "fail", "inconclusive"]);
   });
 
   it("caps the introduced-findings list, not the counts", () => {

@@ -50,6 +50,8 @@ export type ReviewFinding = {
  * the repository's findings or posture. Every count is a non-negative integer.
  * `introduced_findings` is capped at `WIRE_LIMITS.review_findings`, while
  * `introduced` stays the true count. The PR itself is the run's `pr_number`.
+ * A run on a branch (no `pr_number`) reports the block too, for its `gate`: it
+ * is what a branch's latest status reads.
  */
 export type ReviewBlock = {
   base_sha: string;
@@ -57,7 +59,8 @@ export type ReviewBlock = {
   introduced: number;
   resolved: number;
   unchanged: number;
-  /** Null when the gate was not evaluated — never read that as a pass. */
+  /** Null when the gate was not evaluated, `inconclusive` when it could not
+   *  reach a verdict — never read either as a pass. */
   gate: ReviewGateVerdict | null;
   comments_posted: number;
   comments_withheld: number;
