@@ -65,6 +65,11 @@ export const WIRE_LIMITS = Object.freeze({
   finding_source: 64,
   /** one control id in a finding's `compliance[]`. The list's length is `compliance_per_finding`. */
   control_id: 64,
+  /** a live-cloud finding's own id (a Prowler finding uid), which keys its history. Identity: the
+   *  engine omits an id over this rather than clipping it, because a clipped id names another finding. */
+  finding_uid: 512,
+  /** the live resource's canonical cloud id (an ARN, an ARM id, a Google full name). */
+  resource_uid: 2048,
   /** `risk_score` is 0 to this. */
   risk_score_max: 10,
 
@@ -140,6 +145,8 @@ export const WIRE_FIELD_LIMITS = Object.freeze({
   finding: {
     concern_id: "concern_id",
     concern_key: "concern_key",
+    uid: "finding_uid",
+    resource_uid: "resource_uid",
     source: "finding_source",
     rule_id: "rule_id",
     evidence: "evidence",

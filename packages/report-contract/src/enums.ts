@@ -102,6 +102,22 @@ export const ASSESSABILITIES = [
 ] as const;
 export type Assessability = (typeof ASSESSABILITIES)[number];
 
+/**
+ * What a live-cloud finding says about Import, the IaC of its resource. Optional per finding:
+ * a finding with no answer (no inventory was joined) sends none, which is NOT any of these.
+ *
+ * - `imported`: Import wrote the resource's configuration, so the fix goes to its Terraform.
+ * - `import_available`: the inventory knows the live resource but no Terraform manages it, and
+ *   Import can take it on (the selection left it out, or it was listed and not taken on): import
+ *   it first.
+ * - `not_applicable`: no import answers it (Import could not import it, or the check is one no
+ *   Terraform fixes).
+ *
+ * The Cloud carries it before this package does, so a consumer need not wait for a release.
+ */
+export const IMPORT_OUTCOMES = ["imported", "import_available", "not_applicable"] as const;
+export type ImportOutcome = (typeof IMPORT_OUTCOMES)[number];
+
 /** Where a suppression came from — the repo's own source, a repo policy file, or
  *  an org-level policy applied at ingest. */
 export const SUPPRESSION_SOURCES = ["inline", "policy", "org"] as const;

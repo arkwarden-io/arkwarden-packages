@@ -324,6 +324,7 @@ exports[`published export surface > @infraweaver-io/report-contract/enums 1`] = 
   "CATEGORIES",
   "CONVENTION_VERDICTS",
   "EQUIVALENCE_VERDICTS",
+  "IMPORT_OUTCOMES",
   "POSTURES",
   "REVIEW_GATE_VERDICTS",
   "RUN_MODES",

@@ -4,7 +4,7 @@ Action ⇄ Cloud ⇄ MCP report wire, declared once.
 
 | Module | What it is |
 |---|---|
-| `enums` | `POSTURES`, `RUN_MODES`, `RUN_STATUSES`, `SEVERITIES`, `CATEGORIES`, `ASSESSABILITIES`, `SUPPRESSION_SOURCES`, `EQUIVALENCE_VERDICTS`, for the standards report `CONVENTION_VERDICTS` and `STANDARDS_BANDS`, and for a pull-request review run `REVIEW_GATE_VERDICTS` |
+| `enums` | `IMPORT_OUTCOMES` (what a live-cloud finding says about Import), `POSTURES`, `RUN_MODES`, `RUN_STATUSES`, `SEVERITIES`, `CATEGORIES`, `ASSESSABILITIES`, `SUPPRESSION_SOURCES`, `EQUIVALENCE_VERDICTS`, for the standards report `CONVENTION_VERDICTS` and `STANDARDS_BANDS`, and for a pull-request review run `REVIEW_GATE_VERDICTS` |
 | `posture` | `derivePosture` and the control-verdict rollup (`rollupVerdict`, `coerceAssessability`, `VERDICT_PRIORITY`) |
 | `controls` | `CONTROL_IDS` — the `compliance[]` join-key vocabulary |
 | `limits` | `WIRE_LIMITS` (every cap the Cloud enforces, with a separate key where the same field name is capped differently), `WIRE_FIELD_LIMITS` (which key caps which field), `clipField(group, field, text)`, `TRUNCATION_MARKER`, and `capWire` — which truncates to a cap AND leaves a `…`, so a clipped field cannot read as a whole one |

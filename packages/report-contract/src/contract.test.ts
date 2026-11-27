@@ -4,6 +4,7 @@ import { CONTROL_IDS } from "./controls.ts";
 import {
   ASSESSABILITIES,
   CONVENTION_VERDICTS,
+  IMPORT_OUTCOMES,
   POSTURES,
   REVIEW_GATE_VERDICTS,
   RUN_MODES,
@@ -26,7 +27,7 @@ describe("contract document", () => {
       fields: Record<string, string[]>;
       limits: Record<string, unknown>;
     };
-    expect(Object.keys(doc.enums)).toHaveLength(11);
+    expect(Object.keys(doc.enums)).toHaveLength(12);
     expect(Object.keys(doc.fields)).toHaveLength(16);
     // +1 for the embedded $comment.
     expect(Object.keys(doc.limits)).toHaveLength(Object.keys(WIRE_LIMITS).length + 1);
@@ -40,6 +41,32 @@ describe("contract document", () => {
     const { fields } = reportWireContract() as { fields: Record<string, string[]> };
     expect(fields.finding).toContain("assessability");
     expect(fields.finding).toContain("compliance");
+  });
+
+  it("carries a live-cloud finding's uid, resource id and Import outcome", () => {
+    const { fields, enums, limits } = reportWireContract() as {
+      fields: Record<string, string[]>;
+      enums: Record<string, string[]>;
+      limits: Record<string, number>;
+    };
+    expect(fields.finding).toEqual(
+      expect.arrayContaining(["uid", "resource_uid", "import_outcome"]),
+    );
+    expect(enums.import_outcome).toEqual(["imported", "import_available", "not_applicable"]);
+    expect(enums.import_outcome).toEqual([...IMPORT_OUTCOMES]);
+    expect(limits.finding_uid).toBe(512);
+    expect(limits.resource_uid).toBe(2048);
+  });
+
+  it("keeps a passing record as small as the fields it needs: the pass verdict and the ids", () => {
+    // A live-cloud check that ran clean is reported as a finding whose `assessability` is `pass` and
+    // that carries only its ids; every other finding field is optional. The Cloud closes the finding
+    // with the same uid when it reads one.
+    expect(ASSESSABILITIES).toContain("pass");
+    const { fields } = reportWireContract() as { fields: Record<string, string[]> };
+    expect(fields.finding).toEqual(
+      expect.arrayContaining(["uid", "resource_uid", "concern_id", "rule_id"]),
+    );
   });
 
   it("carries the standards report as an optional top-level group", () => {
@@ -327,6 +354,7 @@ const NOT_TEXT: Record<string, string[]> = {
     "risk_score",
     "suppressed",
     "suppression_source",
+    "import_outcome",
   ],
   refactor: ["equivalence_verdict", "proposed_unproven", "moved_block_count", "uncovered_moves"],
   review: [
