@@ -230,10 +230,12 @@ export const providers = {
       },
       // the "-codex" aliases were dropped once openai shut down every "-codex"
       // snapshot (2026-07-23); a stored `gpt-codex` is now an unknown slug.
+      // OpenAI's own listing retired o3; a stored pin folds forward to Sol.
       o3: {
         displayName: "O3",
         resolve: "openai/o3",
         openRouterResolve: "openrouter/openai/o3",
+        fallback: "openai/gpt-sol",
       },
     },
   }),
@@ -313,19 +315,23 @@ export const providers = {
     displayName: "Moonshot AI",
     envVars: ["MOONSHOT_API_KEY"],
     models: {
-      // Moonshot's 1M-context reasoning flagship — pricier than K2, so it is
-      // the preferred BYOK pick; K2 stays the cheaper lens-fanout subagent.
+      // Moonshot's 1M-context reasoning flagship, the preferred BYOK pick. Moonshot
+      // no longer serves a K2 model, so there is no cheaper sibling to run the lens
+      // fan-out on: it has no `subagentModel` and its subagents use K3 itself.
       "kimi-k3": {
         displayName: "Kimi K3",
         resolve: "moonshotai/kimi-k3",
         openRouterResolve: "openrouter/moonshotai/kimi-k3",
         preferred: true,
-        subagentModel: "kimi-k2",
       },
+      // Moonshot's own listing retired the K2 line (models.dev marks K2.7-code
+      // deprecated); a stored pin folds forward to K3. The OpenRouter and Zen routes
+      // below still serve K2.7-code.
       "kimi-k2": {
         displayName: "Kimi K2",
         resolve: "moonshotai/kimi-k2.7-code",
         openRouterResolve: "openrouter/moonshotai/kimi-k2.7-code",
+        fallback: "moonshotai/kimi-k3",
       },
     },
   }),
@@ -449,16 +455,19 @@ export const providers = {
         resolve: "opencode/grok-4.7",
         openRouterResolve: "openrouter/x-ai/grok-4.7",
       },
+      // K3.1 Pro is the current Kimi flagship on Zen and OpenRouter, and cheaper
+      // per token than K3; the `kimi-k3` name follows the flagship.
       "kimi-k3": {
         displayName: "Kimi K3",
-        resolve: "opencode/kimi-k3",
-        openRouterResolve: "openrouter/moonshotai/kimi-k3",
+        resolve: "opencode/kimi-k3.1-pro",
+        openRouterResolve: "openrouter/moonshotai/kimi-k3.1-pro",
         subagentModel: "kimi-k2",
       },
-      // Zen dropped K2.6 and now lists K2.7-code as its K2 deployment.
+      // Zen no longer serves any K2 deployment, so the K2 alias (also the K3
+      // subagent) runs on plain K3 there; OpenRouter still serves K2.7-code.
       "kimi-k2": {
         displayName: "Kimi K2",
-        resolve: "opencode/kimi-k2.7-code",
+        resolve: "opencode/kimi-k3",
         openRouterResolve: "openrouter/moonshotai/kimi-k2.7-code",
       },
       "minimax-m3": {

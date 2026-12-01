@@ -197,8 +197,9 @@ describe("fallback kinds", () => {
   });
 
   // Every redirect that is left is a decision, and this list is where it is recorded: a
-  // renamed tier (gpt, gpt-mini, gpt-5.4 fold onto Sol / Luna), OpenRouter's o4-mini, the
-  // two free Zen models, and Zen's Opus with its review date. A new entry, or a model
+  // renamed tier (gpt, gpt-mini, gpt-5.4 fold onto Sol / Luna), OpenAI's o3 and Moonshot's
+  // K2 (each retired by the vendor's own listing), OpenRouter's o4-mini, the two free Zen
+  // models, and Zen's Opus with its review date. A new entry, or a model
   // whose vendor retired it and that stays in the catalogue, has to be argued here.
   it("keeps only the redirects that were decided", () => {
     const redirected = modelAliases
@@ -206,9 +207,11 @@ describe("fallback kinds", () => {
       .map((a) => a.slug)
       .sort();
     expect(redirected).toEqual([
+      "moonshotai/kimi-k2",
       "openai/gpt",
       "openai/gpt-5.4",
       "openai/gpt-mini",
+      "openai/o3",
       "opencode/claude-opus",
       "opencode/gpt",
       "opencode/gpt-5.4",
@@ -277,6 +280,31 @@ describe("resolveModelWithWarnings", () => {
 
   it("returns undefined for an unknown slug", () => {
     expect(resolveModelWithWarnings("bogus/nope")).toBeUndefined();
+  });
+});
+
+describe("retired models", () => {
+  it("folds a stored o3 pin onto GPT Sol", () => {
+    expect(resolveDisplayAlias("openai/o3")?.slug).toBe("openai/gpt-sol");
+  });
+
+  it("folds Moonshot's retired K2 onto K3, and gives K3 no K2 subagent to run on", () => {
+    expect(resolveDisplayAlias("moonshotai/kimi-k2")?.slug).toBe("moonshotai/kimi-k3");
+    expect(
+      modelAliases.find((a) => a.slug === "moonshotai/kimi-k3")?.subagentModel,
+    ).toBeUndefined();
+  });
+
+  it("keeps Zen's K2 (still served) as the K3 subagent there", () => {
+    const k3 = modelAliases.find((a) => a.slug === "opencode/kimi-k3");
+    expect(k3?.subagentModel).toBe("opencode/kimi-k2");
+    expect(resolveDisplayAlias("opencode/kimi-k2")?.resolve).toBe("opencode/kimi-k3");
+  });
+
+  it("points Zen's and OpenRouter's K3 at K3.1 Pro", () => {
+    const k3 = modelAliases.find((a) => a.slug === "opencode/kimi-k3");
+    expect(k3?.resolve).toBe("opencode/kimi-k3.1-pro");
+    expect(k3?.openRouterResolve).toBe("openrouter/moonshotai/kimi-k3.1-pro");
   });
 });
 
