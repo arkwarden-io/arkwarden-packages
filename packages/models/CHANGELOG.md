@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.2.1](https://github.com/infraweaver-io/infraweaver-packages/compare/models-v0.2.0...models-v0.2.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **models:** fold retired o3 and Moonshot K2 onto live models, and point Zen and OpenRouter K3 at K3.1 Pro ([#83](https://github.com/infraweaver-io/infraweaver-packages/issues/83)) ([d008717](https://github.com/infraweaver-io/infraweaver-packages/commit/d0087173f0b6c236b1e4f680f1411273d2fb0577))
+* pass the shared git object store through filterEnv and move Haiku and Gemini Pro to the current models ([#73](https://github.com/infraweaver-io/infraweaver-packages/issues/73)) ([1da4686](https://github.com/infraweaver-io/infraweaver-packages/commit/1da4686c7ed35803cd4155d8dfbe640000ccb052))
+
+
+### Documentation
+
+* license all eight packages under AGPL-3.0-or-later ([#79](https://github.com/infraweaver-io/infraweaver-packages/issues/79)) ([6cef5e3](https://github.com/infraweaver-io/infraweaver-packages/commit/6cef5e3545c682ed0f81b34f192ec9f17fc70366))
+
 ## [0.2.0](https://github.com/infraweaver-io/infraweaver-packages/compare/models-v0.1.7...models-v0.2.0) (2026-11-20)
 
 

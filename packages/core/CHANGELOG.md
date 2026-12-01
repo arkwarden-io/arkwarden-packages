@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.2.1](https://github.com/infraweaver-io/infraweaver-packages/compare/core-v0.2.0...core-v0.2.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* pass the shared git object store through filterEnv and move Haiku and Gemini Pro to the current models ([#73](https://github.com/infraweaver-io/infraweaver-packages/issues/73)) ([1da4686](https://github.com/infraweaver-io/infraweaver-packages/commit/1da4686c7ed35803cd4155d8dfbe640000ccb052))
+* **sandbox:** settle a killed subprocess whose grandchild holds the pipe ([#77](https://github.com/infraweaver-io/infraweaver-packages/issues/77)) ([b4b7798](https://github.com/infraweaver-io/infraweaver-packages/commit/b4b7798db9a3bd1a9098a0b16b39a6d1f27c8646))
+
+
+### Documentation
+
+* license all eight packages under AGPL-3.0-or-later ([#79](https://github.com/infraweaver-io/infraweaver-packages/issues/79)) ([6cef5e3](https://github.com/infraweaver-io/infraweaver-packages/commit/6cef5e3545c682ed0f81b34f192ec9f17fc70366))
+
 ## [0.2.0](https://github.com/infraweaver-io/infraweaver-packages/compare/core-v0.1.5...core-v0.2.0) (2026-11-20)
 
 

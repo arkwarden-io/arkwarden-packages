@@ -1,5 +1,28 @@
 # Changelog
 
+## [2.0.1](https://github.com/infraweaver-io/infraweaver-packages/compare/policy-spec-v2.0.0...policy-spec-v2.0.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **sandbox:** settle a killed subprocess whose grandchild holds the pipe ([#77](https://github.com/infraweaver-io/infraweaver-packages/issues/77)) ([b4b7798](https://github.com/infraweaver-io/infraweaver-packages/commit/b4b7798db9a3bd1a9098a0b16b39a6d1f27c8646))
+* set git safe.directory to the repository root and accept single-way nested repeats in matches patterns ([#74](https://github.com/infraweaver-io/infraweaver-packages/issues/74)) ([0955b16](https://github.com/infraweaver-io/infraweaver-packages/commit/0955b160d7b811354a7b27eb4ac5fc979062daf9))
+
+
+### Documentation
+
+* license all eight packages under AGPL-3.0-or-later ([#79](https://github.com/infraweaver-io/infraweaver-packages/issues/79)) ([6cef5e3](https://github.com/infraweaver-io/infraweaver-packages/commit/6cef5e3545c682ed0f81b34f192ec9f17fc70366))
+* **policy-spec:** say the engine imports the pattern check instead of mirroring it ([#76](https://github.com/infraweaver-io/infraweaver-packages/issues/76)) ([24065f4](https://github.com/infraweaver-io/infraweaver-packages/commit/24065f4b928dbcfd93e43240d4ce75a0647743f0))
+* use the Infraweaver Action and Infraweaver MCP server names ([#80](https://github.com/infraweaver-io/infraweaver-packages/issues/80)) ([76eba2f](https://github.com/infraweaver-io/infraweaver-packages/commit/76eba2fa0f12e1f086be0ec07aee529b76183975))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @infraweaver-io/crosswalk bumped to 2.0.1
+    * @infraweaver-io/report-contract bumped to 0.2.1
+
 ## [2.0.0](https://github.com/infraweaver-io/infraweaver-packages/compare/policy-spec-v1.2.0...policy-spec-v2.0.0) (2026-11-20)
 
 

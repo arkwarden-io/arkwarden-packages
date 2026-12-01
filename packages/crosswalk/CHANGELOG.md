@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.0.1](https://github.com/infraweaver-io/infraweaver-packages/compare/crosswalk-v2.0.0...crosswalk-v2.0.1) (2026-12-01)
+
+
+### Documentation
+
+* license all eight packages under AGPL-3.0-or-later ([#79](https://github.com/infraweaver-io/infraweaver-packages/issues/79)) ([6cef5e3](https://github.com/infraweaver-io/infraweaver-packages/commit/6cef5e3545c682ed0f81b34f192ec9f17fc70366))
+* use the Infraweaver Action and Infraweaver MCP server names ([#80](https://github.com/infraweaver-io/infraweaver-packages/issues/80)) ([76eba2f](https://github.com/infraweaver-io/infraweaver-packages/commit/76eba2fa0f12e1f086be0ec07aee529b76183975))
+
 ## [2.0.0](https://github.com/infraweaver-io/infraweaver-packages/compare/crosswalk-v1.2.0...crosswalk-v2.0.0) (2026-11-20)
 
 

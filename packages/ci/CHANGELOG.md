@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.2.1](https://github.com/infraweaver-io/infraweaver-packages/compare/ci-v0.2.0...ci-v0.2.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **ci:** pass the repository root as safe.directory in range-diff and gitExec ([#75](https://github.com/infraweaver-io/infraweaver-packages/issues/75)) ([6c66b52](https://github.com/infraweaver-io/infraweaver-packages/commit/6c66b52ba2b4c8e8ea96274c0490dda4da50b6e3))
+* **sandbox:** settle a killed subprocess whose grandchild holds the pipe ([#77](https://github.com/infraweaver-io/infraweaver-packages/issues/77)) ([b4b7798](https://github.com/infraweaver-io/infraweaver-packages/commit/b4b7798db9a3bd1a9098a0b16b39a6d1f27c8646))
+* set git safe.directory to the repository root and accept single-way nested repeats in matches patterns ([#74](https://github.com/infraweaver-io/infraweaver-packages/issues/74)) ([0955b16](https://github.com/infraweaver-io/infraweaver-packages/commit/0955b160d7b811354a7b27eb4ac5fc979062daf9))
+
+
+### Documentation
+
+* license all eight packages under AGPL-3.0-or-later ([#79](https://github.com/infraweaver-io/infraweaver-packages/issues/79)) ([6cef5e3](https://github.com/infraweaver-io/infraweaver-packages/commit/6cef5e3545c682ed0f81b34f192ec9f17fc70366))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @infraweaver-io/core bumped to 0.2.1
+    * @infraweaver-io/sandbox bumped to 0.2.1
+
 ## [0.2.0](https://github.com/infraweaver-io/infraweaver-packages/compare/ci-v0.1.8...ci-v0.2.0) (2026-11-20)
 
 
