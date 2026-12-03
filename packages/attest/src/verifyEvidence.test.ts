@@ -12,10 +12,10 @@ let exitSpy: ReturnType<typeof vi.spyOn>;
 
 // The product-facing strings are parameters now; these are the action's values.
 const cli = {
-  prog: "infraweaver",
+  prog: "arkwarden",
   command: "verify-evidence",
-  productName: "Infraweaver",
-  exampleArtifact: "compliance/infraweaver-evidence.json",
+  productName: "Arkwarden",
+  exampleArtifact: "compliance/arkwarden-evidence.json",
 };
 
 beforeEach(() => {
@@ -38,17 +38,17 @@ function signedFixture(opts: { embedKey?: boolean } = {}): {
   dir: string;
   fingerprint: string;
 } {
-  const dir = mkdtempSync(join(tmpdir(), "infraweaver-verify-"));
+  const dir = mkdtempSync(join(tmpdir(), "arkwarden-verify-"));
   const { privateKey, publicKey } = generateKeyPairSync("ed25519");
   const pem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
   const key = loadSigningKey(Buffer.from(pem).toString("base64"))!;
   const bytes = opts.embedKey
     ? `${JSON.stringify({
-        schema: "infraweaver-evidence/v0.2",
-        signature: signatureMetadata(key, "infraweaver-evidence.json.sig"),
+        schema: "arkwarden-evidence/v0.2",
+        signature: signatureMetadata(key, "arkwarden-evidence.json.sig"),
       })}\n`
-    : `{"schema":"infraweaver-evidence/v0.2","posture":"needs-attention"}\n`;
-  const bundle = join(dir, "infraweaver-evidence.json");
+    : `{"schema":"arkwarden-evidence/v0.2","posture":"needs-attention"}\n`;
+  const bundle = join(dir, "arkwarden-evidence.json");
   const sig = `${bundle}.sig`;
   const pubkey = join(dir, "signer.pub.pem");
   writeFileSync(bundle, bytes);
@@ -141,7 +141,7 @@ describe("runVerifyEvidenceCli", () => {
 
   it("fails (exit 1) when the bundle bytes were modified after signing", async () => {
     const f = signedFixture();
-    writeFileSync(f.bundle, `{"schema":"infraweaver-evidence/v0.2","posture":"clean"}\n`);
+    writeFileSync(f.bundle, `{"schema":"arkwarden-evidence/v0.2","posture":"clean"}\n`);
     await expect(
       runVerifyEvidenceCli({ ...cli, args: [f.bundle, f.sig, f.pubkey] }),
     ).rejects.toThrow("process.exit:1");
@@ -152,12 +152,12 @@ describe("runVerifyEvidenceCli", () => {
     await expect(runVerifyEvidenceCli({ ...cli, args: ["only-one"] })).rejects.toThrow(
       "process.exit:1",
     );
-    expect(errorSpy.mock.calls.join("\n")).toContain("usage: infraweaver verify-evidence");
+    expect(errorSpy.mock.calls.join("\n")).toContain("usage: arkwarden verify-evidence");
   });
 
   it("prints usage on --help without verifying anything", async () => {
     await runVerifyEvidenceCli({ ...cli, args: ["--help"] });
-    expect(logSpy.mock.calls.join("\n")).toContain("usage: infraweaver verify-evidence");
+    expect(logSpy.mock.calls.join("\n")).toContain("usage: arkwarden verify-evidence");
     expect(exitSpy).not.toHaveBeenCalled();
   });
 
@@ -167,11 +167,11 @@ describe("runVerifyEvidenceCli", () => {
     await runVerifyEvidenceCli({
       args: ["--help"],
       prog: "verify-evidence",
-      productName: "Infraweaver",
-      exampleArtifact: "compliance/infraweaver-evidence.json",
+      productName: "Arkwarden",
+      exampleArtifact: "compliance/arkwarden-evidence.json",
     });
     const out = logSpy.mock.calls.map((c: unknown[]) => c.join(" ")).join("\n");
     expect(out).toContain("usage: verify-evidence <bundle> <sig> <pubkey>");
-    expect(out).toContain("compliance/infraweaver-evidence.json");
+    expect(out).toContain("compliance/arkwarden-evidence.json");
   });
 });

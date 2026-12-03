@@ -15,8 +15,8 @@ import { setOidcTokenFetcher } from "./keylessOidc.ts";
 
 // Both of these were branded constants in the action; they are the caller's
 // values now.
-const KEYLESS_SIGNING_ENV = "INFRAWEAVER_KEYLESS_SIGNING";
-const PREDICATE_TYPE = "https://infraweaver.io/attestations/evidence/v1";
+const KEYLESS_SIGNING_ENV = "ARKWARDEN_KEYLESS_SIGNING";
+const PREDICATE_TYPE = "https://arkwarden.io/attestations/evidence/v1";
 
 afterEach(() => {
   setOidcTokenFetcher(undefined);
@@ -24,9 +24,9 @@ afterEach(() => {
 
 describe("buildInTotoStatement", () => {
   it("attests the artifact by its sha256 digest with the subject name", () => {
-    const bytes = '{"schema":"infraweaver-evidence/v0.2"}\n';
+    const bytes = '{"schema":"arkwarden-evidence/v0.2"}\n';
     const stmt = buildInTotoStatement({
-      subjectName: "infraweaver-evidence.json",
+      subjectName: "arkwarden-evidence.json",
       artifactBytes: bytes,
       predicate: { posture: "pass" },
       predicateType: PREDICATE_TYPE,
@@ -34,7 +34,7 @@ describe("buildInTotoStatement", () => {
     const expected = createHash("sha256").update(Buffer.from(bytes, "utf8")).digest("hex");
     expect(stmt._type).toBe("https://in-toto.io/Statement/v1");
     expect(stmt.subject).toEqual([
-      { name: "infraweaver-evidence.json", digest: { sha256: expected } },
+      { name: "arkwarden-evidence.json", digest: { sha256: expected } },
     ]);
     expect(stmt.predicateType).toBe(PREDICATE_TYPE);
     expect(stmt.predicate).toEqual({ posture: "pass" });
@@ -109,8 +109,8 @@ describe("keylessSigningPossible", () => {
 
 describe("keylessBundlePath", () => {
   it("names the sibling Sigstore bundle", () => {
-    expect(keylessBundlePath("compliance/infraweaver-evidence.json")).toBe(
-      "compliance/infraweaver-evidence.json.sigstore.json",
+    expect(keylessBundlePath("compliance/arkwarden-evidence.json")).toBe(
+      "compliance/arkwarden-evidence.json.sigstore.json",
     );
   });
 });

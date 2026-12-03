@@ -6,7 +6,7 @@ const signed: SignatureMetadata = {
   algorithm: "Ed25519",
   public_key: "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA\n-----END PUBLIC KEY-----\n",
   fingerprint_sha256: "a".repeat(64),
-  detached_signature: "infraweaver-evidence.json.sig",
+  detached_signature: "arkwarden-evidence.json.sig",
 };
 
 describe("eidasSealFor", () => {

@@ -2,7 +2,7 @@
 
 `glob-semantics.json` pins the path-glob dialect of `packages/sandbox/src/glob.ts`.
 
-The Cloud UI used to MIRROR that dialect. It does not any more: `infraweaver-ui`
+The Cloud UI used to MIRROR that dialect. It does not any more: `arkwarden-cloud`
 `src/features/app/suppression-match.ts` imports `isPathAllowed` from
 `@arkwarden-io/sandbox/glob`, so there is one implementation. The fixture is
 still committed in both repos and each side reads its OWN copy, but the two sides
@@ -12,7 +12,7 @@ consumer asserting the INSTALLED build still behaves the way it depends on.
 | Side      | Test                                          |
 |-----------|-----------------------------------------------|
 | This repo | `packages/sandbox/src/glob.contract.test.ts`  |
-| Cloud     | `infraweaver-ui/tests/glob-semantics.test.ts` |
+| Cloud     | `arkwarden-cloud/tests/glob-semantics.test.ts` |
 
 This side asserts the shipped compiler. The UI side asserts the installed package
 through `matchOrgPolicy`, and byte-compares the two fixture copies. That
@@ -23,7 +23,7 @@ Hand-authored SPECIFICATION — never regenerated. Change the dialect only in
 lockstep with the UI's copy, adding a case in the same change.
 
 `error-message.json` works the same way for `packages/core/src/errors.ts` and
-`infraweaver-ui/tests/errors.test.ts`.
+`arkwarden-cloud/tests/errors.test.ts`.
 
 Both files' own `$comment`/`purpose` strings describe this arrangement, and both
 were corrected on 2026-08-29 — they had outlived the mirror they described. Note
@@ -35,13 +35,13 @@ edit to a `$comment` here is a two-repo change, exactly like an edit to the case
 
 Pins the evidence bundle's `content_hash` canonicalisation from both sides of a **deliberate
 fork**: `packages/core/src/contentHash.ts` (the Cloud signer's route) and
-`infraweaver-mcp/src/evidence/verify.ts` (the offline verifier, which publishes publicly to npm
+`arkwarden-mcp/src/evidence/verify.ts` (the offline verifier, which publishes publicly to npm
 and cannot depend on this package). Drift makes every genuine bundle fail to verify.
 
 | Side | Test |
 |------|------|
 | This repo | `packages/core/src/contentHash.contract.test.ts` |
-| MCP server | `infraweaver-mcp/test/content-hash-contract.test.ts` |
+| MCP server | `arkwarden-mcp/test/content-hash-contract.test.ts` |
 
 Both reduce the fixture `bundle` (minus `content_hash` + `signature`) to exactly `canonical`
 and digest it to exactly `content_hash`; both byte-compare the sibling's copy when it is checked

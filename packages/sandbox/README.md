@@ -50,7 +50,7 @@ Logging goes through `@arkwarden-io/core`'s injectable `log`. Install your logge
 
 `writePolicy` · `nativeFsDenies` · `writeGateSource` · `pathSafety` · `glob` landed here (the
 table above), each behaviour-preserving with its tests moved alongside. `gateServer` and
-`claudePretoolGate` stay in `infraweaver-action` **deliberately** — they are harness-bound
+`claudePretoolGate` stay in `arkwarden-refactor` **deliberately** — they are harness-bound
 (they speak the agent CLIs' own hook protocols), which is the per-product half of the cut.
 
 The security posture that governed the move still governs changes: an LLM writes and executes

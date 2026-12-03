@@ -1,4 +1,4 @@
-# infraweaver-packages — the shared `@arkwarden-io/*` scope
+# arkwarden-packages — the shared `@arkwarden-io/*` scope
 
 Node **24**, pnpm **11**, TypeScript **7.0.2**, Biome, Vitest. One repo, eight packages
 (`core`, `sandbox`, `ci`, `attest`, `models`, `crosswalk`, `policy-spec`, `report-contract`),
@@ -28,13 +28,13 @@ process boundary, and mocking it would test the mock.
 
 ## A change here is INERT in consumers until it is published and the version bumped
 
-`infraweaver-action`, `infraweaver-ui` and `whetstone-action` resolve `@arkwarden-io/*` from
+`arkwarden-refactor`, `arkwarden-cloud` and `whetstone-action` resolve `@arkwarden-io/*` from
 GitHub Packages as ordinary semver ranges. **There is no workspace link.** Editing a file here
 changes nothing in a sibling checkout until release-please cuts a version and the consumer's
 range picks it up — budget that round trip before promising a consumer-side fix.
 
 To develop against unreleased changes, temporarily flip the consumer's specifier to
-`link:../infraweaver-packages/packages/<name>` — but never commit that.
+`link:../arkwarden-packages/packages/<name>` — but never commit that.
 
 ## release-please owns every version
 
@@ -83,7 +83,7 @@ line.
    implementations of the same sandbox is precisely the failure this repo exists to prevent.
 4. **Every extraction is behaviour-preserving.** Tests move with the code.
 5. **Brand constants become parameters.** No module here reads a product name or an
-   `INFRAWEAVER_*` env var; each package README lists the parameters that replaced its constants.
+   `ARKWARDEN_*` env var; each package README lists the parameters that replaced its constants.
 6. **Target the TypeScript version every consumer can compile.** Don't adopt `tsgo`-only
    behaviour before every consumer can follow.
 

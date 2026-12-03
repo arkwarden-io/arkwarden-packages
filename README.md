@@ -1,6 +1,6 @@
 <!-- markdownlint-disable MD013 MD033 MD060 -->
 
-# infraweaver-packages
+# arkwarden-packages
 
 Shared packages under the `@arkwarden-io` scope, hosted on **GitHub Packages**. The
 consumer-side reference — which Action modules moved, which deliberately did not, and the seams a
@@ -93,7 +93,7 @@ and a package that cannot hold its own core is not worth reserving a name for. T
 rather than left standing as a promise.
 
 **Step 7 is bounded by a version, not a calendar.** The evidence schema is
-`"infraweaver-evidence/v0.9"`. Generalising the envelope pre-1.0 costs a version bump; post-1.0 it
+`"arkwarden-evidence/v0.9"`. Generalising the envelope pre-1.0 costs a version bump; post-1.0 it
 costs a migration.
 
 ## Working rules
@@ -105,7 +105,7 @@ costs a migration.
    implementations of the same sandbox is precisely the failure this repo exists to prevent.
 3. **Every extraction is behaviour-preserving.** Tests move with the code. This is a refactor.
 4. **Brand constants become parameters.** No module here reads `src/brand.ts`, an
-   `INFRAWEAVER_*` env var, or a product name. Each package README lists the parameters that
+   `ARKWARDEN_*` env var, or a product name. Each package README lists the parameters that
    replaced its constants.
 5. **Published to GitHub Packages only, never to the public npm registry.** All eight packages are
    AGPL-3.0-or-later (see [Licensing](#licensing)); the registry stays private so consumers are
@@ -165,8 +165,8 @@ variable in tests.
 
 Every package in this repository is licensed under **AGPL-3.0-or-later**, with the full text in
 each package's own `LICENSE`: `attest`, `ci`, `core`, `crosswalk`, `models`, `policy-spec`,
-`report-contract` and `sandbox`. They are the packages that the Infraweaver GitHub Action and the
-Infraweaver MCP server depend on, and an AGPL package's own dependencies must be AGPL too, so the
+`report-contract` and `sandbox`. They are the packages that the Arkwarden Refactor GitHub Action and the
+Arkwarden MCP server depend on, and an AGPL package's own dependencies must be AGPL too, so the
 dependency chain is covered end to end.
 
 Anything else in this repository — workspace tooling, and any package added later without its own
@@ -175,7 +175,7 @@ Anything else in this repository — workspace tooling, and any package added la
 The copyright holder, Gabriel Ignat, uses the packages under his own rights, which the AGPL does
 not restrict, including in proprietary software. A commercial licence for the AGPL packages is
 available for organisations that cannot use them under the AGPL, for example to embed them in a
-closed-source product; contact [contact@infraweaver.io](mailto:contact@infraweaver.io). The
+closed-source product; contact [contact@arkwarden.io](mailto:contact@arkwarden.io). The
 MIT-licensed evidence verifier is a separate product package that consumes `attest`'s verifier
 core and ships under its own name and licence.
 
@@ -196,7 +196,7 @@ cosmetic and a later rename touches only consumers.
   read access to each consuming repo once (package settings → repository access).
 - **Consume locally** — a classic PAT with `read:packages` in your **user-level** `~/.npmrc`. Never
   commit one.
-- **End users are unaffected** — `infraweaver-action` ships a bundled `dist/`, so installing the
+- **End users are unaffected** — `arkwarden-refactor` ships a bundled `dist/`, so installing the
   Action never touches this registry. Only org CI needs access, which is why these packages never
   need to be public.
 
@@ -236,14 +236,14 @@ import { TOKEN_PREFIX } from "#app/brand";
 import { log } from "#app/utils/log";
 
 setLogger(log);                    // packages log through the host's logger
-registerTokenPrefix(TOKEN_PREFIX); // "iwvr_" tokens masked by shape
+registerTokenPrefix(TOKEN_PREFIX); // "akw_" tokens masked by shape
 setOidcTokenFetcher((aud) => fetchOidcIdToken(readOidcCreds()!, aud));
 ```
 
 Consumers depend on the **published** packages as ordinary semver ranges resolved from
 `npm.pkg.github.com` — there is no workspace link and no `link:` specifier, so a consumer needs
-neither this repo checked out nor built. `infraweaver-action` takes all eight; `infraweaver-ui`
+neither this repo checked out nor built. `arkwarden-refactor` takes all eight; `arkwarden-cloud`
 takes `core`, `sandbox`, `crosswalk`, `policy-spec` and `report-contract`; `whetstone-action` takes
 `ci` and `sandbox`. A change here therefore reaches a consumer only once release-please has
 published it **and** the consumer's range picks it up. (To try an unreleased change, flip the
-consumer's specifier to `link:../infraweaver-packages/packages/<name>` locally — never commit it.)
+consumer's specifier to `link:../arkwarden-packages/packages/<name>` locally — never commit it.)

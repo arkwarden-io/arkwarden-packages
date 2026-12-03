@@ -32,7 +32,7 @@ export interface VerifyEvidenceCliParams {
   command?: string | undefined;
   /** product name in the usage prose (the action passes `PRODUCT_NAME`). */
   productName: string;
-  /** example artefact path in the usage text, e.g. `compliance/infraweaver-evidence.json`. */
+  /** example artefact path in the usage text, e.g. `compliance/arkwarden-evidence.json`. */
   exampleArtifact: string;
   showHelp?: boolean | undefined;
 }

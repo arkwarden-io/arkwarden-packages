@@ -6,7 +6,7 @@ import { canonicalize, contentHash } from "./contentHash.ts";
  * Content-hash contract (contracts/content-hash.json).
  *
  * This module is the SIGNER's canonicaliser. The offline VERIFIER in
- * `infraweaver-mcp/src/evidence/verify.ts` is a deliberate fork — that server
+ * `arkwarden-mcp/src/evidence/verify.ts` is a deliberate fork — that server
  * publishes publicly and cannot depend on this package — so nothing type-checks
  * the pair. The fixture does: both sides must reduce the same bundle to the same
  * canonical bytes and the same digest.
@@ -34,10 +34,10 @@ describe("content-hash contract", () => {
   });
 
   it("matches the sibling repo's copy byte-for-byte", (ctx) => {
-    // Skips when ../infraweaver-mcp isn't checked out (isolated CI) — the same
+    // Skips when ../arkwarden-mcp isn't checked out (isolated CI) — the same
     // honest-limit pattern the workspace's other contract tests use.
     const siblingUrl = new URL(
-      "../../../../infraweaver-mcp/contracts/content-hash.json",
+      "../../../../arkwarden-mcp/contracts/content-hash.json",
       import.meta.url,
     );
     let sibling: string;

@@ -8,8 +8,8 @@ import { errorMessage, errorMessageOr } from "./errors.ts";
  * `errorMessage` contract — this module's own case set.
  *
  * `contracts/error-message.json` used to hold this module and a MIRROR of it in the
- * Cloud (infraweaver-ui `src/utils/errors.ts`) in step, because the Cloud could not
- * depend on this package. That premise is gone: `infraweaver-ui` declares
+ * Cloud (arkwarden-cloud `src/utils/errors.ts`) in step, because the Cloud could not
+ * depend on this package. That premise is gone: `arkwarden-cloud` declares
  * `@arkwarden-io/core` and imports `errorMessage` from it, so there is one
  * implementation and nothing to pin against.
  *

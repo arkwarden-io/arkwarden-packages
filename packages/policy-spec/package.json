@@ -6,7 +6,7 @@
   "author": "Gabriel Ignat",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/arkwarden-io/infraweaver-packages.git",
+    "url": "git+https://github.com/arkwarden-io/arkwarden-packages.git",
     "directory": "packages/policy-spec"
   },
   "publishConfig": {

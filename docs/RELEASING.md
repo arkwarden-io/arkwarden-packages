@@ -56,15 +56,15 @@ they report as skipped rather than failing in standalone CI.
 
 **The adoption guard is stricter than the other two.** Its positive directions
 run against whatever subset is present, but the orphan check — the one that
-catches an unadopted module — needs ALL FIVE of `infraweaver-action`,
-`infraweaver-ui`, `infraweaver-mcp`, `infraweaver-proxy` and `whetstone-action`
+catches an unadopted module — needs ALL FIVE of `arkwarden-refactor`,
+`arkwarden-cloud`, `arkwarden-mcp`, `arkwarden-proxy` and `whetstone-action`
 checked out, and names the missing ones in its own skip message. One of those
 (`whetstone-action`) is local-only with no remote, so that check can run nowhere
 except a full workspace machine.
 
 (`core/errors.contract.test.ts` and `sandbox/glob.contract.test.ts` are contract
 tests too, but they read only THIS repo's `contracts/` copies — the byte-compare
-against the sibling copy is on the consumer side, in `infraweaver-ui`. They run
+against the sibling copy is on the consumer side, in `arkwarden-cloud`. They run
 everywhere and need no workspace.)
 
 The skip is deliberate — a contract test that fails for want of a checkout
@@ -88,10 +88,10 @@ only credential involved.
 
 One fine-grained PAT backs both secrets here plus the Action repo's
 `RELEASE_PLEASE_TOKEN`. Scopes: resource owner `arkwarden-io`; repositories
-`infraweaver-action` + `infraweaver-packages`; permissions Contents R/W,
+`arkwarden-refactor` + `arkwarden-packages`; permissions Contents R/W,
 Pull requests R/W, Workflows R/W, Actions R/W. Rationale, rotation steps and
 the `GITHUB_TOKEN` head-commit limitation it works around:
-`infraweaver-action/docs/RELEASING.md` (the fuller write-up).
+`arkwarden-refactor/docs/RELEASING.md` (the fuller write-up).
 
 ## Recovery: the `workflow_dispatch` lever
 
@@ -99,7 +99,7 @@ Re-runs the publish matrix for already-tagged versions when the automated path
 was interrupted:
 
 ```sh
-gh workflow run release.yml --repo arkwarden-io/infraweaver-packages \
+gh workflow run release.yml --repo arkwarden-io/arkwarden-packages \
   -f 'paths=["packages/core","packages/models"]'
 ```
 
@@ -111,7 +111,7 @@ PowerShell, pipe JSON via stdin to `gh workflow run --json` instead.
 
 ## Consumers
 
-- **`infraweaver-action`** installs the packages in CI with its own
+- **`arkwarden-refactor`** installs the packages in CI with its own
   `GITHUB_TOKEN` — that works because each package grants that repo **Read**
   under Package settings → **Manage Actions access** (packages are
   `--access restricted`; grant access there for any new consuming repo).
@@ -124,7 +124,7 @@ PowerShell, pipe JSON via stdin to `gh workflow run --json` instead.
   //npm.pkg.github.com/:_authToken=<classic PAT>
   ```
 
-- **`infraweaver-ui`** IS a consumer. It used to mirror the shared functions it
+- **`arkwarden-cloud`** IS a consumer. It used to mirror the shared functions it
   needed rather than depend on the restricted registry; it now declares `core`,
   `sandbox`, `crosswalk`, `policy-spec` and `report-contract` as
   ordinary dependencies (not `attest`), so a release here reaches it the same way it reaches

@@ -8,7 +8,7 @@ import { resolveWithinCwd } from "./pathSafety.ts";
 // The agent controls `userPath`, so the guarantee has to hold for every path it
 // can spell, not just the traversal shapes the example tests name.
 
-const base = realpathSync(mkdtempSync(join(tmpdir(), "infraweaver-pathsafety-")));
+const base = realpathSync(mkdtempSync(join(tmpdir(), "arkwarden-pathsafety-")));
 
 /** A plain file or directory name (no separator, never `..`-prefixed). */
 const name = fc.stringMatching(/^[A-Za-z0-9_-][A-Za-z0-9._-]{0,11}$/);

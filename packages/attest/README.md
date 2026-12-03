@@ -55,11 +55,11 @@ the Ed25519 detached signature does not leave the machine.
 
 ## Four brand constants became parameters
 
-| Was, in `infraweaver-action` | Is now |
+| Was, in `arkwarden-refactor` | Is now |
 |---|---|
 | `SIGNING_KEY_ENV` read inside `loadSigningKey` | `loadSigningKey(raw, { envName })` — the module never touches `process.env` |
 | `KEYLESS_SIGNING_ENV` | `keylessSigningEnabled(env, envName)` |
-| `INFRAWEAVER_ATTESTATION_PREDICATE_TYPE` as a default | `predicateType` is a required argument |
+| `ARKWARDEN_ATTESTATION_PREDICATE_TYPE` as a default | `predicateType` is a required argument |
 | `PRODUCT_NAME` / `EVIDENCE_FILE` in verifier + gate text | `productName`, `exampleArtifact` params |
 
 ```ts
@@ -101,13 +101,13 @@ generic column below landed here, the product column stays in the action:
 | the `EVIDENCE_SCHEMA` versioning pattern | |
 
 **This one is bounded by a version, not a calendar.** The schema constant is
-`"infraweaver-evidence/v0.9"` — pre-1.0. Generalising the envelope now costs a version bump;
+`"arkwarden-evidence/v0.9"` — pre-1.0. Generalising the envelope now costs a version bump;
 after 1.0 it costs a migration. Do it before 1.0 or don't do it.
 
 ## Licensing note
 
 This package is licensed under AGPL-3.0-or-later, like the rest of the workspace; a commercial licence is
-available from [contact@infraweaver.io](mailto:contact@infraweaver.io). The **published MIT verifier** is a
+available from [contact@arkwarden.io](mailto:contact@arkwarden.io). The **published MIT verifier** is a
 separate product package that wraps `runVerifyEvidenceCli` and ships under its own name — which is
 why the verifier core takes `prog`, `command`, `productName` and `exampleArtifact` as parameters
 and hard-codes none of them. An attestation only the vendor can verify is worthless to an auditor.

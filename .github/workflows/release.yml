@@ -147,13 +147,13 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  # The model catalog lives HERE now, so no path filter in infraweaver-action
+  # The model catalog lives HERE now, so no path filter in arkwarden-refactor
   # can retrigger its live-catalog validation when the catalog changes. Close
   # the loop from this side: when a release includes `models`, dispatch the
   # Action repo's "Catalog drift" workflow (free — public APIs, no model spend).
   #
   # Requires ACTION_REPO_DISPATCH_TOKEN: a fine-grained PAT with `actions:write`
-  # on arkwarden-io/infraweaver-action (GITHUB_TOKEN cannot cross repos).
+  # on arkwarden-io/arkwarden-refactor (GITHUB_TOKEN cannot cross repos).
   # Without the secret this job logs and exits 0 — a missing optional wire must
   # not fail a release.
   dispatch-catalog-drift:
@@ -165,7 +165,7 @@ jobs:
     timeout-minutes: 15
     permissions: {}
     steps:
-      - name: dispatch infraweaver-action catalog drift check
+      - name: dispatch arkwarden-refactor catalog drift check
         env:
           TOKEN: ${{ secrets.ACTION_REPO_DISPATCH_TOKEN }}
         run: |
@@ -178,5 +178,5 @@ jobs:
             -X POST \
             -H "Authorization: Bearer $TOKEN" \
             -H "Accept: application/vnd.github+json" \
-            https://api.github.com/repos/arkwarden-io/infraweaver-action/actions/workflows/catalog.yml/dispatches \
+            https://api.github.com/repos/arkwarden-io/arkwarden-refactor/actions/workflows/catalog.yml/dispatches \
             -d '{"ref":"main"}'

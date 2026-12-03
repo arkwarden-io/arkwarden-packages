@@ -44,7 +44,7 @@ export interface InTotoStatement {
  * runs unless explicitly enabled. Distinct from {@link keylessSigningPossible}.
  *
  * `envName` is the host's own enablement variable (the action passes
- * `INFRAWEAVER_KEYLESS_SIGNING`).
+ * `ARKWARDEN_KEYLESS_SIGNING`).
  */
 export function keylessSigningEnabled(env: NodeJS.ProcessEnv, envName: string): boolean {
   const v = env[envName]?.trim().toLowerCase();
@@ -64,7 +64,7 @@ export function keylessSigningPossible(env: NodeJS.ProcessEnv, envName: string):
  * attestation binds it to the workflow identity).
  *
  * `predicateType` is REQUIRED: it is a product-scoped URI (the action uses
- * `https://infraweaver.io/attestations/evidence/v1`), so this package must not
+ * `https://arkwarden.io/attestations/evidence/v1`), so this package must not
  * pick one on the caller's behalf.
  */
 export function buildInTotoStatement(args: {

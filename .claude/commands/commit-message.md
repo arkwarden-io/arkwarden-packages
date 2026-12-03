@@ -3,7 +3,7 @@ description: Write a Conventional Commit message for the staged diff, following 
 allowed-tools: Bash(git status *), Bash(git diff *), Bash(git log *), Read
 ---
 
-Write a commit message for the currently STAGED changes in **infraweaver-packages**.
+Write a commit message for the currently STAGED changes in **arkwarden-packages**.
 
 1. Read `.github/COMMIT_CONVENTION.md` and follow it exactly — type semantics,
    the scope list, body rules, accuracy rules, house style, and the

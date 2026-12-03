@@ -19,7 +19,7 @@ const policy: WritePolicy = {
   root: "/repo",
   allowed: ["**/*.tf"],
   protected: ["prod/**"],
-  vendored: [".infraweaver/modules/**"],
+  vendored: [".arkwarden/modules/**"],
 };
 
 let dir: string;

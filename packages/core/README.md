@@ -22,7 +22,7 @@ Shared utilities. Everything else in this workspace depends on it, which is why 
 
 `contentHash` is the canonical serialisation a signed bundle's `content_hash` is taken over. It
 had two independent implementations sitting on opposite sides of a signature — the Cloud signer
-(`infraweaver-ui`) and the offline verifier (`infraweaver-mcp`) — each carrying a comment saying it
+(`arkwarden-cloud`) and the offline verifier (`arkwarden-mcp`) — each carrying a comment saying it
 must match the other exactly, and drift there makes every genuine bundle fail to verify. It lives
 in `core` rather than in `@arkwarden-io/attest` because it imports only `node:crypto`: behind the
 signing package it dragged four `@sigstore/*` packages into a Cloud app that never runs a signing
@@ -60,7 +60,7 @@ own minted-token prefix is its own:
 import { registerTokenPrefix } from "@arkwarden-io/core/redact";
 import { TOKEN_PREFIX } from "#app/brand";
 
-registerTokenPrefix(TOKEN_PREFIX); // "iwvr_"
+registerTokenPrefix(TOKEN_PREFIX); // "akw_"
 ```
 
 The prefix is regex-escaped, so it is always matched as a literal.
@@ -68,7 +68,7 @@ The prefix is regex-escaped, so it is always matched as a literal.
 **3. Masking is injected, and the env-var name is an argument.** `normalizeEnv` no longer imports
 `@actions/core`. A GitHub Actions host passes `core.setSecret` and gets both sinks masked; other
 hosts get this package's own sink-independent registry by default. Likewise `requireEnvDir` takes
-the env-var name and message hint rather than knowing `INFRAWEAVER_TEMP_DIR`:
+the env-var name and message hint rather than knowing `ARKWARDEN_TEMP_DIR`:
 
 ```ts
 import * as ghaCore from "@actions/core";
@@ -77,9 +77,9 @@ import { normalizeEnv } from "@arkwarden-io/core/normalizeEnv";
 
 normalizeEnv({ maskSecret: (v) => ghaCore.setSecret(v) });
 
-const tempDir = requireEnvDir("INFRAWEAVER_TEMP_DIR", {
+const tempDir = requireEnvDir("ARKWARDEN_TEMP_DIR", {
   context: "checkout_pr",
-  hint: "must run in infraweaver action context",
+  hint: "must run in arkwarden action context",
 });
 ```
 
@@ -89,7 +89,7 @@ so the dependency is inverted rather than made circular.
 
 ## Not extracted, and why
 
-| Module in `infraweaver-action` | Why it stays |
+| Module in `arkwarden-refactor` | Why it stays |
 |---|---|
 | `utils/install.ts` | Installs the product's own agent harnesses from npm tarballs and reads the branded temp dir. Provisioning for one product, not a shared primitive. |
 | `utils/setup.ts` | Creates the branded temp dir and configures git identity from `BOT_LOGIN`/`BOT_EMAIL`; imports `ToolState` and the Octokit type. Domain-coupled on four axes. |

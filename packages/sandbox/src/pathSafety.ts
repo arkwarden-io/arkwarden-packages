@@ -39,7 +39,7 @@ function realpathDeepest(target: string): string | null {
  * drive on Windows, where `relative` returns an absolute path), AND paths that
  * leave the workspace by way of a symlink.
  *
- * Infraweaver treats the agent as semi-trusted (attacker-controlled PR content can
+ * Arkwarden treats the agent as semi-trusted (attacker-controlled PR content can
  * prompt-inject it), so any tool that reads or writes a file path the agent
  * controls — read_findings, terraform_emit_sarif, terraform_module_interface —
  * must confine that path to the workspace. Without it the agent has an arbitrary

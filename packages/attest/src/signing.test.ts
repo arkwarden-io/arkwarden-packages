@@ -11,7 +11,7 @@ import {
 } from "./signing.ts";
 
 // The env-var NAME is a parameter now; this is the one the action passes.
-const SIGNING_KEY_ENV = "INFRAWEAVER_SIGNING_KEY";
+const SIGNING_KEY_ENV = "ARKWARDEN_SIGNING_KEY";
 
 /** a fresh Ed25519 keypair in the exact shape the operator supplies: the
  * PKCS#8 private PEM base64-encoded, plus the SPKI public PEM for verification. */
@@ -69,7 +69,7 @@ describe("signBytes / verifyBytes", () => {
   it("round-trips a detached signature over the exact bytes", () => {
     const { b64, publicPem } = freshKey();
     const key = loadSigningKey(b64)!;
-    const bytes = `{"schema":"infraweaver-evidence/v0.2"}\n`;
+    const bytes = `{"schema":"arkwarden-evidence/v0.2"}\n`;
     const sig = signBytes(bytes, key);
     expect(verifyBytes(bytes, sig, publicPem)).toBe(true);
     // whitespace around the base64 (a file with a trailing newline) still verifies.
@@ -101,12 +101,12 @@ describe("signatureMetadata", () => {
   it("embeds the public half + fingerprint, never the signature itself", () => {
     const { b64, publicPem } = freshKey();
     const key = loadSigningKey(b64)!;
-    const meta = signatureMetadata(key, "infraweaver-evidence.json.sig");
+    const meta = signatureMetadata(key, "arkwarden-evidence.json.sig");
     expect(meta).toEqual({
       algorithm: SIGNATURE_ALGORITHM,
       public_key: publicPem,
       fingerprint_sha256: key.fingerprint,
-      detached_signature: "infraweaver-evidence.json.sig",
+      detached_signature: "arkwarden-evidence.json.sig",
     });
   });
 });

@@ -11,8 +11,8 @@ import { CROSSWALK_THEMES, isCrosswalkTheme } from "./themes.ts";
  * registry here must still satisfy it exactly.
  */
 const SIBLING_FIXTURES = [
-  "../../../../infraweaver-action/contracts/frameworks.json",
-  "../../../../infraweaver-ui/contracts/frameworks.json",
+  "../../../../arkwarden-refactor/contracts/frameworks.json",
+  "../../../../arkwarden-cloud/contracts/frameworks.json",
 ].map((p) => fileURLToPath(new URL(p, import.meta.url)));
 
 type Fixture = {

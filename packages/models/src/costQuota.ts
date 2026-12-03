@@ -27,7 +27,7 @@
  * before spending anything. opencode reports cost per turn, so it trips
  * mid-run too.
  *
- * INPUT-ONLY, NEVER `.infraweaver.yml`. A spend limit a pull request could
+ * INPUT-ONLY, NEVER `.arkwarden.yml`. A spend limit a pull request could
  * raise in the run that reviews it would not be a limit.
  */
 

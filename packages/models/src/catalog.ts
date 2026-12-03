@@ -103,7 +103,7 @@ interface ModelDef {
 export interface ProviderConfig {
   displayName: string;
   envVars: readonly string[];
-  /** credentials authored only via `infraweaver auth <provider>` — never
+  /** credentials authored only via `arkwarden auth <provider>` — never
    * user-facing in `init`, never documented as a manual GHA secret. counted
    * for hasAnyKey / log-redaction purposes but excluded from any prompt /
    * paste flow. CLI-managed magic. */
@@ -545,7 +545,7 @@ export const providers = {
     models: {
       // single routing entry — the endpoint comes from OPENAI_COMPATIBLE_BASE_URL
       // and the model ID from OPENAI_COMPATIBLE_MODEL_ID at run time. lets a user
-      // point Infraweaver at any OpenAI-compatible server (self-hosted vLLM / Ollama
+      // point Arkwarden at any OpenAI-compatible server (self-hosted vLLM / Ollama
       // / TGI, a HuggingFace Inference Endpoint, Azure OpenAI, …). always runs on
       // opencode's custom-provider block — see ModelRouting docs.
       byok: {
@@ -794,7 +794,7 @@ export function getModelEnvVars(slug: string): string[] {
   return providerConfig.envVars.slice();
 }
 
-/** managed credentials are authored only via `infraweaver auth <provider>` — they
+/** managed credentials are authored only via `arkwarden auth <provider>` — they
  * count as "configured" for hasAnyKey-style UI checks but are never offered as
  * a manual-paste option in `init` or the AgentSettings env-var button row.
  * see `provider.managedCredentials`. */
@@ -944,7 +944,7 @@ export const OPENAI_COMPATIBLE_MODEL_ID_ENV = "OPENAI_COMPATIBLE_MODEL_ID";
 
 /**
  * the Bedrock model ID passed to claude-code or opencode is whatever the
- * user set in `BEDROCK_MODEL_ID` — Infraweaver never resolves or upgrades it.
+ * user set in `BEDROCK_MODEL_ID` — Arkwarden never resolves or upgrades it.
  * we route by checking whether the ID names an Anthropic model: claude-code
  * handles Anthropic-on-Bedrock natively (with `CLAUDE_CODE_USE_BEDROCK=1`),
  * everything else goes through opencode's `amazon-bedrock` provider.
@@ -964,7 +964,7 @@ export const OPENAI_COMPATIBLE_MODEL_ID_ENV = "OPENAI_COMPATIBLE_MODEL_ID";
  * every published foundation ID and is conservative for ARN-form IDs: ARN
  * names that don't include "anthropic" as their own dot-segment route to
  * opencode by default. operators using ARN-form IDs whose backing model is
- * Anthropic should set `INFRAWEAVER_AGENT=claude` to force the right route, or
+ * Anthropic should set `ARKWARDEN_AGENT=claude` to force the right route, or
  * include the foundation segment in the profile name.
  */
 export function isBedrockAnthropicId(bedrockModelId: string): boolean {

@@ -112,7 +112,7 @@ export interface PolicyRuleSpec {
  *     and linear; this budget protects the JavaScript side, which has no time limit.
  * The pattern length (512) and the subject length (4096) are capped as well.
  *
- * The engine (infraweaver-action `src/mcp/terraform/policyAuthor.ts`) imports this
+ * The engine (arkwarden-refactor `src/mcp/terraform/policyAuthor.ts`) imports this
  * check from this package rather than keeping a copy, and
  * `contracts/policy-rule-selftest.json` pins the behaviour from both sides. A change
  * here reaches the engine only when a new release of this package is published and

@@ -18,7 +18,7 @@ whether a package directory carries its own LICENSE file.
      @arkwarden-io/report-contract
      @arkwarden-io/sandbox
 
-   These are the packages the Infraweaver GitHub Action and the Infraweaver
+   These are the packages the Arkwarden Refactor GitHub Action and the Arkwarden
    MCP server depend on, and they are licensed under the same terms as the
    software that uses them.
 
@@ -40,7 +40,7 @@ whether a package directory carries its own LICENSE file.
 
    A commercial licence for the AGPL-3.0-or-later packages is available for
    organisations that cannot use them under the AGPL, for example to embed
-   them in a closed-source product. Contact contact@infraweaver.io.
+   them in a closed-source product. Contact contact@arkwarden.io.
 
 5. The evidence verifier
 

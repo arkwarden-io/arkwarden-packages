@@ -26,8 +26,8 @@ import {
  * thing to assert against.
  */
 const SIBLING_FIXTURES = [
-  "../../../../infraweaver-action/contracts/policy-rule-selftest.json",
-  "../../../../infraweaver-ui/contracts/policy-rule-selftest.json",
+  "../../../../arkwarden-refactor/contracts/policy-rule-selftest.json",
+  "../../../../arkwarden-cloud/contracts/policy-rule-selftest.json",
 ].map((p) => fileURLToPath(new URL(p, import.meta.url)));
 
 type Contract = {
@@ -715,7 +715,7 @@ describe("fixtures and ids", () => {
     const neutral = text([...buildFixtures(equals), ...buildFixtures(present)]);
     expect(neutral).toContain("__policy_fixture_noncompliant__");
     expect(neutral).toContain("policy-fixture-value");
-    expect(neutral).not.toMatch(/infraweaver/i);
+    expect(neutral).not.toMatch(/arkwarden/i);
 
     const own = { sentinel: "__acme_noncompliant__", placeholder: "acme-value" };
     const branded = text([...buildFixtures(equals, own), ...buildFixtures(present, own)]);

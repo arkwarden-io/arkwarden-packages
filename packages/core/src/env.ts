@@ -3,7 +3,7 @@
  * re-implementing the same `process.env.X` guard at every call site.
  *
  * BRAND CONSTANTS ARE PARAMETERS HERE. The action's version of this module read
- * `INFRAWEAVER_TEMP_DIR` directly and hard-coded "must run in infraweaver action
+ * `ARKWARDEN_TEMP_DIR` directly and hard-coded "must run in arkwarden action
  * context" into its error. Both are now arguments (see {@link requireEnvDir}),
  * so the host supplies its own env-var name and hint and gets a byte-identical
  * message.
@@ -37,8 +37,8 @@ export function readEnvDir(envVar: string): string | undefined {
  *
  * `context` names the caller (typically a tool name) and `hint` is the
  * host-specific tail of the message, e.g.
- * `requireEnvDir("INFRAWEAVER_TEMP_DIR", { context: "checkout_pr", hint: "must run in infraweaver action context" })`
- * ⇒ `"INFRAWEAVER_TEMP_DIR not set - checkout_pr must run in infraweaver action context"`.
+ * `requireEnvDir("ARKWARDEN_TEMP_DIR", { context: "checkout_pr", hint: "must run in arkwarden action context" })`
+ * ⇒ `"ARKWARDEN_TEMP_DIR not set - checkout_pr must run in arkwarden action context"`.
  */
 export function requireEnvDir(
   envVar: string,

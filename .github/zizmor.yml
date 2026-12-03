@@ -1,12 +1,12 @@
 # zizmor config for this repo's workflows.
 #
-# Read by the gating `zizmor` job in ci.yml, as in the infraweaver-action and Cloud repos.
+# Read by the gating `zizmor` job in ci.yml, as in the arkwarden-refactor and Cloud repos.
 # The two ACCEPTED deviations below carry their reasoning next to the rule
 # rather than in a chat log; anything not listed here is a real finding and
 # must be fixed in the workflow.
 #
 # Suppressions are per-rule and justified, never a blanket `disable: true`.
-# Mirrors the policy in infraweaver-action/.github/zizmor.yml.
+# Mirrors the policy in arkwarden-refactor/.github/zizmor.yml.
 
 rules:
   # ACCEPTED — cannot be fixed on this registry.
@@ -23,7 +23,7 @@ rules:
   # it for a PAT to look conventional would be a real downgrade.
   #
   # Revisit if GitHub Packages gains trusted publishing, or if any package here
-  # is ever published to npmjs.com — infraweaver-mcp already uses OIDC there and
+  # is ever published to npmjs.com — arkwarden-mcp already uses OIDC there and
   # is the reference for how that job should look.
   use-trusted-publishing:
     ignore:

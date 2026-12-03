@@ -42,7 +42,7 @@ let repo: string;
 let gate: Gate;
 
 beforeAll(async () => {
-  work = mkdtempSync(join(tmpdir(), "infraweaver-write-gate-"));
+  work = mkdtempSync(join(tmpdir(), "arkwarden-write-gate-"));
   repo = join(work, "repo");
   mkdirSync(join(repo, "modules", "net"), { recursive: true });
   mkdirSync(join(repo, "prod"), { recursive: true });

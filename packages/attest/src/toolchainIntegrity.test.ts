@@ -28,7 +28,7 @@ const TABLE: readonly CompromisedRelease[] = [
   },
 ];
 
-const PRODUCT_NAME = "Infraweaver";
+const PRODUCT_NAME = "Arkwarden";
 
 describe("parseToolVersion", () => {
   it("reads the version out of each tool's own format", () => {

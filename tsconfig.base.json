@@ -7,7 +7,7 @@
     "types": ["node"],
 
     // Source imports carry the `.ts` extension and tsc rewrites them to `.js`
-    // on emit. This matches infraweaver-action, so a module can move between the
+    // on emit. This matches arkwarden-refactor, so a module can move between the
     // two trees without its import specifiers being rewritten by hand.
     "allowImportingTsExtensions": true,
     "rewriteRelativeImportExtensions": true,

@@ -43,10 +43,10 @@ import { describe, expect, it } from "vitest";
  */
 
 const SIBLINGS = [
-  "infraweaver-action",
-  "infraweaver-ui",
-  "infraweaver-mcp",
-  "infraweaver-proxy",
+  "arkwarden-refactor",
+  "arkwarden-cloud",
+  "arkwarden-mcp",
+  "arkwarden-proxy",
   "whetstone-action",
 ] as const;
 

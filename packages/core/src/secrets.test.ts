@@ -94,11 +94,11 @@ describe("isSensitiveEnvName", () => {
 describe("filterEnv GITHUB_* exact allowlist (fail-closed)", () => {
   it("passes through known runner context vars", () => {
     process.env.GITHUB_WORKSPACE = "/work";
-    process.env.GITHUB_REPOSITORY = "arkwarden-io/infraweaver-action";
+    process.env.GITHUB_REPOSITORY = "arkwarden-io/arkwarden-refactor";
     process.env.RUNNER_TEMP = "/tmp/runner";
     const env = filterEnv();
     expect(env.GITHUB_WORKSPACE).toBe("/work");
-    expect(env.GITHUB_REPOSITORY).toBe("arkwarden-io/infraweaver-action");
+    expect(env.GITHUB_REPOSITORY).toBe("arkwarden-io/arkwarden-refactor");
     expect(env.RUNNER_TEMP).toBe("/tmp/runner");
   });
 

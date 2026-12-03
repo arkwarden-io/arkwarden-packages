@@ -12,7 +12,7 @@ import {
 // in it (the action passes `TOKEN_PREFIX` from its brand module). Register the
 // action's real prefix here so the extracted behaviour is pinned exactly as the
 // action pinned it.
-registerTokenPrefix("iwvr_");
+registerTokenPrefix("akw_");
 
 afterEach(() => {
   _resetRegisteredSecrets();
@@ -20,7 +20,7 @@ afterEach(() => {
 
 describe("redactSecrets — token shapes", () => {
   it("masks a host-registered prefix and tmpx_ proxy tokens, keeping the scheme", () => {
-    expect(redactSecrets("token=iwvr_abcDEF1234567890")).toBe("token=iwvr_***");
+    expect(redactSecrets("token=akw_abcDEF1234567890")).toBe("token=akw_***");
     // a dotted tmpx_ proxy token (payload.signature) is consumed whole
     expect(redactSecrets("tmpx_eyJvcmciOiJhYmMifQ.ZmFrZXNpZw")).toBe("tmpx_***");
   });
@@ -55,7 +55,7 @@ describe("redactSecrets — token shapes", () => {
   it("is idempotent — redacting an already-redacted line changes nothing", () => {
     // the sink primitive redacts a second time on lines that formatArgs already
     // redacted, so a non-idempotent pass would corrupt output on every log call.
-    const once = redactSecrets("token=iwvr_abcDEF1234567890 and ghs_0123456789abcdef");
+    const once = redactSecrets("token=akw_abcDEF1234567890 and ghs_0123456789abcdef");
     expect(redactSecrets(once)).toBe(once);
   });
 });
@@ -416,7 +416,7 @@ describe("redactSecrets — quoted values and long JSON keys", () => {
 
   it("leaves a value that is already masked, and ordinary quoted text, alone", () => {
     for (const text of [
-      "token=iwvr_***",
+      "token=akw_***",
       "token:***@host",
       "password: '***'",
       "password=''",
@@ -568,7 +568,7 @@ describe("quoted values with a doubled quote, and secrets that end in the mask",
   it("masks a secret that ends in three asterisks, and keeps a prefix mask", () => {
     expect(redactSecrets("password=Zq9xK2mP7wL***")).toBe("password=***");
     expect(redactSecrets("token: abcdef123456***")).toBe("token: ***");
-    expect(redactSecrets("token=iwvr_***")).toBe("token=iwvr_***");
+    expect(redactSecrets("token=akw_***")).toBe("token=akw_***");
     expect(redactSecrets("token=sk-ant-***")).toBe("token=sk-ant-***");
     expect(redactSecrets("password=***")).toBe("password=***");
     expect(redactSecrets("url token:***@host")).toBe("url token:***@host");
@@ -578,7 +578,7 @@ describe("quoted values with a doubled quote, and secrets that end in the mask",
     for (const text of [
       "password='it''s secret'",
       "password=Zq9xK2mP7wL***",
-      "token=iwvr_abcDEF12",
+      "token=akw_abcDEF12",
     ]) {
       const once = redactSecrets(text);
       expect(redactSecrets(once)).toBe(once);

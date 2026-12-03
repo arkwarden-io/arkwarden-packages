@@ -52,7 +52,7 @@ describe("canonicalize", () => {
 
   it("survives a JSON round trip unchanged — the signer/verifier path", () => {
     const bundle = {
-      schema: "infraweaver-evidence/1",
+      schema: "arkwarden-evidence/1",
       subject: { repo: "acme/infra", commit: "deadbeef" },
       controls: [{ id: "A1.1", verdict: "fail" }],
       signature: null,
@@ -115,7 +115,7 @@ describe("canonicalize reads a value the way JSON.stringify does", () => {
 
   it("hashes a built object the same as its JSON round trip", () => {
     const built = {
-      schema: "infraweaver-evidence/1",
+      schema: "arkwarden-evidence/1",
       generated_at: new Date("2026-11-19T07:30:00Z"),
       controls: [{ id: "A1.1", checked: new Date("2026-11-18T00:00:00Z"), note: undefined }],
       url: new URL("https://example.com/a?b=1"),

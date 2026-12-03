@@ -30,20 +30,20 @@ describe("readEnv", () => {
 
 describe("readEnvDir / requireEnvDir", () => {
   // The env-var NAME is the parameter that replaced the branded
-  // INFRAWEAVER_TEMP_DIR constant; the messages below are the action's verbatim
+  // ARKWARDEN_TEMP_DIR constant; the messages below are the action's verbatim
   // strings, reproduced from the host-supplied name + hint.
-  const TEMP_DIR_ENV = "INFRAWEAVER_TEMP_DIR";
+  const TEMP_DIR_ENV = "ARKWARDEN_TEMP_DIR";
 
   it("returns the shared temp dir when set", () => {
-    vi.stubEnv(TEMP_DIR_ENV, "/tmp/infraweaver-abc");
-    expect(readEnvDir(TEMP_DIR_ENV)).toBe("/tmp/infraweaver-abc");
-    expect(requireEnvDir(TEMP_DIR_ENV)).toBe("/tmp/infraweaver-abc");
+    vi.stubEnv(TEMP_DIR_ENV, "/tmp/arkwarden-abc");
+    expect(readEnvDir(TEMP_DIR_ENV)).toBe("/tmp/arkwarden-abc");
+    expect(requireEnvDir(TEMP_DIR_ENV)).toBe("/tmp/arkwarden-abc");
   });
 
   it("readEnvDir is undefined when unset; requireEnvDir throws", () => {
     vi.stubEnv(TEMP_DIR_ENV, undefined);
     expect(readEnvDir(TEMP_DIR_ENV)).toBeUndefined();
-    expect(() => requireEnvDir(TEMP_DIR_ENV)).toThrow("INFRAWEAVER_TEMP_DIR not set");
+    expect(() => requireEnvDir(TEMP_DIR_ENV)).toThrow("ARKWARDEN_TEMP_DIR not set");
   });
 
   it("surfaces the caller context and host hint in its message", () => {
@@ -51,15 +51,15 @@ describe("readEnvDir / requireEnvDir", () => {
     expect(() =>
       requireEnvDir(TEMP_DIR_ENV, {
         context: "checkout_pr",
-        hint: "must run in infraweaver action context",
+        hint: "must run in arkwarden action context",
       }),
-    ).toThrow("INFRAWEAVER_TEMP_DIR not set - checkout_pr must run in infraweaver action context");
+    ).toThrow("ARKWARDEN_TEMP_DIR not set - checkout_pr must run in arkwarden action context");
   });
 
   it("falls back to the bare message when only one of context/hint is given", () => {
     vi.stubEnv(TEMP_DIR_ENV, undefined);
     expect(() => requireEnvDir(TEMP_DIR_ENV, { context: "checkout_pr" })).toThrow(
-      "INFRAWEAVER_TEMP_DIR not set",
+      "ARKWARDEN_TEMP_DIR not set",
     );
   });
 });

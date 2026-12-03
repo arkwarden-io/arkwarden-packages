@@ -14,7 +14,7 @@
  *     loudly, not silently emit unsigned.
  *
  * THIS MODULE NEVER READS THE ENVIRONMENT. The action's copy defaulted its
- * argument to `process.env.INFRAWEAVER_SIGNING_KEY` and named that variable in
+ * argument to `process.env.ARKWARDEN_SIGNING_KEY` and named that variable in
  * every error message. A shared package cannot own another product's env-var
  * name, so the caller reads the env and passes both the value and the name:
  *

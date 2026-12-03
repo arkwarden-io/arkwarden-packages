@@ -14,8 +14,8 @@ import { isCrosswalkTheme } from "@arkwarden-io/crosswalk/themes";
 
 ## Why this exists
 
-The registry lived twice — `infraweaver-action/src/mcp/frameworks.ts` and
-`infraweaver-ui/src/domain/crosswalk/pack.ts` — pinned from both sides by a
+The registry lived twice — `arkwarden-refactor/src/mcp/frameworks.ts` and
+`arkwarden-cloud/src/domain/crosswalk/pack.ts` — pinned from both sides by a
 committed `contracts/frameworks.json`. That fixture *detected* drift; one
 declaration prevents it.
 

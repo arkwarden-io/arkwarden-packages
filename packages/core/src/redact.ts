@@ -85,7 +85,7 @@ function escapeRegExp(value: string): string {
 }
 
 /**
- * Register a product's own token prefix (e.g. `"iwvr_"`) so tokens it mints are
+ * Register a product's own token prefix (e.g. `"akw_"`) so tokens it mints are
  * masked by shape as well as by literal value. Idempotent; call once at startup.
  * The prefix is escaped, so it is treated as a literal string, never a pattern.
  */
@@ -156,7 +156,7 @@ const KEY_START =
   /(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|(?<=[?&;])sig)(?:\\*["'`])?\s{0,8}[=:]\s{0,8}/gi;
 
 // A value that already carries a mask is left alone, which keeps the scheme-preserving masks
-// above (`token=iwvr_***`, `sk-ant-***`, `AIza***`, `token:***@host`) and makes the whole pass
+// above (`token=akw_***`, `sk-ant-***`, `AIza***`, `token:***@host`) and makes the whole pass
 // idempotent. The prefix of such a mask ends at a separator (or is Google's `AIza`), so a
 // secret that merely ends in `***` (`Zq9xK2mP7wL***`) is not mistaken for one.
 const ALREADY_MASKED = /^(?:[\w.-]{0,31}[_-]|AIza)?\*\*\*(?:@|$)/;

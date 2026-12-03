@@ -38,7 +38,7 @@ those uses.
 
 ## Seams
 
-What a consumer injects. Nothing here reads a product name or an `INFRAWEAVER_*` env var.
+What a consumer injects. Nothing here reads a product name or an `ARKWARDEN_*` env var.
 
 | Seam | Consumer supplies |
 |---|---|
@@ -74,7 +74,7 @@ Actions installs a logger that does not emit `::warning::` annotations.
 
 `gitAuth.ts`, `gitAuthServer.ts` and `progressComment.ts` landed here (the table above).
 `github.ts` · `token.ts` · `ghaCore.ts` · `prSummary.ts` · `body.ts` · `leapingComment.ts` ·
-`annotations.ts` remain in `infraweaver-action` **deliberately**, on the cut line decided up
+`annotations.ts` remain in `arkwarden-refactor` **deliberately**, on the cut line decided up
 front: comment **lifecycle and auth** move; comment **composition** — what the comment actually
 says — stays per-product.
 
