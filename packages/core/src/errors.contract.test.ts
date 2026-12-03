@@ -10,7 +10,7 @@ import { errorMessage, errorMessageOr } from "./errors.ts";
  * `contracts/error-message.json` used to hold this module and a MIRROR of it in the
  * Cloud (infraweaver-ui `src/utils/errors.ts`) in step, because the Cloud could not
  * depend on this package. That premise is gone: `infraweaver-ui` declares
- * `@infraweaver-io/core` and imports `errorMessage` from it, so there is one
+ * `@arkwarden-io/core` and imports `errorMessage` from it, so there is one
  * implementation and nothing to pin against.
  *
  * The fixture stays with an ordinary job — regression cases for this module.

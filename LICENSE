@@ -9,14 +9,14 @@ whether a package directory carries its own LICENSE file.
    Public License, version 3 or (at your option) any later version. The full
    text is in the LICENSE file of each package directory:
 
-     @infraweaver-io/attest
-     @infraweaver-io/ci
-     @infraweaver-io/core
-     @infraweaver-io/crosswalk
-     @infraweaver-io/models
-     @infraweaver-io/policy-spec
-     @infraweaver-io/report-contract
-     @infraweaver-io/sandbox
+     @arkwarden-io/attest
+     @arkwarden-io/ci
+     @arkwarden-io/core
+     @arkwarden-io/crosswalk
+     @arkwarden-io/models
+     @arkwarden-io/policy-spec
+     @arkwarden-io/report-contract
+     @arkwarden-io/sandbox
 
    These are the packages the Infraweaver GitHub Action and the Infraweaver
    MCP server depend on, and they are licensed under the same terms as the
@@ -45,7 +45,7 @@ whether a package directory carries its own LICENSE file.
 5. The evidence verifier
 
    The MIT-licensed evidence verifier is a separate product package. It
-   consumes the verifier core from @infraweaver-io/attest and ships under its
+   consumes the verifier core from @arkwarden-io/attest and ships under its
    own name and licence, which the copyright holder grants for that product
    under his own rights. Nothing in this repository is otherwise published
    under those terms.

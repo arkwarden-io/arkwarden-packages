@@ -11,28 +11,36 @@
   ],
   "packages": {
     "packages/core": {
-      "package-name": "@infraweaver-io/core"
+      "package-name": "@arkwarden-io/core",
+      "component": "core"
     },
     "packages/sandbox": {
-      "package-name": "@infraweaver-io/sandbox"
+      "package-name": "@arkwarden-io/sandbox",
+      "component": "sandbox"
     },
     "packages/ci": {
-      "package-name": "@infraweaver-io/ci"
+      "package-name": "@arkwarden-io/ci",
+      "component": "ci"
     },
     "packages/attest": {
-      "package-name": "@infraweaver-io/attest"
+      "package-name": "@arkwarden-io/attest",
+      "component": "attest"
     },
     "packages/models": {
-      "package-name": "@infraweaver-io/models"
+      "package-name": "@arkwarden-io/models",
+      "component": "models"
     },
     "packages/report-contract": {
-      "package-name": "@infraweaver-io/report-contract"
+      "package-name": "@arkwarden-io/report-contract",
+      "component": "report-contract"
     },
     "packages/crosswalk": {
-      "package-name": "@infraweaver-io/crosswalk"
+      "package-name": "@arkwarden-io/crosswalk",
+      "component": "crosswalk"
     },
     "packages/policy-spec": {
-      "package-name": "@infraweaver-io/policy-spec"
+      "package-name": "@arkwarden-io/policy-spec",
+      "component": "policy-spec"
     }
   },
   "release-type": "node",

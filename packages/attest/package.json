@@ -1,12 +1,12 @@
 {
-  "name": "@infraweaver-io/attest",
+  "name": "@arkwarden-io/attest",
   "version": "0.2.1",
   "description": "Attestation primitives: detached Ed25519 signing, Sigstore keyless signing, toolchain integrity gating, and the offline verifier core.",
   "license": "AGPL-3.0-or-later",
   "author": "Gabriel Ignat",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/infraweaver-io/infraweaver-packages.git",
+    "url": "git+https://github.com/arkwarden-io/infraweaver-packages.git",
     "directory": "packages/attest"
   },
   "publishConfig": {
@@ -55,43 +55,43 @@
   "exports": {
     "./package.json": "./package.json",
     "./eidas": {
-      "@infraweaver-io/source": "./src/eidas.ts",
+      "@arkwarden-io/source": "./src/eidas.ts",
       "types": "./dist/eidas.d.ts",
       "import": "./dist/eidas.js",
       "default": "./dist/eidas.js"
     },
     "./envelope": {
-      "@infraweaver-io/source": "./src/envelope.ts",
+      "@arkwarden-io/source": "./src/envelope.ts",
       "types": "./dist/envelope.d.ts",
       "import": "./dist/envelope.js",
       "default": "./dist/envelope.js"
     },
     "./keyless": {
-      "@infraweaver-io/source": "./src/keyless.ts",
+      "@arkwarden-io/source": "./src/keyless.ts",
       "types": "./dist/keyless.d.ts",
       "import": "./dist/keyless.js",
       "default": "./dist/keyless.js"
     },
     "./keylessOidc": {
-      "@infraweaver-io/source": "./src/keylessOidc.ts",
+      "@arkwarden-io/source": "./src/keylessOidc.ts",
       "types": "./dist/keylessOidc.d.ts",
       "import": "./dist/keylessOidc.js",
       "default": "./dist/keylessOidc.js"
     },
     "./signing": {
-      "@infraweaver-io/source": "./src/signing.ts",
+      "@arkwarden-io/source": "./src/signing.ts",
       "types": "./dist/signing.d.ts",
       "import": "./dist/signing.js",
       "default": "./dist/signing.js"
     },
     "./toolchainIntegrity": {
-      "@infraweaver-io/source": "./src/toolchainIntegrity.ts",
+      "@arkwarden-io/source": "./src/toolchainIntegrity.ts",
       "types": "./dist/toolchainIntegrity.d.ts",
       "import": "./dist/toolchainIntegrity.js",
       "default": "./dist/toolchainIntegrity.js"
     },
     "./verifyEvidence": {
-      "@infraweaver-io/source": "./src/verifyEvidence.ts",
+      "@arkwarden-io/source": "./src/verifyEvidence.ts",
       "types": "./dist/verifyEvidence.d.ts",
       "import": "./dist/verifyEvidence.js",
       "default": "./dist/verifyEvidence.js"
@@ -106,7 +106,7 @@
     "build": "tsc -p tsconfig.build.json"
   },
   "dependencies": {
-    "@infraweaver-io/core": "workspace:^",
+    "@arkwarden-io/core": "workspace:^",
     "@sigstore/bundle": "^5.0.0",
     "@sigstore/sign": "^5.1.0"
   },

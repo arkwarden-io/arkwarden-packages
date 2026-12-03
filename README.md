@@ -2,7 +2,7 @@
 
 # infraweaver-packages
 
-Shared packages under the `@infraweaver-io` scope, hosted on **GitHub Packages**. The
+Shared packages under the `@arkwarden-io` scope, hosted on **GitHub Packages**. The
 consumer-side reference — which Action modules moved, which deliberately did not, and the seams a
 second consumer programs against — is [`docs/SHARED-PACKAGES.md`](../docs/SHARED-PACKAGES.md)
 (workspace-level, private).
@@ -20,19 +20,19 @@ plan, a mode verb, or a compliance framework stays in the product. Where a modul
 ## Packages
 
 All eight are live, `"license": "AGPL-3.0-or-later"` with `publishConfig.access: "restricted"` (see [Licensing](#licensing)). Versions
-are the latest published to GitHub Packages (`npm view @infraweaver-io/<name> version`, 2026-11-19);
+are the latest published to GitHub Packages (`npm view @arkwarden-io/<name> version`, 2026-11-19);
 release-please moves them, so treat this column as a snapshot.
 
 | Package | Published | Contents |
 |---|---|---|
-| [`@infraweaver-io/core`](packages/core) | 0.1.5 | injectable logger · secret redaction · env filtering · retry · timers · time parsing · package-manager resolution |
-| [`@infraweaver-io/sandbox`](packages/sandbox) | 0.1.8 | bounded `spawn` · activity timeout · process-group kill · signal teardown · `$` shell primitive · workspace path confinement · glob matcher · native-FS denies · write-gate source · write-policy publish |
-| [`@infraweaver-io/ci`](packages/ci) | 0.1.8 | `diffCoverage` · incremental `rangeDiff` · ASKPASS git auth server · `$git` · progress-comment lifecycle |
-| [`@infraweaver-io/attest`](packages/attest) | 0.1.7 | Ed25519 signing · Sigstore keyless · toolchain-integrity gate · verifier core · evidence envelope (provenance / subject / always-present suppressions) · eIDAS seal declaration |
-| [`@infraweaver-io/models`](packages/models) | 0.1.7 | model catalog (providers · aliases · slug/env resolution) · cost & token quotas · usage record |
-| [`@infraweaver-io/crosswalk`](packages/crosswalk) | 1.2.0 | the compliance-crosswalk vocabulary — framework registry with machine-enforced licence, the 12 themes, the NIST 800-53 hub layer |
-| [`@infraweaver-io/policy-spec`](packages/policy-spec) | 1.2.0 | the authored-policy rule spec — validate, evaluate against planned values, self-test |
-| [`@infraweaver-io/report-contract`](packages/report-contract) | 0.1.5 | the Action ⇄ Cloud ⇄ MCP report wire — contract types, enums, limits |
+| [`@arkwarden-io/core`](packages/core) | 0.1.5 | injectable logger · secret redaction · env filtering · retry · timers · time parsing · package-manager resolution |
+| [`@arkwarden-io/sandbox`](packages/sandbox) | 0.1.8 | bounded `spawn` · activity timeout · process-group kill · signal teardown · `$` shell primitive · workspace path confinement · glob matcher · native-FS denies · write-gate source · write-policy publish |
+| [`@arkwarden-io/ci`](packages/ci) | 0.1.8 | `diffCoverage` · incremental `rangeDiff` · ASKPASS git auth server · `$git` · progress-comment lifecycle |
+| [`@arkwarden-io/attest`](packages/attest) | 0.1.7 | Ed25519 signing · Sigstore keyless · toolchain-integrity gate · verifier core · evidence envelope (provenance / subject / always-present suppressions) · eIDAS seal declaration |
+| [`@arkwarden-io/models`](packages/models) | 0.1.7 | model catalog (providers · aliases · slug/env resolution) · cost & token quotas · usage record |
+| [`@arkwarden-io/crosswalk`](packages/crosswalk) | 1.2.0 | the compliance-crosswalk vocabulary — framework registry with machine-enforced licence, the 12 themes, the NIST 800-53 hub layer |
+| [`@arkwarden-io/policy-spec`](packages/policy-spec) | 1.2.0 | the authored-policy rule spec — validate, evaluate against planned values, self-test |
+| [`@arkwarden-io/report-contract`](packages/report-contract) | 0.1.5 | the Action ⇄ Cloud ⇄ MCP report wire — contract types, enums, limits |
 
 `core → sandbox → ci` is the dependency chain; `attest` takes only `core` (for `errorMessage`),
 `models` takes nothing, and `policy-spec` takes `crosswalk` (themes) and `report-contract`
@@ -135,12 +135,12 @@ and both are deliberate:
   dependency's files into the consumer's program, outside its `rootDir`, and the emit fails
   (TS6059). Builds resolve through `node_modules` to the dependency's `dist`, which
   `pnpm -r run build` has already produced because it runs in topological order.
-- `resolve.alias` in **`vitest.config.ts`** — not the `@infraweaver-io/source` export condition the
+- `resolve.alias` in **`vitest.config.ts`** — not the `@arkwarden-io/source` export condition the
   manifests declare. That condition is real and works for bundlers and for
-  `node --conditions=@infraweaver-io/source`, but Vitest externalizes workspace-linked dependencies
+  `node --conditions=@arkwarden-io/source`, but Vitest externalizes workspace-linked dependencies
   and hands them to Node's resolver, which never sees `resolve.conditions`.
 
-Emit is unaffected either way: the emitted specifier stays `@infraweaver-io/core` and resolves
+Emit is unaffected either way: the emitted specifier stays `@arkwarden-io/core` and resolves
 through `node_modules` at the consumer.
 
 TypeScript 7 note: `baseUrl` has been **removed**, so `paths` targets are relative to the config
@@ -190,7 +190,7 @@ cosmetic and a later rename touches only consumers.
   released package with `GITHUB_TOKEN` and `permissions: packages: write`. No npm account is
   involved. Never hand-edit a `version`, a `CHANGELOG.md`, or `.release-please-manifest.json`.
 - **Consume in CI** — the consumer repo carries an `.npmrc` with
-  `@infraweaver-io:registry=https://npm.pkg.github.com` plus
+  `@arkwarden-io:registry=https://npm.pkg.github.com` plus
   `//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}`, and sets
   `NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}` in the workflow. Each private package must grant
   read access to each consuming repo once (package settings → repository access).
@@ -205,9 +205,9 @@ cosmetic and a later rename touches only consumers.
 **Import by per-module subpath, not the barrel:**
 
 ```ts
-import { retry } from "@infraweaver-io/core/retry";
-import { $ } from "@infraweaver-io/sandbox/shell";
-import { spawn } from "@infraweaver-io/sandbox/subprocess";
+import { retry } from "@arkwarden-io/core/retry";
+import { $ } from "@arkwarden-io/sandbox/shell";
+import { spawn } from "@arkwarden-io/sandbox/subprocess";
 ```
 
 There is **no `.` barrel** — the eight `src/index.ts` barrels and their `"."` export entries were
@@ -216,22 +216,22 @@ resolution, which enforces the rule. The original reason stands too: `vi.mock` n
 a test file mocking two sandbox modules through a barrel collides on a single specifier and the
 second factory silently wins, and a partial factory over a barrel blanks out every other export
 for the graph under test. Subpaths keep mocking as precise as it is against local files. Each package lists its public modules one by one in `exports`, each mapped to `dist/<name>.js`
-(source under the `@infraweaver-io/source` condition). A module in `src/` that is not listed is
+(source under the `@arkwarden-io/source` condition). A module in `src/` that is not listed is
 private, and `test/exports.contract.test.ts` fails until a new one is either listed or named there
 as internal. `src/` is not published, so each manifest repeats the map in `publishConfig.exports` without that
 condition and pnpm swaps it in at pack time; `test/exports.contract.test.ts` keeps the two in step.
 
 **Do not re-export a package module from a local file just to rename it.** A file whose only content
-is `export { x } from "@infraweaver-io/core/x"` hides which dependency a module really has and gives
+is `export { x } from "@arkwarden-io/core/x"` hides which dependency a module really has and gives
 shared behaviour a second place to drift into. A local module is warranted only when it BINDS
 something — a brand constant or an injected dependency.
 
 **Install the seams once at host startup:**
 
 ```ts
-import { setLogger } from "@infraweaver-io/core/logger";
-import { registerTokenPrefix } from "@infraweaver-io/core/redact";
-import { setOidcTokenFetcher } from "@infraweaver-io/attest/keylessOidc";
+import { setLogger } from "@arkwarden-io/core/logger";
+import { registerTokenPrefix } from "@arkwarden-io/core/redact";
+import { setOidcTokenFetcher } from "@arkwarden-io/attest/keylessOidc";
 import { TOKEN_PREFIX } from "#app/brand";
 import { log } from "#app/utils/log";
 

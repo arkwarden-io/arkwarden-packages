@@ -15,12 +15,12 @@ import { execFileSync, execSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, readlinkSync, realpathSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
-import { errorMessage } from "@infraweaver-io/core/errors";
-import { log } from "@infraweaver-io/core/logger";
-import { redactSecrets } from "@infraweaver-io/core/redact";
-import { filterEnv } from "@infraweaver-io/core/secrets";
-import { $, GIT_CONFIG_ISOLATION_ENV, gitRepositoryRoot } from "@infraweaver-io/sandbox/shell";
-import { spawn } from "@infraweaver-io/sandbox/subprocess";
+import { errorMessage } from "@arkwarden-io/core/errors";
+import { log } from "@arkwarden-io/core/logger";
+import { redactSecrets } from "@arkwarden-io/core/redact";
+import { filterEnv } from "@arkwarden-io/core/secrets";
+import { $, GIT_CONFIG_ISOLATION_ENV, gitRepositoryRoot } from "@arkwarden-io/sandbox/shell";
+import { spawn } from "@arkwarden-io/sandbox/subprocess";
 import { defaultGitHost, type GitAuthServer } from "./gitAuthServer.ts";
 
 type SafeGitSubcommand = "fetch" | "push";

@@ -1,4 +1,4 @@
-# Releasing @infraweaver-io/* packages
+# Releasing @arkwarden-io/* packages
 
 How the eight packages (`core`, `sandbox`, `ci`, `attest`, `models`, `crosswalk`,
 `policy-spec`, `report-contract`) get
@@ -87,7 +87,7 @@ only credential involved.
 ## The shared release-automation PAT
 
 One fine-grained PAT backs both secrets here plus the Action repo's
-`RELEASE_PLEASE_TOKEN`. Scopes: resource owner `infraweaver-io`; repositories
+`RELEASE_PLEASE_TOKEN`. Scopes: resource owner `arkwarden-io`; repositories
 `infraweaver-action` + `infraweaver-packages`; permissions Contents R/W,
 Pull requests R/W, Workflows R/W, Actions R/W. Rationale, rotation steps and
 the `GITHUB_TOKEN` head-commit limitation it works around:
@@ -99,7 +99,7 @@ Re-runs the publish matrix for already-tagged versions when the automated path
 was interrupted:
 
 ```sh
-gh workflow run release.yml --repo infraweaver-io/infraweaver-packages \
+gh workflow run release.yml --repo arkwarden-io/infraweaver-packages \
   -f 'paths=["packages/core","packages/models"]'
 ```
 
@@ -120,7 +120,7 @@ PowerShell, pipe JSON via stdin to `gh workflow run --json` instead.
   PATs):
 
   ```ini
-  @infraweaver-io:registry=https://npm.pkg.github.com
+  @arkwarden-io:registry=https://npm.pkg.github.com
   //npm.pkg.github.com/:_authToken=<classic PAT>
   ```
 

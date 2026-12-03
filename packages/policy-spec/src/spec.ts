@@ -27,8 +27,8 @@
  * speaks.
  */
 import { createContext, Script } from "node:vm";
-import { CROSSWALK_THEMES, isCrosswalkTheme } from "@infraweaver-io/crosswalk/themes";
-import { SEVERITIES, type Severity } from "@infraweaver-io/report-contract/enums";
+import { CROSSWALK_THEMES, isCrosswalkTheme } from "@arkwarden-io/crosswalk/themes";
+import { SEVERITIES, type Severity } from "@arkwarden-io/report-contract/enums";
 import { POLICY_OPERATORS, type PolicyOperator } from "./operators.ts";
 
 // The operator vocabulary lives in `./operators`, which imports nothing, so a client bundle can

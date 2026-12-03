@@ -1,12 +1,12 @@
 {
-  "name": "@infraweaver-io/ci",
+  "name": "@arkwarden-io/ci",
   "version": "0.2.1",
   "description": "CI primitives: incremental range-diff between PR versions, and diff read-coverage tracking.",
   "license": "AGPL-3.0-or-later",
   "author": "Gabriel Ignat",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/infraweaver-io/infraweaver-packages.git",
+    "url": "git+https://github.com/arkwarden-io/infraweaver-packages.git",
     "directory": "packages/ci"
   },
   "publishConfig": {
@@ -45,31 +45,31 @@
   "exports": {
     "./package.json": "./package.json",
     "./diffCoverage": {
-      "@infraweaver-io/source": "./src/diffCoverage.ts",
+      "@arkwarden-io/source": "./src/diffCoverage.ts",
       "types": "./dist/diffCoverage.d.ts",
       "import": "./dist/diffCoverage.js",
       "default": "./dist/diffCoverage.js"
     },
     "./gitAuth": {
-      "@infraweaver-io/source": "./src/gitAuth.ts",
+      "@arkwarden-io/source": "./src/gitAuth.ts",
       "types": "./dist/gitAuth.d.ts",
       "import": "./dist/gitAuth.js",
       "default": "./dist/gitAuth.js"
     },
     "./gitAuthServer": {
-      "@infraweaver-io/source": "./src/gitAuthServer.ts",
+      "@arkwarden-io/source": "./src/gitAuthServer.ts",
       "types": "./dist/gitAuthServer.d.ts",
       "import": "./dist/gitAuthServer.js",
       "default": "./dist/gitAuthServer.js"
     },
     "./progressComment": {
-      "@infraweaver-io/source": "./src/progressComment.ts",
+      "@arkwarden-io/source": "./src/progressComment.ts",
       "types": "./dist/progressComment.d.ts",
       "import": "./dist/progressComment.js",
       "default": "./dist/progressComment.js"
     },
     "./rangeDiff": {
-      "@infraweaver-io/source": "./src/rangeDiff.ts",
+      "@arkwarden-io/source": "./src/rangeDiff.ts",
       "types": "./dist/rangeDiff.d.ts",
       "import": "./dist/rangeDiff.js",
       "default": "./dist/rangeDiff.js"
@@ -84,8 +84,8 @@
     "build": "tsc -p tsconfig.build.json"
   },
   "dependencies": {
-    "@infraweaver-io/core": "workspace:^",
-    "@infraweaver-io/sandbox": "workspace:^"
+    "@arkwarden-io/core": "workspace:^",
+    "@arkwarden-io/sandbox": "workspace:^"
   },
   "engines": {
     "node": ">=24"

@@ -1,12 +1,12 @@
 {
-  "name": "@infraweaver-io/models",
+  "name": "@arkwarden-io/models",
   "version": "0.2.1",
   "description": "Model catalog (providers, aliases, slug and env-var resolution) plus client-side cost/token quotas and usage accounting.",
   "license": "AGPL-3.0-or-later",
   "author": "Gabriel Ignat",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/infraweaver-io/infraweaver-packages.git",
+    "url": "git+https://github.com/arkwarden-io/infraweaver-packages.git",
     "directory": "packages/models"
   },
   "publishConfig": {
@@ -40,25 +40,25 @@
   "exports": {
     "./package.json": "./package.json",
     "./catalog": {
-      "@infraweaver-io/source": "./src/catalog.ts",
+      "@arkwarden-io/source": "./src/catalog.ts",
       "types": "./dist/catalog.d.ts",
       "import": "./dist/catalog.js",
       "default": "./dist/catalog.js"
     },
     "./costQuota": {
-      "@infraweaver-io/source": "./src/costQuota.ts",
+      "@arkwarden-io/source": "./src/costQuota.ts",
       "types": "./dist/costQuota.d.ts",
       "import": "./dist/costQuota.js",
       "default": "./dist/costQuota.js"
     },
     "./tokenQuota": {
-      "@infraweaver-io/source": "./src/tokenQuota.ts",
+      "@arkwarden-io/source": "./src/tokenQuota.ts",
       "types": "./dist/tokenQuota.d.ts",
       "import": "./dist/tokenQuota.js",
       "default": "./dist/tokenQuota.js"
     },
     "./usage": {
-      "@infraweaver-io/source": "./src/usage.ts",
+      "@arkwarden-io/source": "./src/usage.ts",
       "types": "./dist/usage.d.ts",
       "import": "./dist/usage.js",
       "default": "./dist/usage.js"

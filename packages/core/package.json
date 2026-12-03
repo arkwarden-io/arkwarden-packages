@@ -1,12 +1,12 @@
 {
-  "name": "@infraweaver-io/core",
+  "name": "@arkwarden-io/core",
   "version": "0.2.1",
   "description": "Shared utilities: injectable logger, secret redaction, env filtering, retry, timers, time parsing.",
   "license": "AGPL-3.0-or-later",
   "author": "Gabriel Ignat",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/infraweaver-io/infraweaver-packages.git",
+    "url": "git+https://github.com/arkwarden-io/infraweaver-packages.git",
     "directory": "packages/core"
   },
   "publishConfig": {
@@ -85,79 +85,79 @@
   "exports": {
     "./package.json": "./package.json",
     "./contentHash": {
-      "@infraweaver-io/source": "./src/contentHash.ts",
+      "@arkwarden-io/source": "./src/contentHash.ts",
       "types": "./dist/contentHash.d.ts",
       "import": "./dist/contentHash.js",
       "default": "./dist/contentHash.js"
     },
     "./env": {
-      "@infraweaver-io/source": "./src/env.ts",
+      "@arkwarden-io/source": "./src/env.ts",
       "types": "./dist/env.d.ts",
       "import": "./dist/env.js",
       "default": "./dist/env.js"
     },
     "./errorCases": {
-      "@infraweaver-io/source": "./src/errorCases.ts",
+      "@arkwarden-io/source": "./src/errorCases.ts",
       "types": "./dist/errorCases.d.ts",
       "import": "./dist/errorCases.js",
       "default": "./dist/errorCases.js"
     },
     "./errors": {
-      "@infraweaver-io/source": "./src/errors.ts",
+      "@arkwarden-io/source": "./src/errors.ts",
       "types": "./dist/errors.d.ts",
       "import": "./dist/errors.js",
       "default": "./dist/errors.js"
     },
     "./logger": {
-      "@infraweaver-io/source": "./src/logger.ts",
+      "@arkwarden-io/source": "./src/logger.ts",
       "types": "./dist/logger.d.ts",
       "import": "./dist/logger.js",
       "default": "./dist/logger.js"
     },
     "./normalizeEnv": {
-      "@infraweaver-io/source": "./src/normalizeEnv.ts",
+      "@arkwarden-io/source": "./src/normalizeEnv.ts",
       "types": "./dist/normalizeEnv.d.ts",
       "import": "./dist/normalizeEnv.js",
       "default": "./dist/normalizeEnv.js"
     },
     "./packageManager": {
-      "@infraweaver-io/source": "./src/packageManager.ts",
+      "@arkwarden-io/source": "./src/packageManager.ts",
       "types": "./dist/packageManager.d.ts",
       "import": "./dist/packageManager.js",
       "default": "./dist/packageManager.js"
     },
     "./redact": {
-      "@infraweaver-io/source": "./src/redact.ts",
+      "@arkwarden-io/source": "./src/redact.ts",
       "types": "./dist/redact.d.ts",
       "import": "./dist/redact.js",
       "default": "./dist/redact.js"
     },
     "./retry": {
-      "@infraweaver-io/source": "./src/retry.ts",
+      "@arkwarden-io/source": "./src/retry.ts",
       "types": "./dist/retry.d.ts",
       "import": "./dist/retry.js",
       "default": "./dist/retry.js"
     },
     "./secrets": {
-      "@infraweaver-io/source": "./src/secrets.ts",
+      "@arkwarden-io/source": "./src/secrets.ts",
       "types": "./dist/secrets.d.ts",
       "import": "./dist/secrets.js",
       "default": "./dist/secrets.js"
     },
     "./time": {
-      "@infraweaver-io/source": "./src/time.ts",
+      "@arkwarden-io/source": "./src/time.ts",
       "types": "./dist/time.d.ts",
       "import": "./dist/time.js",
       "default": "./dist/time.js"
     },
     "./timer": {
-      "@infraweaver-io/source": "./src/timer.ts",
+      "@arkwarden-io/source": "./src/timer.ts",
       "types": "./dist/timer.d.ts",
       "import": "./dist/timer.js",
       "default": "./dist/timer.js"
     },
     "./version": {
-      "@infraweaver-io/source": "./src/version.ts",
+      "@arkwarden-io/source": "./src/version.ts",
       "types": "./dist/version.d.ts",
       "import": "./dist/version.js",
       "default": "./dist/version.js"

@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { _resetRegisteredSecrets, registerSecret } from "@infraweaver-io/core/redact";
+import { _resetRegisteredSecrets, registerSecret } from "@arkwarden-io/core/redact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   $,

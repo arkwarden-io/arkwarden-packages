@@ -8,7 +8,7 @@ import { log } from "./logger.ts";
 /**
  * The subprocess seam.
  *
- * `core` must not depend on `@infraweaver-io/sandbox` — sandbox depends on core
+ * `core` must not depend on `@arkwarden-io/sandbox` — sandbox depends on core
  * for its logger, and a cycle between them would be unbuildable. So the runner
  * is injected. The shape is a structural subset of `sandbox`'s `spawn`, so
  * passing `spawn` directly type-checks with no adapter.
@@ -239,7 +239,7 @@ export interface EnsurePackageManagerParams {
   /** directory to install the corepack shim into (see `packageManagerBinDir`).
    * prepended to PATH so the pinned binary resolves by name. */
   binDir: string;
-  /** the subprocess runner — pass `spawn` from `@infraweaver-io/sandbox`. */
+  /** the subprocess runner — pass `spawn` from `@arkwarden-io/sandbox`. */
   run: ProcessRunner;
 }
 

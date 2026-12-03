@@ -21,7 +21,7 @@
  * parameters here rather than constants.
  */
 import { readFileSync } from "node:fs";
-import { errorMessage } from "@infraweaver-io/core/errors";
+import { errorMessage } from "@arkwarden-io/core/errors";
 import { publicKeyFingerprint, verifyBytes } from "./signing.ts";
 
 export interface VerifyEvidenceCliParams {

@@ -1,5 +1,5 @@
 {
-  "name": "@infraweaver-io/packages",
+  "name": "@arkwarden-io/packages",
   "version": "0.0.0",
   "private": true,
   "description": "Internal shared packages consumed by infraweaver-action and its sibling products. Published to GitHub Packages.",
@@ -7,7 +7,7 @@
   "author": "Gabriel Ignat",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/infraweaver-io/infraweaver-packages.git"
+    "url": "git+https://github.com/arkwarden-io/infraweaver-packages.git"
   },
   "type": "module",
   "scripts": {

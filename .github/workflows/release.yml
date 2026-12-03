@@ -130,7 +130,7 @@ jobs:
           # Writes the auth line for the GitHub Packages registry into the
           # runner's .npmrc; GITHUB_TOKEN below is the only credential involved.
           registry-url: https://npm.pkg.github.com
-          scope: "@infraweaver-io"
+          scope: "@arkwarden-io"
 
       - run: pnpm install --frozen-lockfile
 
@@ -153,7 +153,7 @@ jobs:
   # Action repo's "Catalog drift" workflow (free — public APIs, no model spend).
   #
   # Requires ACTION_REPO_DISPATCH_TOKEN: a fine-grained PAT with `actions:write`
-  # on infraweaver-io/infraweaver-action (GITHUB_TOKEN cannot cross repos).
+  # on arkwarden-io/infraweaver-action (GITHUB_TOKEN cannot cross repos).
   # Without the secret this job logs and exits 0 — a missing optional wire must
   # not fail a release.
   dispatch-catalog-drift:
@@ -178,5 +178,5 @@ jobs:
             -X POST \
             -H "Authorization: Bearer $TOKEN" \
             -H "Accept: application/vnd.github+json" \
-            https://api.github.com/repos/infraweaver-io/infraweaver-action/actions/workflows/catalog.yml/dispatches \
+            https://api.github.com/repos/arkwarden-io/infraweaver-action/actions/workflows/catalog.yml/dispatches \
             -d '{"ref":"main"}'

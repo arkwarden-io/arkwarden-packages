@@ -1,6 +1,6 @@
 <!-- markdownlint-disable MD013 MD060 -->
 
-# `@infraweaver-io/sandbox`
+# `@arkwarden-io/sandbox`
 
 Process supervision (`spawn`, the `$` shell primitive) and the agent-guardrail primitives (path
 confinement, the glob matcher, native-FS denies, the write gate).
@@ -41,9 +41,9 @@ The load-bearing behaviours, all covered by tests that moved with the code:
 - **Signal-killed children are failures.** `(code=null, signal=SIGKILL)` resolves as exit 1 with
   the signal named in stderr, never as a silent success.
 - **`$` filters the child env by default.** Secret-bearing names never reach a subprocess unless
-  explicitly opted back in — see `resolveEnv` in `@infraweaver-io/core`.
+  explicitly opted back in — see `resolveEnv` in `@arkwarden-io/core`.
 
-Logging goes through `@infraweaver-io/core`'s injectable `log`. Install your logger with
+Logging goes through `@arkwarden-io/core`'s injectable `log`. Install your logger with
 `setLogger` before spawning anything, or this package stays quiet.
 
 ## Step 6 status — the guardrails EXTRACTED, except the harness-bound pair
@@ -63,7 +63,7 @@ product allows — is passed in by the caller. The harness-bound pair above stay
 
 ## Breaking changes in the next release
 
-These changes were committed as `fix` or `feat` and break callers; they ship together in the next release of `@infraweaver-io/sandbox`.
+These changes were committed as `fix` or `feat` and break callers; they ship together in the next release of `@arkwarden-io/sandbox`.
 
 - `DEFAULT_ACTIVITY_TIMEOUT_MS` is `0` (it was `300000`). A `spawn()` call that passes no `activityTimeout` no longer has an idle bound, so give it `activityTimeout` or a wall-clock `timeout`; code that imports the constant as a number to compute a budget now gets `0`.
 - `$` throws on `ETIMEDOUT` and `ENOBUFS` even when `onError` is given (`onError` runs first, then the call throws). It used to return the empty or truncated output, which callers could mistake for a result.

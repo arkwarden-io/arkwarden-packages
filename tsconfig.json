@@ -18,14 +18,14 @@
     // No `baseUrl`: TypeScript 7 removed it, so these targets are relative to
     // this file.
     "paths": {
-      "@infraweaver-io/attest/*": ["./packages/attest/src/*.ts"],
-      "@infraweaver-io/ci/*": ["./packages/ci/src/*.ts"],
-      "@infraweaver-io/core/*": ["./packages/core/src/*.ts"],
-      "@infraweaver-io/crosswalk/*": ["./packages/crosswalk/src/*.ts"],
-      "@infraweaver-io/models/*": ["./packages/models/src/*.ts"],
-      "@infraweaver-io/policy-spec/*": ["./packages/policy-spec/src/*.ts"],
-      "@infraweaver-io/report-contract/*": ["./packages/report-contract/src/*.ts"],
-      "@infraweaver-io/sandbox/*": ["./packages/sandbox/src/*.ts"]
+      "@arkwarden-io/attest/*": ["./packages/attest/src/*.ts"],
+      "@arkwarden-io/ci/*": ["./packages/ci/src/*.ts"],
+      "@arkwarden-io/core/*": ["./packages/core/src/*.ts"],
+      "@arkwarden-io/crosswalk/*": ["./packages/crosswalk/src/*.ts"],
+      "@arkwarden-io/models/*": ["./packages/models/src/*.ts"],
+      "@arkwarden-io/policy-spec/*": ["./packages/policy-spec/src/*.ts"],
+      "@arkwarden-io/report-contract/*": ["./packages/report-contract/src/*.ts"],
+      "@arkwarden-io/sandbox/*": ["./packages/sandbox/src/*.ts"]
     }
   },
   "include": ["packages/*/src/**/*.ts", "scripts/**/*.ts", "test/**/*.ts", "*.ts"],

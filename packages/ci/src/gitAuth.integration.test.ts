@@ -4,7 +4,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { gitExec } from "@infraweaver-io/sandbox/shell";
+import { gitExec } from "@arkwarden-io/sandbox/shell";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { $git, resolveGit, setGitAuthServer } from "./gitAuth.ts";
 import { type GitAuthServer, startGitAuthServer } from "./gitAuthServer.ts";

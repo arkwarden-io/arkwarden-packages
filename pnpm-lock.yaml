@@ -44,7 +44,7 @@ importers:
 
   packages/attest:
     dependencies:
-      '@infraweaver-io/core':
+      '@arkwarden-io/core':
         specifier: workspace:^
         version: link:../core
       '@sigstore/bundle':
@@ -56,10 +56,10 @@ importers:
 
   packages/ci:
     dependencies:
-      '@infraweaver-io/core':
+      '@arkwarden-io/core':
         specifier: workspace:^
         version: link:../core
-      '@infraweaver-io/sandbox':
+      '@arkwarden-io/sandbox':
         specifier: workspace:^
         version: link:../sandbox
 
@@ -79,10 +79,10 @@ importers:
 
   packages/policy-spec:
     dependencies:
-      '@infraweaver-io/crosswalk':
+      '@arkwarden-io/crosswalk':
         specifier: workspace:^
         version: link:../crosswalk
-      '@infraweaver-io/report-contract':
+      '@arkwarden-io/report-contract':
         specifier: workspace:^
         version: link:../report-contract
 
@@ -90,7 +90,7 @@ importers:
 
   packages/sandbox:
     dependencies:
-      '@infraweaver-io/core':
+      '@arkwarden-io/core':
         specifier: workspace:^
         version: link:../core
 

@@ -1,12 +1,12 @@
 {
-  "name": "@infraweaver-io/policy-spec",
+  "name": "@arkwarden-io/policy-spec",
   "version": "2.0.1",
   "description": "The authored-policy rule spec shared by the Action and the Cloud: validate, evaluate against planned values, and self-test a rule so a vacuously-satisfied policy cannot be saved or emitted.",
   "license": "AGPL-3.0-or-later",
   "author": "Gabriel Ignat",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/infraweaver-io/infraweaver-packages.git",
+    "url": "git+https://github.com/arkwarden-io/infraweaver-packages.git",
     "directory": "packages/policy-spec"
   },
   "publishConfig": {
@@ -30,13 +30,13 @@
   "exports": {
     "./package.json": "./package.json",
     "./operators": {
-      "@infraweaver-io/source": "./src/operators.ts",
+      "@arkwarden-io/source": "./src/operators.ts",
       "types": "./dist/operators.d.ts",
       "import": "./dist/operators.js",
       "default": "./dist/operators.js"
     },
     "./spec": {
-      "@infraweaver-io/source": "./src/spec.ts",
+      "@arkwarden-io/source": "./src/spec.ts",
       "types": "./dist/spec.d.ts",
       "import": "./dist/spec.js",
       "default": "./dist/spec.js"
@@ -54,7 +54,7 @@
     "node": ">=24"
   },
   "dependencies": {
-    "@infraweaver-io/crosswalk": "workspace:^",
-    "@infraweaver-io/report-contract": "workspace:^"
+    "@arkwarden-io/crosswalk": "workspace:^",
+    "@arkwarden-io/report-contract": "workspace:^"
   }
 }

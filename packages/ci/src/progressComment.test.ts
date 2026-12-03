@@ -12,7 +12,7 @@
  * for. The octokit shape is structural precisely so it can be stubbed, so the
  * fakes below are the intended seam rather than a workaround.
  */
-import { setLogger, silentLogger } from "@infraweaver-io/core/logger";
+import { setLogger, silentLogger } from "@arkwarden-io/core/logger";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createProgressComment,

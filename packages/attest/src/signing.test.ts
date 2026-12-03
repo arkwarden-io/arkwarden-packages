@@ -1,5 +1,5 @@
 import { createSign, generateKeyPairSync } from "node:crypto";
-import { isSensitiveEnvName } from "@infraweaver-io/core/secrets";
+import { isSensitiveEnvName } from "@arkwarden-io/core/secrets";
 import { describe, expect, it } from "vitest";
 import {
   loadSigningKey,
@@ -114,7 +114,7 @@ describe("signatureMetadata", () => {
 describe("secret hygiene", () => {
   it("the signing key env name is caught by the sensitive-name redaction", () => {
     // _KEY suffix ⇒ redacted from logs and stripped from every subprocess env
-    // by the default-deny filter in @infraweaver-io/core. This package never
+    // by the default-deny filter in @arkwarden-io/core. This package never
     // reads the env, so the contract it must uphold is that any name a host
     // picks for the key stays maskable — hence the suffix convention.
     expect(isSensitiveEnvName(SIGNING_KEY_ENV)).toBe(true);

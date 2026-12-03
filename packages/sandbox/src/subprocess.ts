@@ -1,8 +1,8 @@
 import { type ChildProcess, spawn as nodeSpawn } from "node:child_process";
 import { performance } from "node:perf_hooks";
 import { StringDecoder } from "node:string_decoder";
-import { errorMessage } from "@infraweaver-io/core/errors";
-import { log } from "@infraweaver-io/core/logger";
+import { errorMessage } from "@arkwarden-io/core/errors";
+import { log } from "@arkwarden-io/core/logger";
 import { DEFAULT_ACTIVITY_CHECK_INTERVAL_MS, DEFAULT_ACTIVITY_TIMEOUT_MS } from "./activity.ts";
 import { onExitSignal } from "./exitHandler.ts";
 

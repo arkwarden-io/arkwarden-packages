@@ -18,7 +18,7 @@ import { randomUUID } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
-import { log } from "@infraweaver-io/core/logger";
+import { log } from "@arkwarden-io/core/logger";
 
 type CodeState = "active" | "revoked";
 

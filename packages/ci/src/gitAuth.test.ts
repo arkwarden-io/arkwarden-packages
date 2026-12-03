@@ -29,16 +29,16 @@ vi.mock("node:fs", async (importOriginal) => ({
   unlinkSync: (...args: unknown[]) => unlinkSyncMock(...args),
 }));
 
-vi.mock("@infraweaver-io/sandbox/subprocess", () => ({
+vi.mock("@arkwarden-io/sandbox/subprocess", () => ({
   spawn: (params: unknown) => spawnMock(params),
 }));
 
-vi.mock("@infraweaver-io/sandbox/shell", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@infraweaver-io/sandbox/shell")>()),
+vi.mock("@arkwarden-io/sandbox/shell", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@arkwarden-io/sandbox/shell")>()),
   $: (...args: unknown[]) => shellMock(...args),
 }));
 
-vi.mock("@infraweaver-io/core/secrets", () => ({
+vi.mock("@arkwarden-io/core/secrets", () => ({
   filterEnv: () => ({ PATH: "/usr/bin" }),
 }));
 

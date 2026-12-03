@@ -1,4 +1,4 @@
-# `@infraweaver-io/crosswalk`
+# `@arkwarden-io/crosswalk`
 
 The compliance crosswalk **vocabulary**, declared once.
 
@@ -8,8 +8,8 @@ The compliance crosswalk **vocabulary**, declared once.
 | `themes` | `CROSSWALK_THEMES`, `isCrosswalkTheme` — the closed set an authored policy rule may cite |
 
 ```ts
-import { frameworkById, canEmbedControlText } from "@infraweaver-io/crosswalk/frameworks";
-import { isCrosswalkTheme } from "@infraweaver-io/crosswalk/themes";
+import { frameworkById, canEmbedControlText } from "@arkwarden-io/crosswalk/frameworks";
+import { isCrosswalkTheme } from "@arkwarden-io/crosswalk/themes";
 ```
 
 ## Why this exists

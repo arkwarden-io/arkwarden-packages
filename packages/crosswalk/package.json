@@ -1,12 +1,12 @@
 {
-  "name": "@infraweaver-io/crosswalk",
+  "name": "@arkwarden-io/crosswalk",
   "version": "2.0.1",
   "description": "The compliance crosswalk vocabulary shared by the Action and the Cloud: the framework registry (id, authority, revision, licence, tier) and the reviewed theme set an authored policy rule may cite.",
   "license": "AGPL-3.0-or-later",
   "author": "Gabriel Ignat",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/infraweaver-io/infraweaver-packages.git",
+    "url": "git+https://github.com/arkwarden-io/infraweaver-packages.git",
     "directory": "packages/crosswalk"
   },
   "publishConfig": {
@@ -30,13 +30,13 @@
   "exports": {
     "./package.json": "./package.json",
     "./frameworks": {
-      "@infraweaver-io/source": "./src/frameworks.ts",
+      "@arkwarden-io/source": "./src/frameworks.ts",
       "types": "./dist/frameworks.d.ts",
       "import": "./dist/frameworks.js",
       "default": "./dist/frameworks.js"
     },
     "./themes": {
-      "@infraweaver-io/source": "./src/themes.ts",
+      "@arkwarden-io/source": "./src/themes.ts",
       "types": "./dist/themes.d.ts",
       "import": "./dist/themes.js",
       "default": "./dist/themes.js"

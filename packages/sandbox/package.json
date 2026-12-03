@@ -1,12 +1,12 @@
 {
-  "name": "@infraweaver-io/sandbox",
+  "name": "@arkwarden-io/sandbox",
   "version": "0.2.1",
   "description": "Process supervision: bounded spawn with wall-clock and activity timeouts, process-group kill, signal teardown, and a safe synchronous shell primitive.",
   "license": "AGPL-3.0-or-later",
   "author": "Gabriel Ignat",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/infraweaver-io/infraweaver-packages.git",
+    "url": "git+https://github.com/arkwarden-io/infraweaver-packages.git",
     "directory": "packages/sandbox"
   },
   "publishConfig": {
@@ -70,61 +70,61 @@
   "exports": {
     "./package.json": "./package.json",
     "./activity": {
-      "@infraweaver-io/source": "./src/activity.ts",
+      "@arkwarden-io/source": "./src/activity.ts",
       "types": "./dist/activity.d.ts",
       "import": "./dist/activity.js",
       "default": "./dist/activity.js"
     },
     "./exitHandler": {
-      "@infraweaver-io/source": "./src/exitHandler.ts",
+      "@arkwarden-io/source": "./src/exitHandler.ts",
       "types": "./dist/exitHandler.d.ts",
       "import": "./dist/exitHandler.js",
       "default": "./dist/exitHandler.js"
     },
     "./glob": {
-      "@infraweaver-io/source": "./src/glob.ts",
+      "@arkwarden-io/source": "./src/glob.ts",
       "types": "./dist/glob.d.ts",
       "import": "./dist/glob.js",
       "default": "./dist/glob.js"
     },
     "./nativeFsDenies": {
-      "@infraweaver-io/source": "./src/nativeFsDenies.ts",
+      "@arkwarden-io/source": "./src/nativeFsDenies.ts",
       "types": "./dist/nativeFsDenies.d.ts",
       "import": "./dist/nativeFsDenies.js",
       "default": "./dist/nativeFsDenies.js"
     },
     "./pathMatch": {
-      "@infraweaver-io/source": "./src/pathMatch.ts",
+      "@arkwarden-io/source": "./src/pathMatch.ts",
       "types": "./dist/pathMatch.d.ts",
       "import": "./dist/pathMatch.js",
       "default": "./dist/pathMatch.js"
     },
     "./pathSafety": {
-      "@infraweaver-io/source": "./src/pathSafety.ts",
+      "@arkwarden-io/source": "./src/pathSafety.ts",
       "types": "./dist/pathSafety.d.ts",
       "import": "./dist/pathSafety.js",
       "default": "./dist/pathSafety.js"
     },
     "./shell": {
-      "@infraweaver-io/source": "./src/shell.ts",
+      "@arkwarden-io/source": "./src/shell.ts",
       "types": "./dist/shell.d.ts",
       "import": "./dist/shell.js",
       "default": "./dist/shell.js"
     },
     "./subprocess": {
-      "@infraweaver-io/source": "./src/subprocess.ts",
+      "@arkwarden-io/source": "./src/subprocess.ts",
       "types": "./dist/subprocess.d.ts",
       "import": "./dist/subprocess.js",
       "default": "./dist/subprocess.js"
     },
     "./writeGateSource": {
-      "@infraweaver-io/source": "./src/writeGateSource.ts",
+      "@arkwarden-io/source": "./src/writeGateSource.ts",
       "types": "./dist/writeGateSource.d.ts",
       "import": "./dist/writeGateSource.js",
       "default": "./dist/writeGateSource.js"
     },
     "./writePolicy": {
-      "@infraweaver-io/source": "./src/writePolicy.ts",
+      "@arkwarden-io/source": "./src/writePolicy.ts",
       "types": "./dist/writePolicy.d.ts",
       "import": "./dist/writePolicy.js",
       "default": "./dist/writePolicy.js"
@@ -139,7 +139,7 @@
     "build": "tsc -p tsconfig.build.json"
   },
   "dependencies": {
-    "@infraweaver-io/core": "workspace:^"
+    "@arkwarden-io/core": "workspace:^"
   },
   "engines": {
     "node": ">=24"

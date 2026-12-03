@@ -2,8 +2,8 @@ import { type ChildProcess, spawn as nodeSpawn, spawnSync } from "node:child_pro
 import { existsSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { redactSecrets } from "@infraweaver-io/core/redact";
-import { type EnvMode, resolveEnv } from "@infraweaver-io/core/secrets";
+import { redactSecrets } from "@arkwarden-io/core/redact";
+import { type EnvMode, resolveEnv } from "@arkwarden-io/core/secrets";
 import { trackChild, untrackChild } from "./subprocess.ts";
 
 interface ShellOptions {

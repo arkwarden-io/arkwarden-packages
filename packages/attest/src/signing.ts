@@ -23,7 +23,7 @@
  * ```
  *
  * Whatever name is passed should carry a `_KEY`/`_SECRET`/`_TOKEN` suffix so
- * `@infraweaver-io/core`'s `isSensitiveEnvName` redacts it from logs and strips
+ * `@arkwarden-io/core`'s `isSensitiveEnvName` redacts it from logs and strips
  * it from every subprocess env.
  */
 import {
@@ -34,7 +34,7 @@ import {
   verify as cryptoVerify,
   type KeyObject,
 } from "node:crypto";
-import { errorMessage } from "@infraweaver-io/core/errors";
+import { errorMessage } from "@arkwarden-io/core/errors";
 
 export const SIGNATURE_ALGORITHM = "Ed25519" as const;
 

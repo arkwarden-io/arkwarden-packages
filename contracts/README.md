@@ -4,7 +4,7 @@
 
 The Cloud UI used to MIRROR that dialect. It does not any more: `infraweaver-ui`
 `src/features/app/suppression-match.ts` imports `isPathAllowed` from
-`@infraweaver-io/sandbox/glob`, so there is one implementation. The fixture is
+`@arkwarden-io/sandbox/glob`, so there is one implementation. The fixture is
 still committed in both repos and each side reads its OWN copy, but the two sides
 now have different jobs — this one is the package's regression set, the UI's is a
 consumer asserting the INSTALLED build still behaves the way it depends on.
