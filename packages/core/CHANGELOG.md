@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.2 (2026-12-03)
+
+### Bug Fixes
+
+* publish under the `@arkwarden-io` scope, so dependencies resolve by their new names
+
 ## [0.2.1](https://github.com/infraweaver-io/infraweaver-packages/compare/core-v0.2.0...core-v0.2.1) (2026-12-01)
 
 

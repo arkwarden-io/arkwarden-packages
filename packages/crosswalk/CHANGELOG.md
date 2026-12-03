@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.2 (2026-12-03)
+
+### Bug Fixes
+
+* publish under the `@arkwarden-io` scope, so dependencies resolve by their new names
+
 ## [2.0.1](https://github.com/infraweaver-io/infraweaver-packages/compare/crosswalk-v2.0.0...crosswalk-v2.0.1) (2026-12-01)
 
 

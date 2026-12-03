@@ -1,6 +1,6 @@
 {
   "name": "@arkwarden-io/report-contract",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Action ⇄ Cloud report wire contract: enums, field names, caps, the control-id vocabulary, and the posture and control-verdict derivations every consumer must agree on.",
   "license": "AGPL-3.0-or-later",
   "author": "Gabriel Ignat",
