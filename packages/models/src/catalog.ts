@@ -245,11 +245,11 @@ export const providers = {
     models: {
       "gemini-pro": {
         displayName: "Gemini Pro",
-        // Gemini 4 Argon: Google's efficient Gemini 4 reasoning model, the same
-        // $2 / $10 as Carbon with faster turns and lower token spend, and it
-        // supersedes 3.1 Pro Preview. Carbon, Neon and Hydrogen are not aliased.
-        resolve: "google/gemini-4-argon",
-        openRouterResolve: "openrouter/google/gemini-4-argon",
+        // Gemini 4 Carbon: Google's Gemini 4 reasoning model at the Pro price.
+        // Argon (same price) was deprecated on models.dev in Dec 2026.
+        // Neon and Hydrogen are not aliased.
+        resolve: "google/gemini-4-carbon",
+        openRouterResolve: "openrouter/google/gemini-4-carbon",
         preferred: true,
         // Inherit (subagents stay on Pro). Google has no in-between tier;
         // dropping to Flash for review work was a meaningful capability cliff
@@ -439,10 +439,10 @@ export const providers = {
       "gemini-pro": {
         displayName: "Gemini Pro",
         // Zen dropped gemini-3.1-pro; its Pro-tier Gemini is the Gemini 4 line
-        // (argon, carbon, hydrogen, neon). Argon, as on every other route: the
-        // same $2 / $10 as Carbon with lower token spend per turn.
-        resolve: "opencode/gemini-4-argon",
-        openRouterResolve: "openrouter/google/gemini-4-argon",
+        // (carbon, hydrogen, neon). Carbon, as on every other route: the Pro price,
+        // now that Argon is deprecated.
+        resolve: "opencode/gemini-4-carbon",
+        openRouterResolve: "openrouter/google/gemini-4-carbon",
         // Inherit — see google/gemini-pro for rationale.
       },
       "gemini-flash": {
@@ -641,8 +641,8 @@ export const providers = {
       },
       "gemini-pro": {
         displayName: "Gemini Pro",
-        resolve: "openrouter/google/gemini-4-argon",
-        openRouterResolve: "openrouter/google/gemini-4-argon",
+        resolve: "openrouter/google/gemini-4-carbon",
+        openRouterResolve: "openrouter/google/gemini-4-carbon",
         // Inherit — see google/gemini-pro for rationale.
       },
       "gemini-flash": {
@@ -736,7 +736,7 @@ export const providers = {
       },
       "gemini-pro": {
         displayName: "Gemini Pro",
-        resolve: "vercel/google/gemini-4-argon",
+        resolve: "vercel/google/gemini-4-carbon",
       },
       "gemini-flash": {
         displayName: "Gemini Flash",
