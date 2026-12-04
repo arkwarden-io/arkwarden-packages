@@ -14,8 +14,8 @@ import { isCrosswalkTheme } from "@arkwarden/crosswalk/themes";
 
 ## Why this exists
 
-The registry lived twice — `arkwarden-refactor/src/mcp/frameworks.ts` and
-`arkwarden-cloud/src/domain/crosswalk/pack.ts` — pinned from both sides by a
+The registry lived twice — `arkwarden-refactor/src/mcp/frameworks.ts` and the
+Cloud's own crosswalk pack — pinned from both sides by a
 committed `contracts/frameworks.json`. That fixture *detected* drift; one
 declaration prevents it.
 
@@ -41,7 +41,7 @@ force a false lockstep. Each side keeps its own — which is also why the old
 fixture pinned eight fields and pointedly not this one.
 
 **The control mappings.** The Action ships an indicative starter layer; the Cloud
-ships the maintained, dated pack the subscription sells. Different data, different
+ships the maintained, dated pack. Different data, different
 review cadences — and the maintained pack does not belong in a package the Action resolves.
 
 **The themes → NIST 800-53 hub.** That is the Action's own crosswalk layer. Only

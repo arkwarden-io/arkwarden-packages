@@ -14,8 +14,8 @@
  * on one side would refuse content the other side would have accepted the moment
  * a customer's evidence contained a non-ASCII character.
  *
- * EVERY cap the Cloud enforces on the report wire is here (the Cloud's
- * `src/domain/wire/schemas.ts`), including the ones that sit on a field the
+ * EVERY cap the Cloud enforces on the report wire is here (in the Cloud's
+ * wire schemas), including the ones that sit on a field the
  * engine used to cap with a hand-copied literal or not at all. Where two objects
  * carry a field of the same name with DIFFERENT caps, each gets its own key
  * rather than sharing the larger: a proven fix's `remediation_hint` is 600 while

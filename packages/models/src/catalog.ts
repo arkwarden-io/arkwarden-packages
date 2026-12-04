@@ -286,8 +286,8 @@ export const providers = {
       // DeepSeek upgrades the direct `deepseek-v4-pro` API model in place, so
       // the direct resolve needs no version. OpenRouter instead forked the 0813
       // release into its own id and left the April preview live under the
-      // unversioned one at 2.7x the input and 27x the cache-read rate — and
-      // that side is what OSS and Router runs use (`DEFAULT_PROXY_MODEL`).
+      // unversioned one at 2.7x the input and 27x the cache-read rate — so the
+      // OpenRouter side (`DEFAULT_PROXY_MODEL`) must carry the dated id.
       // there is no `~deepseek/*-pro-latest` pointer to track, so this one is
       // a dated pin; the catalog drift test catches the next release.
       "deepseek-pro": {
@@ -695,8 +695,8 @@ export const providers = {
     // the models.dev `vercel` catalog's own naming (dotted versions, e.g.
     // `anthropic/claude-haiku-4.5`), so a `resolve` here carries a nested slash
     // the way OpenRouter ones do. deliberately no `openRouterResolve`: a
-    // gateway pick is BYOK-only — silently rerouting it over the Router proxy
-    // would bill the wallet for traffic the user pointed at their own gateway.
+    // gateway pick is BYOK-only — silently rerouting it over the managed proxy
+    // would bill for traffic the user pointed at their own gateway.
     // the gateway itself is US-operated: an EU-residency requirement is served
     // by Bedrock / Vertex / Azure, not by this route.
     displayName: "Vercel AI Gateway",
@@ -828,7 +828,7 @@ export const modelAliases: ModelAlias[] = Object.entries(providers).flatMap(
     })),
 );
 
-/** OpenRouter target when Router or OSS funding is active and `repo.model` is null. */
+/** OpenRouter target the managed proxy uses when `repo.model` is null. */
 const defaultProxyAlias = modelAliases.find((a) => a.slug === "deepseek/deepseek-pro");
 if (!defaultProxyAlias?.openRouterResolve) {
   throw new Error("DEFAULT_PROXY_MODEL: deepseek/deepseek-pro missing openRouterResolve");

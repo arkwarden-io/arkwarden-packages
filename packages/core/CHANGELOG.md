@@ -11,7 +11,7 @@
 ### Features
 
 * add content-hash.json for evidence bundle canonicalisation and update README; remove deprecated attest/contentHash re-export ([90655dc](https://github.com/arkwarden-io/arkwarden-packages/commit/90655dc65dc3373c459fa99b219b752cea62c30a1ffb4e5d9016830aeca23089))
-* add PR title validation workflow; update references to 'whetstone-action' ([80c8d81](https://github.com/arkwarden-io/arkwarden-packages/commit/80c8d81eb784ea1cf7fd06b706e42887bfb21350bbb9230b863409850303f566))
+* add PR title validation workflow; update references to the Action repository ([80c8d81](https://github.com/arkwarden-io/arkwarden-packages/commit/80c8d81eb784ea1cf7fd06b706e42887bfb21350bbb9230b863409850303f566))
 * add tests for normalizeEnv and nativeFsDenies; implement write gate source tests and enhance refusal message handling ([11f6376](https://github.com/arkwarden-io/arkwarden-packages/commit/11f6376d5474e81ccb91bcaef2a1402c3965c7b0348d241becbab971a9fa62e3))
 * **attest:** deprecate contentHash re-export and update README; adjust dependencies ([7422fdd](https://github.com/arkwarden-io/arkwarden-packages/commit/7422fdde2bd13b284edc9aeeb1ce4dee0d01be6bc5f266e87c6bfa88c44003d6))
 * **core:** add errorMessage helper, pinned by a shared fixture ([306b338](https://github.com/arkwarden-io/arkwarden-packages/commit/306b338d37de8f465a9d9e4daf35ecd5fef5d40d77d9f58ecb23706657f39538))

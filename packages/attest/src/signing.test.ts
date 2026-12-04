@@ -52,8 +52,8 @@ describe("loadSigningKey", () => {
 
   it("names the caller's env var in the error, and degrades gracefully without one", () => {
     // the whole point of the parameter: the operator is told which setting to fix.
-    expect(() => loadSigningKey("nope", { envName: "WHETSTONE_SIGNING_KEY" })).toThrow(
-      /^WHETSTONE_SIGNING_KEY is set but does not decode to a PEM/,
+    expect(() => loadSigningKey("nope", { envName: "EXAMPLE_SIGNING_KEY" })).toThrow(
+      /^EXAMPLE_SIGNING_KEY is set but does not decode to a PEM/,
     );
     expect(() => loadSigningKey("nope")).toThrow(/^the signing key is set but/);
   });

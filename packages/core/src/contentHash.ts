@@ -2,10 +2,9 @@
  * The canonical serialisation a signed bundle's `content_hash` is taken over.
  *
  * WHY THIS IS A PACKAGE MODULE AND NOT A PRIVATE HELPER. It had two independent
- * implementations sitting on opposite sides of a signature — the Cloud SIGNER
- * (`arkwarden-cloud/src/domain/evidence/evidence.ts`) and the offline VERIFIER
- * (`arkwarden-mcp/src/evidence/verify.ts`) — each carrying a comment telling
- * the reader it must match the other exactly. Byte-for-byte ports held together
+ * implementations sitting on opposite sides of a signature — the Cloud SIGNER and
+ * the offline VERIFIER (`arkwarden-mcp/src/evidence/verify.ts`) — each carrying a
+ * comment telling the reader it must match the other exactly. Byte-for-byte ports held together
  * by a comment are the definition of a seam that will eventually part, and this
  * one parts badly in both directions: drift makes every genuine bundle fail to
  * verify, and an auditor holding a real artefact is told it is not real.

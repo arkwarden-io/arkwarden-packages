@@ -91,8 +91,8 @@ export interface PolicyRuleSpec {
  * The pattern reaches us from a rule author and the subject is a planned value
  * from a customer repository, so neither half of `new RegExp(v).test(value)` is
  * ours. `(a+)+$` compiles perfectly and backtracks exponentially; V8 has no
- * regex timeout and no backtracking budget. On THIS side that is worse than on
- * the engine's: a route worker is shared, so one such pattern stops serving
+ * regex timeout and no backtracking budget. On a server that is worse than in
+ * the engine: a server worker is shared, so one such pattern stops serving
  * every tenant it is handling, not one Action run.
  *
  * NOT A PROOF, SO A BUDGET. Whether an arbitrary pattern backtracks catastrophically

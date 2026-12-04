@@ -4,8 +4,8 @@
  * pack.
  *
  * Before this package the registry existed twice: `arkwarden-refactor`
- * `src/mcp/frameworks.ts` and `arkwarden-cloud` `src/domain/crosswalk/pack.ts`,
- * pinned from both sides by a committed `contracts/frameworks.json`. That fixture
+ * `src/mcp/frameworks.ts` and the Cloud's own crosswalk pack, pinned from both
+ * sides by a committed `contracts/frameworks.json`. That fixture
  * DETECTED drift; one declaration prevents it. `revision` is the field that made
  * it worth doing — it is the auditor-facing provenance string naming the
  * instrument revision a mapping was authored against, so two different values is
@@ -20,9 +20,9 @@
  *   legitimately hold different dates, so a shared field would force a false
  *   lockstep. Each side keeps its own.
  * - **The control mappings.** The engine ships an indicative starter layer; the
- *   Cloud ships the maintained, dated pack that the subscription sells. Those are
- *   different data with different review cadences, and the maintained pack does
- *   not belong in a package the OSS engine resolves.
+ *   Cloud ships the maintained, dated pack. Those are different data with
+ *   different review cadences, and the maintained pack does not belong in a
+ *   package the OSS engine resolves.
  *
  * The `licence` field is what makes the free-only constraint machine-enforced: we
  * build only on frameworks whose text is free to access and lawful to use
@@ -44,10 +44,9 @@ export type FrameworkLicence =
   | "ids-only";
 
 /** Whether a framework ships free in the OSS engine (`starter`) or is part of the
- *  maintained subscription pack (`maintained`). NOTE this is the ENGINE view: the
- *  Cloud's own starter gate is narrower (Cyber Essentials only), because most
- *  `starter` frameworks here exist solely as the engine's indicative narration and
- *  have no Cloud pack rows to gate. */
+ *  maintained pack (`maintained`). NOTE this is the ENGINE view: the Cloud applies a
+ *  narrower gate of its own, because most `starter` frameworks here exist solely as
+ *  the engine's indicative narration and have no Cloud pack rows to gate. */
 export type FrameworkTier = "starter" | "maintained";
 
 export interface FrameworkRegistryEntry {
@@ -133,8 +132,8 @@ export const FRAMEWORKS: readonly FrameworkRegistryEntry[] = [
     // emits Arts. 6-14, 20-21; the pack additionally authors 18-19, 22 and 25 as
     // org-band honesty rows. Stating the emitted subset here made the same
     // auditor-facing provenance field read differently on the two sides, so it
-    // now mirrors arkwarden-cloud/src/domain/crosswalk/pack.ts verbatim. The
-    // hand-synced revision strings are pinned by that repo's crosswalk-pack test.
+    // now mirrors the Cloud's crosswalk pack verbatim. The
+    // hand-synced revision strings are pinned by the Cloud's crosswalk-pack test.
     revision: "Delegated Reg. (EU) 2024/1774, Arts. 6-14, 18-22, 25",
     // EUR-Lex text is reusable commercially under Commission Decision 2011/833/EU.
     licence: "open-government",
