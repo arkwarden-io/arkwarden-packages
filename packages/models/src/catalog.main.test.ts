@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PROXY_MODEL, modelAliases, resolveDisplayAlias } from "./catalog.ts";
+import { modelAliases, resolveDisplayAlias } from "./catalog.ts";
 
 // ── catalogue liveness ──────────────────────────────────────────────────────
 //
@@ -68,24 +68,15 @@ describe("resolve ids on models.dev", async () => {
   }
 });
 
-describe("openRouterResolve ids", async () => {
-  const data = await modelsDev;
+describe("openrouter resolve ids", async () => {
   const openRouterIds = new Set((await openRouter).data.map((m) => m.id));
-  const seen = new Set<string>();
 
-  for (const alias of modelAliases) {
-    const resolve = alias.openRouterResolve;
-    // a deprecated alias (one with a `fallback`) keeps its retired OpenRouter id on purpose
-    if (!resolve || alias.fallback || seen.has(resolve)) continue;
-    seen.add(resolve);
+  for (const alias of modelAliases.filter((a) => a.provider === "openrouter")) {
+    // a deprecated alias (one with a `fallback`) keeps its retired id on purpose
+    if (alias.fallback) continue;
 
-    it(`${resolve} exists on models.dev`, () => {
-      expectOnModelsDev(data, resolve);
-    });
-
-    // models.dev lists a rolling alias such as `~anthropic/claude-fable-latest`; the
-    // OpenRouter API lists the id without the `openrouter/` prefix.
-    const orModelId = resolve.slice("openrouter/".length);
+    // the OpenRouter API lists the id without the `openrouter/` prefix.
+    const orModelId = alias.resolve.slice("openrouter/".length);
     it(`${orModelId} exists on OpenRouter`, () => {
       expect(
         openRouterIds.has(orModelId),
@@ -93,23 +84,6 @@ describe("openRouterResolve ids", async () => {
       ).toBe(true);
     });
   }
-});
-
-describe("DEFAULT_PROXY_MODEL", async () => {
-  const data = await modelsDev;
-
-  it(`${DEFAULT_PROXY_MODEL} exists on models.dev`, () => {
-    expectOnModelsDev(data, DEFAULT_PROXY_MODEL);
-  });
-
-  it(`${DEFAULT_PROXY_MODEL} is not deprecated on models.dev`, () => {
-    const { provider, modelId } = parseResolve(DEFAULT_PROXY_MODEL);
-    const model = data[provider]?.models[modelId];
-    if (!model) return;
-    expect(model.status, `${DEFAULT_PROXY_MODEL} is deprecated on models.dev`).not.toBe(
-      "deprecated",
-    );
-  });
 });
 
 // The two conditions for "this opencode alias works for a user with no OPENCODE_API_KEY":

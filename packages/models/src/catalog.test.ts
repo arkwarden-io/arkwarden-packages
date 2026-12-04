@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  DEFAULT_PROXY_MODEL,
   getModelEnvVars,
   getModelProvider,
   isBedrockAnthropicId,
@@ -12,7 +11,6 @@ import {
   resolveDisplayAlias,
   resolveModelSlug,
   resolveModelWithWarnings,
-  resolveOpenRouterModel,
 } from "./catalog.ts";
 
 describe("parseModel", () => {
@@ -84,8 +82,6 @@ describe("resolveModelSlug", () => {
   it("resolves a Vercel AI Gateway alias to the gateway's own nested id", () => {
     expect(resolveModelSlug("vercel/claude-opus")).toBe("vercel/anthropic/claude-opus-5.5");
     expect(getModelEnvVars("vercel/claude-opus")).toEqual(["AI_GATEWAY_API_KEY"]);
-    // BYOK-only by design: no Router path may bill the wallet for gateway traffic.
-    expect(resolveOpenRouterModel("vercel/claude-opus")).toBeUndefined();
   });
 
   it("follows the fallback chain, so a deprecated alias never yields a retired id", () => {
@@ -126,7 +122,6 @@ describe("resolveCliModel", () => {
   ])("no longer knows the retired alias %s", (slug) => {
     expect(resolveCliModel(slug)).toBeUndefined();
     expect(resolveModelSlug(slug)).toBeUndefined();
-    expect(resolveOpenRouterModel(slug)).toBeUndefined();
     expect(resolveDisplayAlias(slug)).toBeUndefined();
     expect(resolveModelWithWarnings(slug)).toBeUndefined();
     expect(modelAliases.some((a) => a.slug === slug)).toBe(false);
@@ -168,15 +163,8 @@ describe("resolveCliModel", () => {
     expect(resolveCliModel(slug)).toBe(resolved);
   });
 
-  it("routes Haiku and Gemini Pro through OpenRouter to the current models", () => {
-    expect(resolveOpenRouterModel("anthropic/claude-haiku")).toBe(
-      "openrouter/anthropic/claude-haiku-5.5",
-    );
-    expect(resolveOpenRouterModel("google/gemini-pro")).toBe("openrouter/google/gemini-4-carbon");
-  });
-
   it("names no retired Haiku or Gemini Pro id in any alias", () => {
-    const ids = modelAliases.flatMap((a) => [a.resolve, a.openRouterResolve ?? ""]);
+    const ids = modelAliases.map((a) => a.resolve);
     expect(ids.filter((id) => /claude-haiku-4|gemini-3\.1-pro/.test(id))).toEqual([]);
   });
 
@@ -301,10 +289,9 @@ describe("retired models", () => {
     expect(resolveDisplayAlias("opencode/kimi-k2")?.resolve).toBe("opencode/kimi-k3");
   });
 
-  it("points Zen's and OpenRouter's K3 at K3.1 Pro", () => {
+  it("points Zen's K3 at K3.1 Pro", () => {
     const k3 = modelAliases.find((a) => a.slug === "opencode/kimi-k3");
     expect(k3?.resolve).toBe("opencode/kimi-k3.1-pro");
-    expect(k3?.openRouterResolve).toBe("openrouter/moonshotai/kimi-k3.1-pro");
   });
 });
 
@@ -346,38 +333,6 @@ describe("resolveDisplayAlias", () => {
 
   it("returns undefined for unknown slug", () => {
     expect(resolveDisplayAlias("bogus/nope")).toBeUndefined();
-  });
-});
-
-describe("DEFAULT_PROXY_MODEL", () => {
-  it("tracks deepseek/deepseek-pro openRouterResolve", () => {
-    expect(DEFAULT_PROXY_MODEL).toBe(resolveOpenRouterModel("deepseek/deepseek-pro"));
-  });
-});
-
-describe("resolveOpenRouterModel", () => {
-  it("returns the openrouter specifier for a non-deprecated alias", () => {
-    expect(resolveOpenRouterModel("anthropic/claude-opus")).toBe(
-      "openrouter/anthropic/claude-opus-5.5",
-    );
-  });
-
-  it("walks the fallback chain for the tier slugs that were renamed", () => {
-    expect(resolveOpenRouterModel("openai/gpt")).toBe("openrouter/openai/gpt-6-sol");
-    expect(resolveOpenRouterModel("openai/gpt-mini")).toBe("openrouter/openai/gpt-6-luna");
-  });
-
-  // OpenRouter stopped listing o4-mini; the redirect to Luna is a decided one, so it stays.
-  it("keeps the o4-mini redirect on OpenRouter", () => {
-    expect(resolveOpenRouterModel("openrouter/o4-mini")).toBe("openrouter/openai/gpt-6-luna");
-  });
-
-  it("returns undefined for free opencode models with no openrouter equivalent", () => {
-    expect(resolveOpenRouterModel("opencode/big-pickle")).toBeUndefined();
-  });
-
-  it("returns undefined for unknown slug", () => {
-    expect(resolveOpenRouterModel("bogus/nope")).toBeUndefined();
   });
 });
 

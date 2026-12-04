@@ -18,8 +18,8 @@ import { formatCostUsd } from "@arkwarden/models/usage";
 
 ## Scope
 
-This package is the **catalog and the ceilings**, not the resolution pipeline. Choosing between BYOK
-and a managed proxy, validating provider keys, and installing agent auth all stay with the host:
+This package is the **catalog and the ceilings**, not the resolution pipeline. Choosing the model for a
+run, validating provider keys, and installing agent auth all stay with the host:
 that code is bound to the host's own agent-harness types, and the extraction plan deliberately keeps
 the harness per-product ("share the guardrails, not the harness").
 
@@ -41,7 +41,7 @@ What a consumer supplies is data, at the call site:
 | `resolveRunTokenQuota(parsed)` / `resolveRunCostQuota(parsed)` | The `ok` value, or `undefined` for `absent`; `undefined` applies the built-in default (10,000,000 tokens / $200), `0` means unlimited |
 | `parseRunTokenQuota(raw)` / `parseRunCostQuota(raw)` | Deprecated. Return `undefined` for both an unset and an unreadable input, so a caller cannot warn on the second. Use the `inspect…` functions |
 | `createTokenQuota(limit)` / `createCostQuota(limit)` → `observe(source, total)` | A **stable** source key per accumulator (an attempt id, not a message id) and that source's running **total**, not a delta. The quota only latches `exhausted()`; stopping the run — and throwing `TokenQuotaExceededError` / `CostQuotaExceededError` with `gap()` so retry paths do not retry it — is the host's job |
-| `getModelEnvVars(slug)` / `getModelManagedCredentials(slug)`, `*_MODEL_ID_ENV` | Nothing — they return env-var **names**. Reading the values, and choosing between BYOK and a managed proxy, stays with the host |
+| `getModelEnvVars(slug)` / `getModelManagedCredentials(slug)`, `*_MODEL_ID_ENV` | Nothing — they return env-var **names**. Reading the values, and choosing which credential a run uses, stays with the host |
 | `AgentUsage` | The host fills the record from its own harness output; aggregation lives with the harness |
 
 The one host-specific string left: `gap()` names the inputs `max_run_tokens` / `max_run_cost_usd`
