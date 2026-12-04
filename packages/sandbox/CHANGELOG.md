@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.2.0](https://github.com/arkwarden-io/arkwarden-packages/compare/sandbox-v0.1.0...sandbox-v0.2.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* publish the packages to npm under @arkwarden ([#4](https://github.com/arkwarden-io/arkwarden-packages/issues/4))
+
+### Features
+
+* publish the packages to npm under [@arkwarden](https://github.com/arkwarden) ([#4](https://github.com/arkwarden-io/arkwarden-packages/issues/4)) ([e12157a](https://github.com/arkwarden-io/arkwarden-packages/commit/e12157a14f40c3abf4947eb9dee747bad66e4a2742c819fccdf9d5cfd2754410))
+
+
+### Bug Fixes
+
+* **docs:** tidy package documentation ([30525b3](https://github.com/arkwarden-io/arkwarden-packages/commit/30525b34e768bd50de64d4f5a34864b5d74abdf44a468c8c10744f13252854a9))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @arkwarden/core bumped to 0.2.0
+
 ## [0.1.0](https://github.com/arkwarden-io/arkwarden-packages/compare/sandbox-v0.2.2...sandbox-v0.1.0) (2026-12-04)
 
 
