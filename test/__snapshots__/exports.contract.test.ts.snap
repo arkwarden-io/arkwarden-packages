@@ -233,10 +233,8 @@ exports[`published export surface > @arkwarden/crosswalk/themes 1`] = `
 exports[`published export surface > @arkwarden/models/catalog 1`] = `
 [
   "BEDROCK_MODEL_ID_ENV",
-  "DEFAULT_PROXY_MODEL",
   "OPENAI_COMPATIBLE_MODEL_ID_ENV",
   "VERTEX_MODEL_ID_ENV",
-  "getAutoSelectHintModel",
   "getModelEnvVars",
   "getModelManagedCredentials",
   "getModelProvider",
@@ -250,7 +248,6 @@ exports[`published export surface > @arkwarden/models/catalog 1`] = `
   "resolveDisplayAlias",
   "resolveModelSlug",
   "resolveModelWithWarnings",
-  "resolveOpenRouterModel",
 ]
 `;
 
