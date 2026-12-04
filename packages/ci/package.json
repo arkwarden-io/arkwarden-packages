@@ -1,5 +1,5 @@
 {
-  "name": "@arkwarden-io/ci",
+  "name": "@arkwarden/ci",
   "version": "0.1.0",
   "description": "CI primitives: incremental range-diff between PR versions, and diff read-coverage tracking.",
   "license": "AGPL-3.0-or-later",
@@ -10,8 +10,9 @@
     "directory": "packages/ci"
   },
   "publishConfig": {
-    "registry": "https://npm.pkg.github.com",
-    "access": "restricted",
+    "registry": "https://registry.npmjs.org",
+    "access": "public",
+    "provenance": true,
     "exports": {
       "./package.json": "./package.json",
       "./diffCoverage": {
@@ -45,31 +46,31 @@
   "exports": {
     "./package.json": "./package.json",
     "./diffCoverage": {
-      "@arkwarden-io/source": "./src/diffCoverage.ts",
+      "@arkwarden/source": "./src/diffCoverage.ts",
       "types": "./dist/diffCoverage.d.ts",
       "import": "./dist/diffCoverage.js",
       "default": "./dist/diffCoverage.js"
     },
     "./gitAuth": {
-      "@arkwarden-io/source": "./src/gitAuth.ts",
+      "@arkwarden/source": "./src/gitAuth.ts",
       "types": "./dist/gitAuth.d.ts",
       "import": "./dist/gitAuth.js",
       "default": "./dist/gitAuth.js"
     },
     "./gitAuthServer": {
-      "@arkwarden-io/source": "./src/gitAuthServer.ts",
+      "@arkwarden/source": "./src/gitAuthServer.ts",
       "types": "./dist/gitAuthServer.d.ts",
       "import": "./dist/gitAuthServer.js",
       "default": "./dist/gitAuthServer.js"
     },
     "./progressComment": {
-      "@arkwarden-io/source": "./src/progressComment.ts",
+      "@arkwarden/source": "./src/progressComment.ts",
       "types": "./dist/progressComment.d.ts",
       "import": "./dist/progressComment.js",
       "default": "./dist/progressComment.js"
     },
     "./rangeDiff": {
-      "@arkwarden-io/source": "./src/rangeDiff.ts",
+      "@arkwarden/source": "./src/rangeDiff.ts",
       "types": "./dist/rangeDiff.d.ts",
       "import": "./dist/rangeDiff.js",
       "default": "./dist/rangeDiff.js"
@@ -84,8 +85,8 @@
     "build": "tsc -p tsconfig.build.json"
   },
   "dependencies": {
-    "@arkwarden-io/core": "workspace:^",
-    "@arkwarden-io/sandbox": "workspace:^"
+    "@arkwarden/core": "workspace:^",
+    "@arkwarden/sandbox": "workspace:^"
   },
   "engines": {
     "node": ">=24"

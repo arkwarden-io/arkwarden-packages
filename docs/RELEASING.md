@@ -1,8 +1,8 @@
-# Releasing @arkwarden-io/* packages
+# Releasing @arkwarden/* packages
 
 How the eight packages (`core`, `sandbox`, `ci`, `attest`, `models`, `crosswalk`,
 `policy-spec`, `report-contract`) get
-versioned and published to GitHub Packages, which credentials that needs, and
+versioned and published to the public npm registry, which credentials that needs, and
 how to recover a partial release.
 
 ## The pipeline (`.github/workflows/release.yml`)
@@ -13,9 +13,11 @@ how to recover a partial release.
    PR open. Merging it cuts one tag per released package
    (`<pkg>-vX.Y.Z`) and the GitHub Releases.
 2. **publish** — one matrix job per released package: build the whole
-   workspace, `pnpm publish --access restricted` to `npm.pkg.github.com`,
-   authenticated by the job's own `GITHUB_TOKEN` (`packages: write`). pnpm
-   rewrites `workspace:^` to the concrete published version on pack.
+   workspace, `pnpm pack` (which rewrites `workspace:^` to the concrete
+   published version and applies `publishConfig.exports`), then
+   `npm publish <tarball> --provenance --access public` to `registry.npmjs.org`,
+   authenticated by npm trusted publishing (OIDC, `id-token: write`). A version
+   npm already has is skipped.
 3. **dispatch-catalog-drift** — when the release includes `packages/models`,
    POSTs to the Action repo's "Catalog drift" workflow so the moved model
    catalog still gets its live-alias validation immediately.
@@ -81,8 +83,30 @@ version cannot be unpublished, only superseded.
 | `RELEASE_PLEASE_TOKEN` | The shared release-automation PAT (below) | release-please tagging | Normal releases work (falls back to `GITHUB_TOKEN`); RETRIES after further pushes 403 |
 | `ACTION_REPO_DISPATCH_TOKEN` | Same PAT (Actions R/W leg) | catalog-drift cross-repo dispatch (`GITHUB_TOKEN` cannot cross repos) | Job warns and exits 0; the Action repo's daily schedule still covers drift |
 
-Publishing itself needs **no secret** — the workflow's `GITHUB_TOKEN` is the
-only credential involved.
+Publishing needs **no long-lived secret** once trusted publishing is set up (below).
+`NPM_TOKEN` is an optional bootstrap secret: when it is set the publish job uses it,
+when it is unset the job authenticates through OIDC.
+
+| Secret | What it is | Used by | If missing |
+|---|---|---|---|
+| `NPM_TOKEN` | npm granular access token, read and write on the `@arkwarden` scope, bypassing 2FA | first publish of each package only | OIDC trusted publishing is used |
+
+## First publish and trusted publishing
+
+A trusted publisher can only be added to a package that already exists on npm, so
+the first publish of each package needs a token:
+
+1. Create a granular access token on npmjs.com (Access Tokens → Generate New
+   Token → Granular): packages and scopes `@arkwarden` with **Read and write**,
+   "Bypass two-factor authentication" ticked, short expiry. Store it as the
+   secret `NPM_TOKEN` on the `npm` environment (main only), not the repository.
+2. Run the recovery lever (below) with all eight paths to publish the tagged
+   `0.1.0` versions with provenance.
+3. For each package on npmjs.com (Settings → Trusted Publisher → GitHub Actions):
+   organization or user `arkwarden-io`, repository `arkwarden-packages`,
+   workflow filename `release.yml`, environment `npm`.
+4. Delete the `NPM_TOKEN` secret and revoke the token. From then on every publish
+   goes through OIDC.
 
 ## The shared release-automation PAT
 
@@ -96,36 +120,26 @@ the `GITHUB_TOKEN` head-commit limitation it works around:
 ## Recovery: the `workflow_dispatch` lever
 
 Re-runs the publish matrix for already-tagged versions when the automated path
-was interrupted:
+was interrupted, and publishes versions that were tagged before they reached npm:
 
 ```sh
 gh workflow run release.yml --repo arkwarden-io/arkwarden-packages \
   -f 'paths=["packages/core","packages/models"]'
 ```
 
-Publishing an already-published version fails that matrix leg with a registry
-conflict — harmless. **Quoting caveat**: dispatch from bash or the Actions tab.
+A version npm already has is skipped, so re-running a partly published release is safe. **Quoting caveat**: dispatch from bash or the Actions tab.
 PowerShell 5.1 mangles the embedded JSON quotes (it silently strips them, the
 input arrives invalid, and the run fails before any job starts); from
 PowerShell, pipe JSON via stdin to `gh workflow run --json` instead.
 
 ## Consumers
 
-- **`arkwarden-refactor`** installs the packages in CI with its own
-  `GITHUB_TOKEN` — that works because each package grants that repo **Read**
-  under Package settings → **Manage Actions access** (packages are
-  `--access restricted`; grant access there for any new consuming repo).
-- **Local dev** needs a **classic** PAT with only `read:packages` in
-  `~/.npmrc` (GitHub Packages' npm endpoint does not accept fine-grained
-  PATs):
-
-  ```ini
-  @arkwarden-io:registry=https://npm.pkg.github.com
-  //npm.pkg.github.com/:_authToken=<classic PAT>
-  ```
+- **`arkwarden-refactor`** and every other consumer install the packages from
+  the public npm registry: no registry mapping, token or access grant is needed,
+  in CI or locally.
 
 - **`arkwarden-cloud`** IS a consumer. It used to mirror the shared functions it
-  needed rather than depend on the restricted registry; it now declares `core`,
+  needed rather than depend on a private registry; it now declares `core`,
   `sandbox`, `crosswalk`, `policy-spec` and `report-contract` as
   ordinary dependencies (not `attest`), so a release here reaches it the same way it reaches
   the action — on its own range bump (see `contracts/README.md`).

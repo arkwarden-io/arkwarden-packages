@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { CROSSWALK_THEMES } from "@arkwarden-io/crosswalk/themes";
-import { SEVERITIES } from "@arkwarden-io/report-contract/enums";
+import { CROSSWALK_THEMES } from "@arkwarden/crosswalk/themes";
+import { SEVERITIES } from "@arkwarden/report-contract/enums";
 import { describe, expect, it } from "vitest";
 import {
   authoredRuleId,

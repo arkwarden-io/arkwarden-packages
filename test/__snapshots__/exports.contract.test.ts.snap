@@ -1,19 +1,19 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`published export surface > @arkwarden-io/attest/eidas 1`] = `
+exports[`published export surface > @arkwarden/attest/eidas 1`] = `
 [
   "eidasSealFor",
   "grantsEuPresumption",
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/attest/envelope 1`] = `
+exports[`published export surface > @arkwarden/attest/envelope 1`] = `
 [
   "buildSuppressionSummary",
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/attest/keyless 1`] = `
+exports[`published export surface > @arkwarden/attest/keyless 1`] = `
 [
   "buildInTotoStatement",
   "keylessBundlePath",
@@ -23,7 +23,7 @@ exports[`published export surface > @arkwarden-io/attest/keyless 1`] = `
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/attest/keylessOidc 1`] = `
+exports[`published export surface > @arkwarden/attest/keylessOidc 1`] = `
 [
   "SIGSTORE_OIDC_AUDIENCE",
   "fetchSigstoreOidcToken",
@@ -32,7 +32,7 @@ exports[`published export surface > @arkwarden-io/attest/keylessOidc 1`] = `
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/attest/signing 1`] = `
+exports[`published export surface > @arkwarden/attest/signing 1`] = `
 [
   "DEFAULT_KEY_LABEL",
   "SIGNATURE_ALGORITHM",
@@ -44,7 +44,7 @@ exports[`published export surface > @arkwarden-io/attest/signing 1`] = `
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/attest/toolchainIntegrity 1`] = `
+exports[`published export surface > @arkwarden/attest/toolchainIntegrity 1`] = `
 [
   "compromisedRelease",
   "compromisedToolMessage",
@@ -53,13 +53,13 @@ exports[`published export surface > @arkwarden-io/attest/toolchainIntegrity 1`] 
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/attest/verifyEvidence 1`] = `
+exports[`published export surface > @arkwarden/attest/verifyEvidence 1`] = `
 [
   "runVerifyEvidenceCli",
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/ci/diffCoverage 1`] = `
+exports[`published export surface > @arkwarden/ci/diffCoverage 1`] = `
 [
   "DEFAULT_READ_LIMIT",
   "countLines",
@@ -72,7 +72,7 @@ exports[`published export surface > @arkwarden-io/ci/diffCoverage 1`] = `
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/ci/gitAuth 1`] = `
+exports[`published export surface > @arkwarden/ci/gitAuth 1`] = `
 [
   "$git",
   "$gitFetchWithDeepen",
@@ -83,14 +83,14 @@ exports[`published export surface > @arkwarden-io/ci/gitAuth 1`] = `
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/ci/gitAuthServer 1`] = `
+exports[`published export surface > @arkwarden/ci/gitAuthServer 1`] = `
 [
   "defaultGitHost",
   "startGitAuthServer",
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/ci/progressComment 1`] = `
+exports[`published export surface > @arkwarden/ci/progressComment 1`] = `
 [
   "createProgressComment",
   "deleteProgressCommentApi",
@@ -100,14 +100,14 @@ exports[`published export surface > @arkwarden-io/ci/progressComment 1`] = `
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/ci/rangeDiff 1`] = `
+exports[`published export surface > @arkwarden/ci/rangeDiff 1`] = `
 [
   "computeIncrementalDiff",
   "postProcessRangeDiff",
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/core/contentHash 1`] = `
+exports[`published export surface > @arkwarden/core/contentHash 1`] = `
 [
   "MAX_CANONICAL_DEPTH",
   "canonicalDigest",
@@ -117,7 +117,7 @@ exports[`published export surface > @arkwarden-io/core/contentHash 1`] = `
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/core/env 1`] = `
+exports[`published export surface > @arkwarden/core/env 1`] = `
 [
   "githubContext",
   "hasEnvVar",
@@ -127,20 +127,20 @@ exports[`published export surface > @arkwarden-io/core/env 1`] = `
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/core/errorCases 1`] = `
+exports[`published export surface > @arkwarden/core/errorCases 1`] = `
 [
   "buildErrorCase",
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/core/errors 1`] = `
+exports[`published export surface > @arkwarden/core/errors 1`] = `
 [
   "errorMessage",
   "errorMessageOr",
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/core/logger 1`] = `
+exports[`published export surface > @arkwarden/core/logger 1`] = `
 [
   "log",
   "setLogger",
@@ -148,14 +148,14 @@ exports[`published export surface > @arkwarden-io/core/logger 1`] = `
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/core/normalizeEnv 1`] = `
+exports[`published export surface > @arkwarden/core/normalizeEnv 1`] = `
 [
   "normalizeEnv",
   "sanitizeSecret",
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/core/packageManager 1`] = `
+exports[`published export surface > @arkwarden/core/packageManager 1`] = `
 [
   "ensurePackageManager",
   "packageManagerBinDir",
@@ -163,7 +163,7 @@ exports[`published export surface > @arkwarden-io/core/packageManager 1`] = `
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/core/redact 1`] = `
+exports[`published export surface > @arkwarden/core/redact 1`] = `
 [
   "_resetRegisteredSecrets",
   "redactSecrets",
@@ -172,7 +172,7 @@ exports[`published export surface > @arkwarden-io/core/redact 1`] = `
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/core/retry 1`] = `
+exports[`published export surface > @arkwarden/core/retry 1`] = `
 [
   "DEFAULT_RETRY_AFTER_CAP_MS",
   "isTransientServerError",
@@ -181,7 +181,7 @@ exports[`published export surface > @arkwarden-io/core/retry 1`] = `
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/core/secrets 1`] = `
+exports[`published export surface > @arkwarden/core/secrets 1`] = `
 [
   "filterEnv",
   "hasCredentialInValue",
@@ -192,7 +192,7 @@ exports[`published export surface > @arkwarden-io/core/secrets 1`] = `
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/core/time 1`] = `
+exports[`published export surface > @arkwarden/core/time 1`] = `
 [
   "TIMEOUT_DISABLED",
   "isValidTimeString",
@@ -201,20 +201,20 @@ exports[`published export surface > @arkwarden-io/core/time 1`] = `
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/core/timer 1`] = `
+exports[`published export surface > @arkwarden/core/timer 1`] = `
 [
   "ThinkingTimer",
   "Timer",
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/core/version 1`] = `
+exports[`published export surface > @arkwarden/core/version 1`] = `
 [
   "getDevDependencyVersion",
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/crosswalk/frameworks 1`] = `
+exports[`published export surface > @arkwarden/crosswalk/frameworks 1`] = `
 [
   "FRAMEWORKS",
   "FRAMEWORK_IDS",
@@ -223,14 +223,14 @@ exports[`published export surface > @arkwarden-io/crosswalk/frameworks 1`] = `
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/crosswalk/themes 1`] = `
+exports[`published export surface > @arkwarden/crosswalk/themes 1`] = `
 [
   "CROSSWALK_THEMES",
   "isCrosswalkTheme",
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/models/catalog 1`] = `
+exports[`published export surface > @arkwarden/models/catalog 1`] = `
 [
   "BEDROCK_MODEL_ID_ENV",
   "DEFAULT_PROXY_MODEL",
@@ -254,7 +254,7 @@ exports[`published export surface > @arkwarden-io/models/catalog 1`] = `
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/models/costQuota 1`] = `
+exports[`published export surface > @arkwarden/models/costQuota 1`] = `
 [
   "CostQuotaExceededError",
   "RUN_COST_QUOTA_INPUT",
@@ -265,7 +265,7 @@ exports[`published export surface > @arkwarden-io/models/costQuota 1`] = `
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/models/tokenQuota 1`] = `
+exports[`published export surface > @arkwarden/models/tokenQuota 1`] = `
 [
   "CACHE_READ_NOTE",
   "RUN_TOKEN_QUOTA_INPUT",
@@ -277,19 +277,19 @@ exports[`published export surface > @arkwarden-io/models/tokenQuota 1`] = `
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/models/usage 1`] = `
+exports[`published export surface > @arkwarden/models/usage 1`] = `
 [
   "formatCostUsd",
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/policy-spec/operators 1`] = `
+exports[`published export surface > @arkwarden/policy-spec/operators 1`] = `
 [
   "POLICY_OPERATORS",
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/policy-spec/spec 1`] = `
+exports[`published export surface > @arkwarden/policy-spec/spec 1`] = `
 [
   "AUTHORED_RULE_PREFIX",
   "MAX_MATCH_SUBJECT",
@@ -306,19 +306,19 @@ exports[`published export surface > @arkwarden-io/policy-spec/spec 1`] = `
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/report-contract/contract 1`] = `
+exports[`published export surface > @arkwarden/report-contract/contract 1`] = `
 [
   "reportWireContract",
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/report-contract/controls 1`] = `
+exports[`published export surface > @arkwarden/report-contract/controls 1`] = `
 [
   "CONTROL_IDS",
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/report-contract/enums 1`] = `
+exports[`published export surface > @arkwarden/report-contract/enums 1`] = `
 [
   "ASSESSABILITIES",
   "CATEGORIES",
@@ -335,7 +335,7 @@ exports[`published export surface > @arkwarden-io/report-contract/enums 1`] = `
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/report-contract/limits 1`] = `
+exports[`published export surface > @arkwarden/report-contract/limits 1`] = `
 [
   "TRUNCATION_MARKER",
   "WIRE_FIELD_LIMITS",
@@ -345,7 +345,7 @@ exports[`published export surface > @arkwarden-io/report-contract/limits 1`] = `
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/report-contract/posture 1`] = `
+exports[`published export surface > @arkwarden/report-contract/posture 1`] = `
 [
   "coerceAssessability",
   "derivePosture",
@@ -353,21 +353,21 @@ exports[`published export surface > @arkwarden-io/report-contract/posture 1`] = 
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/sandbox/activity 1`] = `
+exports[`published export surface > @arkwarden/sandbox/activity 1`] = `
 [
   "DEFAULT_ACTIVITY_CHECK_INTERVAL_MS",
   "DEFAULT_ACTIVITY_TIMEOUT_MS",
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/sandbox/exitHandler 1`] = `
+exports[`published export surface > @arkwarden/sandbox/exitHandler 1`] = `
 [
   "exitWithSignal",
   "onExitSignal",
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/sandbox/glob 1`] = `
+exports[`published export surface > @arkwarden/sandbox/glob 1`] = `
 [
   "globToRegex",
   "isPathAllowed",
@@ -376,7 +376,7 @@ exports[`published export surface > @arkwarden-io/sandbox/glob 1`] = `
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/sandbox/nativeFsDenies 1`] = `
+exports[`published export surface > @arkwarden/sandbox/nativeFsDenies 1`] = `
 [
   "GIT_NATIVE_READ_DENY_CLAUDE",
   "GIT_NATIVE_READ_DENY_OPENCODE",
@@ -388,7 +388,7 @@ exports[`published export surface > @arkwarden-io/sandbox/nativeFsDenies 1`] = `
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/sandbox/pathMatch 1`] = `
+exports[`published export surface > @arkwarden/sandbox/pathMatch 1`] = `
 [
   "denyMatchesGlob",
   "matchesAnyGlob",
@@ -397,13 +397,13 @@ exports[`published export surface > @arkwarden-io/sandbox/pathMatch 1`] = `
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/sandbox/pathSafety 1`] = `
+exports[`published export surface > @arkwarden/sandbox/pathSafety 1`] = `
 [
   "resolveWithinCwd",
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/sandbox/shell 1`] = `
+exports[`published export surface > @arkwarden/sandbox/shell 1`] = `
 [
   "$",
   "$async",
@@ -416,7 +416,7 @@ exports[`published export surface > @arkwarden-io/sandbox/shell 1`] = `
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/sandbox/subprocess 1`] = `
+exports[`published export surface > @arkwarden/sandbox/subprocess 1`] = `
 [
   "DEFAULT_MAX_RETAINED_BYTES",
   "SPAWN_ACTIVITY_TIMEOUT_CODE",
@@ -430,13 +430,13 @@ exports[`published export surface > @arkwarden-io/sandbox/subprocess 1`] = `
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/sandbox/writeGateSource 1`] = `
+exports[`published export surface > @arkwarden/sandbox/writeGateSource 1`] = `
 [
   "WRITE_GATE_HELPERS_SOURCE",
 ]
 `;
 
-exports[`published export surface > @arkwarden-io/sandbox/writePolicy 1`] = `
+exports[`published export surface > @arkwarden/sandbox/writePolicy 1`] = `
 [
   "publishWritePolicy",
   "writePolicyPath",

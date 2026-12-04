@@ -17,7 +17,7 @@
  * serialisation rule, and it is depended on by code that has no business
  * installing a signer.
  *
- * `@arkwarden-io/attest`'s `signing.verifyBytes` covers the DETACHED case, where
+ * `@arkwarden/attest`'s `signing.verifyBytes` covers the DETACHED case, where
  * the signature is over an artefact's exact bytes and no canonicalisation is
  * needed. This is the EMBEDDED
  * case: the hash is over the bundle's own body, so the body must be reduced to

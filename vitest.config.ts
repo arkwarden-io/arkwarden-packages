@@ -8,26 +8,24 @@ export default defineConfig({
     /**
      * Cross-package imports resolve to each package's source, so tests exercise
      * the working tree rather than a `dist/` that may not exist yet. Every
-     * package is subpath-only (`@arkwarden-io/core/retry`), so one entry
+     * package is subpath-only (`@arkwarden/core/retry`), so one entry
      * covers the whole scope.
      *
-     * This is an ALIAS rather than the `@arkwarden-io/source` export condition
+     * This is an ALIAS rather than the `@arkwarden/source` export condition
      * the package manifests declare. The condition is real and works for
-     * bundlers and for `node --conditions=@arkwarden-io/source`, but Vitest
+     * bundlers and for `node --conditions=@arkwarden/source`, but Vitest
      * externalizes workspace-linked dependencies and hands them to Node's own
      * resolver, which never sees `resolve.conditions` — so a condition alone
      * silently falls through to `dist/` and fails before the first build.
      *
      * The character class MUST include the hyphen. It did not until
      * `policy-spec` became the first package to import a hyphenated sibling
-     * (`@arkwarden-io/report-contract/enums`) — before that every
+     * (`@arkwarden/report-contract/enums`) — before that every
      * cross-package import happened to name a single-word package, so the gap
      * was invisible. Without it the alias does not match, the specifier falls
      * through to Node, and the test fails against a `dist/` that may not exist.
      */
-    alias: [
-      { find: /^@arkwarden-io\/([a-z-]+)\/(.+)$/, replacement: `${root}packages/$1/src/$2.ts` },
-    ],
+    alias: [{ find: /^@arkwarden\/([a-z-]+)\/(.+)$/, replacement: `${root}packages/$1/src/$2.ts` }],
   },
   test: {
     globals: true,

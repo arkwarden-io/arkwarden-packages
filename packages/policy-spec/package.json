@@ -1,5 +1,5 @@
 {
-  "name": "@arkwarden-io/policy-spec",
+  "name": "@arkwarden/policy-spec",
   "version": "0.1.0",
   "description": "The authored-policy rule spec shared by the Action and the Cloud: validate, evaluate against planned values, and self-test a rule so a vacuously-satisfied policy cannot be saved or emitted.",
   "license": "AGPL-3.0-or-later",
@@ -10,8 +10,9 @@
     "directory": "packages/policy-spec"
   },
   "publishConfig": {
-    "registry": "https://npm.pkg.github.com",
-    "access": "restricted",
+    "registry": "https://registry.npmjs.org",
+    "access": "public",
+    "provenance": true,
     "exports": {
       "./package.json": "./package.json",
       "./operators": {
@@ -30,13 +31,13 @@
   "exports": {
     "./package.json": "./package.json",
     "./operators": {
-      "@arkwarden-io/source": "./src/operators.ts",
+      "@arkwarden/source": "./src/operators.ts",
       "types": "./dist/operators.d.ts",
       "import": "./dist/operators.js",
       "default": "./dist/operators.js"
     },
     "./spec": {
-      "@arkwarden-io/source": "./src/spec.ts",
+      "@arkwarden/source": "./src/spec.ts",
       "types": "./dist/spec.d.ts",
       "import": "./dist/spec.js",
       "default": "./dist/spec.js"
@@ -54,7 +55,7 @@
     "node": ">=24"
   },
   "dependencies": {
-    "@arkwarden-io/crosswalk": "workspace:^",
-    "@arkwarden-io/report-contract": "workspace:^"
+    "@arkwarden/crosswalk": "workspace:^",
+    "@arkwarden/report-contract": "workspace:^"
   }
 }

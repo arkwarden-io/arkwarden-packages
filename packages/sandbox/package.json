@@ -1,5 +1,5 @@
 {
-  "name": "@arkwarden-io/sandbox",
+  "name": "@arkwarden/sandbox",
   "version": "0.1.0",
   "description": "Process supervision: bounded spawn with wall-clock and activity timeouts, process-group kill, signal teardown, and a safe synchronous shell primitive.",
   "license": "AGPL-3.0-or-later",
@@ -10,8 +10,9 @@
     "directory": "packages/sandbox"
   },
   "publishConfig": {
-    "registry": "https://npm.pkg.github.com",
-    "access": "restricted",
+    "registry": "https://registry.npmjs.org",
+    "access": "public",
+    "provenance": true,
     "exports": {
       "./package.json": "./package.json",
       "./activity": {
@@ -70,61 +71,61 @@
   "exports": {
     "./package.json": "./package.json",
     "./activity": {
-      "@arkwarden-io/source": "./src/activity.ts",
+      "@arkwarden/source": "./src/activity.ts",
       "types": "./dist/activity.d.ts",
       "import": "./dist/activity.js",
       "default": "./dist/activity.js"
     },
     "./exitHandler": {
-      "@arkwarden-io/source": "./src/exitHandler.ts",
+      "@arkwarden/source": "./src/exitHandler.ts",
       "types": "./dist/exitHandler.d.ts",
       "import": "./dist/exitHandler.js",
       "default": "./dist/exitHandler.js"
     },
     "./glob": {
-      "@arkwarden-io/source": "./src/glob.ts",
+      "@arkwarden/source": "./src/glob.ts",
       "types": "./dist/glob.d.ts",
       "import": "./dist/glob.js",
       "default": "./dist/glob.js"
     },
     "./nativeFsDenies": {
-      "@arkwarden-io/source": "./src/nativeFsDenies.ts",
+      "@arkwarden/source": "./src/nativeFsDenies.ts",
       "types": "./dist/nativeFsDenies.d.ts",
       "import": "./dist/nativeFsDenies.js",
       "default": "./dist/nativeFsDenies.js"
     },
     "./pathMatch": {
-      "@arkwarden-io/source": "./src/pathMatch.ts",
+      "@arkwarden/source": "./src/pathMatch.ts",
       "types": "./dist/pathMatch.d.ts",
       "import": "./dist/pathMatch.js",
       "default": "./dist/pathMatch.js"
     },
     "./pathSafety": {
-      "@arkwarden-io/source": "./src/pathSafety.ts",
+      "@arkwarden/source": "./src/pathSafety.ts",
       "types": "./dist/pathSafety.d.ts",
       "import": "./dist/pathSafety.js",
       "default": "./dist/pathSafety.js"
     },
     "./shell": {
-      "@arkwarden-io/source": "./src/shell.ts",
+      "@arkwarden/source": "./src/shell.ts",
       "types": "./dist/shell.d.ts",
       "import": "./dist/shell.js",
       "default": "./dist/shell.js"
     },
     "./subprocess": {
-      "@arkwarden-io/source": "./src/subprocess.ts",
+      "@arkwarden/source": "./src/subprocess.ts",
       "types": "./dist/subprocess.d.ts",
       "import": "./dist/subprocess.js",
       "default": "./dist/subprocess.js"
     },
     "./writeGateSource": {
-      "@arkwarden-io/source": "./src/writeGateSource.ts",
+      "@arkwarden/source": "./src/writeGateSource.ts",
       "types": "./dist/writeGateSource.d.ts",
       "import": "./dist/writeGateSource.js",
       "default": "./dist/writeGateSource.js"
     },
     "./writePolicy": {
-      "@arkwarden-io/source": "./src/writePolicy.ts",
+      "@arkwarden/source": "./src/writePolicy.ts",
       "types": "./dist/writePolicy.d.ts",
       "import": "./dist/writePolicy.js",
       "default": "./dist/writePolicy.js"
@@ -139,7 +140,7 @@
     "build": "tsc -p tsconfig.build.json"
   },
   "dependencies": {
-    "@arkwarden-io/core": "workspace:^"
+    "@arkwarden/core": "workspace:^"
   },
   "engines": {
     "node": ">=24"

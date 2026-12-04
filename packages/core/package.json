@@ -1,5 +1,5 @@
 {
-  "name": "@arkwarden-io/core",
+  "name": "@arkwarden/core",
   "version": "0.1.0",
   "description": "Shared utilities: injectable logger, secret redaction, env filtering, retry, timers, time parsing.",
   "license": "AGPL-3.0-or-later",
@@ -10,8 +10,9 @@
     "directory": "packages/core"
   },
   "publishConfig": {
-    "registry": "https://npm.pkg.github.com",
-    "access": "restricted",
+    "registry": "https://registry.npmjs.org",
+    "access": "public",
+    "provenance": true,
     "exports": {
       "./package.json": "./package.json",
       "./contentHash": {
@@ -85,79 +86,79 @@
   "exports": {
     "./package.json": "./package.json",
     "./contentHash": {
-      "@arkwarden-io/source": "./src/contentHash.ts",
+      "@arkwarden/source": "./src/contentHash.ts",
       "types": "./dist/contentHash.d.ts",
       "import": "./dist/contentHash.js",
       "default": "./dist/contentHash.js"
     },
     "./env": {
-      "@arkwarden-io/source": "./src/env.ts",
+      "@arkwarden/source": "./src/env.ts",
       "types": "./dist/env.d.ts",
       "import": "./dist/env.js",
       "default": "./dist/env.js"
     },
     "./errorCases": {
-      "@arkwarden-io/source": "./src/errorCases.ts",
+      "@arkwarden/source": "./src/errorCases.ts",
       "types": "./dist/errorCases.d.ts",
       "import": "./dist/errorCases.js",
       "default": "./dist/errorCases.js"
     },
     "./errors": {
-      "@arkwarden-io/source": "./src/errors.ts",
+      "@arkwarden/source": "./src/errors.ts",
       "types": "./dist/errors.d.ts",
       "import": "./dist/errors.js",
       "default": "./dist/errors.js"
     },
     "./logger": {
-      "@arkwarden-io/source": "./src/logger.ts",
+      "@arkwarden/source": "./src/logger.ts",
       "types": "./dist/logger.d.ts",
       "import": "./dist/logger.js",
       "default": "./dist/logger.js"
     },
     "./normalizeEnv": {
-      "@arkwarden-io/source": "./src/normalizeEnv.ts",
+      "@arkwarden/source": "./src/normalizeEnv.ts",
       "types": "./dist/normalizeEnv.d.ts",
       "import": "./dist/normalizeEnv.js",
       "default": "./dist/normalizeEnv.js"
     },
     "./packageManager": {
-      "@arkwarden-io/source": "./src/packageManager.ts",
+      "@arkwarden/source": "./src/packageManager.ts",
       "types": "./dist/packageManager.d.ts",
       "import": "./dist/packageManager.js",
       "default": "./dist/packageManager.js"
     },
     "./redact": {
-      "@arkwarden-io/source": "./src/redact.ts",
+      "@arkwarden/source": "./src/redact.ts",
       "types": "./dist/redact.d.ts",
       "import": "./dist/redact.js",
       "default": "./dist/redact.js"
     },
     "./retry": {
-      "@arkwarden-io/source": "./src/retry.ts",
+      "@arkwarden/source": "./src/retry.ts",
       "types": "./dist/retry.d.ts",
       "import": "./dist/retry.js",
       "default": "./dist/retry.js"
     },
     "./secrets": {
-      "@arkwarden-io/source": "./src/secrets.ts",
+      "@arkwarden/source": "./src/secrets.ts",
       "types": "./dist/secrets.d.ts",
       "import": "./dist/secrets.js",
       "default": "./dist/secrets.js"
     },
     "./time": {
-      "@arkwarden-io/source": "./src/time.ts",
+      "@arkwarden/source": "./src/time.ts",
       "types": "./dist/time.d.ts",
       "import": "./dist/time.js",
       "default": "./dist/time.js"
     },
     "./timer": {
-      "@arkwarden-io/source": "./src/timer.ts",
+      "@arkwarden/source": "./src/timer.ts",
       "types": "./dist/timer.d.ts",
       "import": "./dist/timer.js",
       "default": "./dist/timer.js"
     },
     "./version": {
-      "@arkwarden-io/source": "./src/version.ts",
+      "@arkwarden/source": "./src/version.ts",
       "types": "./dist/version.d.ts",
       "import": "./dist/version.js",
       "default": "./dist/version.js"

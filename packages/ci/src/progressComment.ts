@@ -10,8 +10,8 @@
  * Callers carry a `ProgressComment` (id + type) value end-to-end so the right endpoint is always
  * picked. Adding a third comment type later means one new branch in this file, not six.
  */
-import { errorMessage } from "@arkwarden-io/core/errors";
-import { log } from "@arkwarden-io/core/logger";
+import { errorMessage } from "@arkwarden/core/errors";
+import { log } from "@arkwarden/core/logger";
 
 export type ProgressCommentType = "issue" | "review";
 

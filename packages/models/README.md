@@ -1,4 +1,4 @@
-# `@arkwarden-io/models`
+# `@arkwarden/models`
 
 The model catalog and the client-side accounting that goes with it.
 
@@ -12,8 +12,8 @@ The model catalog and the client-side accounting that goes with it.
 Import by subpath. There is no barrel: every consumer names a module.
 
 ```ts
-import { resolveModelSlug, providers } from "@arkwarden-io/models/catalog";
-import { formatCostUsd } from "@arkwarden-io/models/usage";
+import { resolveModelSlug, providers } from "@arkwarden/models/catalog";
+import { formatCostUsd } from "@arkwarden/models/usage";
 ```
 
 ## Scope
@@ -50,7 +50,7 @@ should not show that sentence verbatim.
 
 ## Breaking changes in the next release
 
-These changes were committed as `fix` or `feat` and break callers; they ship together in the next release of `@arkwarden-io/models`.
+These changes were committed as `fix` or `feat` and break callers; they ship together in the next release of `@arkwarden/models`.
 
 - `RunCostQuota` and `RunTokenQuota` have a required `unusable()` method. Anything that implements or mocks these interfaces needs it to type-check.
 - `ModelAlias` has two more properties, `fallbackKind` and `fallbackReviewBy`, required but `| undefined`. Object literals typed as `ModelAlias` need both.

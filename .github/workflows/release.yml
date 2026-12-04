@@ -5,9 +5,9 @@ on:
     branches: [main]
   # Recovery lever: re-run the publish matrix for already-tagged versions when
   # the automated path was interrupted (release-please tagged but publish
-  # failed, or the releases had to be cut by hand). Publishing an
-  # already-published version fails that matrix leg with a registry conflict —
-  # harmless. Does not run release-please or the catalog-drift dispatch.
+  # failed, or the releases had to be cut by hand, or the already-tagged 0.1.0
+  # versions are being published to npm for the first time). Versions npm already
+  # has are skipped. Does not run release-please or the catalog-drift dispatch.
   workflow_dispatch:
     inputs:
       paths:
@@ -103,13 +103,18 @@ jobs:
   publish:
     needs: [release-please, verify]
     if: >-
-      needs.release-please.outputs.releases_created == 'true' ||
-      github.event_name == 'workflow_dispatch'
+      github.ref == 'refs/heads/main' && (
+        needs.release-please.outputs.releases_created == 'true' ||
+        github.event_name == 'workflow_dispatch'
+      )
+    # Protected environment: main only. NPM_TOKEN (first publish only) lives here,
+    # and the npm trusted publishers require this environment.
+    environment: npm
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
-      packages: write
+      id-token: write # npm OIDC trusted publishing AND the provenance attestation
     strategy:
       fail-fast: false
       matrix:
@@ -124,13 +129,48 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-          # No `cache: pnpm` here: this job holds `packages: write`, and restoring a cache
+          # No `cache: pnpm` here: this job holds `id-token: write`, and restoring a cache
           # that other workflows (pull requests included) can write would put their
           # content in front of the publish.
-          # Writes the auth line for the GitHub Packages registry into the
-          # runner's .npmrc; GITHUB_TOKEN below is the only credential involved.
-          registry-url: https://npm.pkg.github.com
-          scope: "@arkwarden-io"
+          # Writes the .npmrc that points npm at the registry whose trusted-publisher
+          # config the OIDC exchange authenticates against.
+          registry-url: https://registry.npmjs.org
+
+      # npm's OIDC exchange landed in 11.5.1. Node 24 ships a newer npm, so this is an
+      # assertion rather than an install: `npm i -g npm@latest` would put an unpinned,
+      # unreviewed package into the one job that holds the publish credential.
+      - name: Assert npm supports trusted publishing
+        run: |
+          set -euo pipefail
+          node -e '
+            const have = process.argv[1];
+            const [a, b] = [have, "11.5.1"].map((v) => v.split(".").map((n) => parseInt(n, 10)));
+            const ok = a[0] > b[0] || (a[0] === b[0] && (a[1] > b[1] || (a[1] === b[1] && a[2] >= b[2])));
+            if (!ok) {
+              console.error(`npm ${have} is too old for OIDC trusted publishing (need >= 11.5.1)`);
+              process.exit(1);
+            }
+            console.log(`npm ${have} supports OIDC trusted publishing`);
+          ' "$(npm --version)"
+
+      # BOOTSTRAP ONLY. A trusted publisher can only be configured on a package that
+      # already exists, so the very first publish of each package needs a token. When the
+      # NPM_TOKEN secret is set it is used; when it is unset or empty NODE_AUTH_TOKEN is
+      # left alone and npm authenticates through OIDC. It has to be written conditionally:
+      # an EMPTY NODE_AUTH_TOKEN is still a value, and npm would use it instead of
+      # falling back to OIDC. Delete the secret once every package has a trusted publisher.
+      - name: Use NPM_TOKEN when it is set
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -n "$NPM_TOKEN" ]; then
+            echo "::add-mask::$NPM_TOKEN"
+            echo "NODE_AUTH_TOKEN=$NPM_TOKEN" >> "$GITHUB_ENV"
+            echo "Publishing with NPM_TOKEN (bootstrap)"
+          else
+            echo "NPM_TOKEN is not set: publishing through OIDC trusted publishing"
+          fi
 
       - run: pnpm install --frozen-lockfile
 
@@ -138,14 +178,26 @@ jobs:
       # package's dist is type-checked against its workspace dependencies.
       - run: pnpm build
 
-      # pnpm rewrites `workspace:^` to the concrete published version on pack,
-      # so the tarball carries a real semver range. `--no-git-checks` because
-      # the release commit is already tagged by the job above.
-      - name: publish
+      # `pnpm pack` rewrites `workspace:^` to the concrete published version and applies
+      # `publishConfig.exports`, so the tarball carries real semver ranges and the dist
+      # entry points. `npm publish` then uploads that tarball: npm, not pnpm, holds the
+      # OIDC exchange. Re-running a PARTIALLY-published release (the workflow_dispatch
+      # lever) skips versions npm already has, rather than failing the leg on a conflict.
+      - name: Publish to npm (with provenance)
         working-directory: ${{ matrix.path }}
-        run: pnpm publish --no-git-checks --access restricted
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PACK_DIR: ${{ runner.temp }}/pack
+        run: |
+          set -euo pipefail
+          name="$(node -p "require('./package.json').name")"
+          ver="$(node -p "require('./package.json').version")"
+          if [ "$(npm view "${name}@${ver}" version 2>/dev/null || true)" = "$ver" ]; then
+            echo "already published: ${name}@${ver}"
+            exit 0
+          fi
+          mkdir -p "$PACK_DIR"
+          pnpm pack --pack-destination "$PACK_DIR"
+          npm publish "$PACK_DIR"/*.tgz --provenance --access public
 
   # The model catalog lives HERE now, so no path filter in arkwarden-refactor
   # can retrigger its live-catalog validation when the catalog changes. Close

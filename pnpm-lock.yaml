@@ -44,7 +44,7 @@ importers:
 
   packages/attest:
     dependencies:
-      '@arkwarden-io/core':
+      '@arkwarden/core':
         specifier: workspace:^
         version: link:../core
       '@sigstore/bundle':
@@ -56,10 +56,10 @@ importers:
 
   packages/ci:
     dependencies:
-      '@arkwarden-io/core':
+      '@arkwarden/core':
         specifier: workspace:^
         version: link:../core
-      '@arkwarden-io/sandbox':
+      '@arkwarden/sandbox':
         specifier: workspace:^
         version: link:../sandbox
 
@@ -79,10 +79,10 @@ importers:
 
   packages/policy-spec:
     dependencies:
-      '@arkwarden-io/crosswalk':
+      '@arkwarden/crosswalk':
         specifier: workspace:^
         version: link:../crosswalk
-      '@arkwarden-io/report-contract':
+      '@arkwarden/report-contract':
         specifier: workspace:^
         version: link:../report-contract
 
@@ -90,7 +90,7 @@ importers:
 
   packages/sandbox:
     dependencies:
-      '@arkwarden-io/core':
+      '@arkwarden/core':
         specifier: workspace:^
         version: link:../core
 

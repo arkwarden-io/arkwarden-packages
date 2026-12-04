@@ -1,8 +1,8 @@
 {
-  "name": "@arkwarden-io/packages",
+  "name": "@arkwarden/packages",
   "version": "0.0.0",
   "private": true,
-  "description": "Internal shared packages consumed by arkwarden-refactor and its sibling products. Published to GitHub Packages.",
+  "description": "Shared packages consumed by arkwarden-refactor and its sibling products. Published to npm as @arkwarden/*.",
   "license": "SEE LICENSE IN LICENSE",
   "author": "Gabriel Ignat",
   "repository": {

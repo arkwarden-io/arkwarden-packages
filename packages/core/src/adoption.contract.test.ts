@@ -36,7 +36,7 @@ import { describe, expect, it } from "vitest";
  *     guard instead of skipping it, so a broken checkout step cannot turn the
  *     guard into permanent green. No workflow in this repo sets it today,
  *     because none checks the siblings out; set it in the one that does.
- *   - Assert the scanner actually found files and actually found `@arkwarden-io`
+ *   - Assert the scanner actually found files and actually found `@arkwarden`
  *     specifiers before believing any count of zero.
  *   - Fail on a STALE allowlist entry too, so an entry is pruned when adoption
  *     lands rather than outliving its reason.
@@ -69,15 +69,15 @@ const NOT_YET_ADOPTED: readonly { module: string; reason: string }[] = [];
  * Matches the specifier of an `import … from`, an `export … from`, a bare
  * side-effect `import "…"`, and a dynamic `import("…")`.
  *
- * The character class MUST carry the hyphen. `@arkwarden-io/([a-z]+)` silently
+ * The character class MUST carry the hyphen. `@arkwarden/([a-z]+)` silently
  * skips `policy-spec` and `report-contract` — it does not error, it just reports
  * them as unadopted — and that has bitten this workspace twice.
  *
  * Quotes only, never backticks: a prose mention like ``capWire` from
- * `@arkwarden-io/report-contract/limits`` is a comment, not an importer, and
+ * `@arkwarden/report-contract/limits`` is a comment, not an importer, and
  * counting it would let a written promise stand in for adoption.
  */
-const SPECIFIER = /(?:from|import)\s*\(?\s*["'](@arkwarden-io\/[a-z-]+(?:\/[^"']+)?)["']/g;
+const SPECIFIER = /(?:from|import)\s*\(?\s*["'](@arkwarden\/[a-z-]+(?:\/[^"']+)?)["']/g;
 
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const workspaceRoot = fileURLToPath(new URL("../../../../", import.meta.url));
@@ -129,9 +129,9 @@ function scanSiblings(): { files: number; importers: Map<string, string[]> } {
       files += paths.length;
       for (const path of paths) {
         const text = readFileSync(path, "utf8");
-        if (!text.includes("@arkwarden-io/")) continue;
+        if (!text.includes("@arkwarden/")) continue;
         for (const match of text.matchAll(SPECIFIER)) {
-          const specifier = match[1]!.slice("@arkwarden-io/".length);
+          const specifier = match[1]!.slice("@arkwarden/".length);
           const relative = path
             .slice(join(workspaceRoot, sibling).length + 1)
             .replaceAll("\\", "/");
@@ -173,7 +173,7 @@ describe.skipIf(!allSiblingsPresent && !siblingsRequired)("cross-repo adoption g
     expect(scannedFiles, "walked the siblings and found no source files").toBeGreaterThan(100);
     expect(
       importers.size,
-      "found no @arkwarden-io specifier in any sibling — the scan, not the adoption, is broken",
+      "found no @arkwarden specifier in any sibling — the scan, not the adoption, is broken",
     ).toBeGreaterThan(20);
   });
 

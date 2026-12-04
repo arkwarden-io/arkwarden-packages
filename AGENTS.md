@@ -1,8 +1,8 @@
-# arkwarden-packages — the shared `@arkwarden-io/*` scope
+# arkwarden-packages — the shared `@arkwarden/*` scope
 
 Node **24**, pnpm **11**, TypeScript **7.0.2**, Biome, Vitest. One repo, eight packages
 (`core`, `sandbox`, `ci`, `attest`, `models`, `crosswalk`, `policy-spec`, `report-contract`),
-one publish workflow, hosted on **GitHub Packages** (never public npm).
+one publish workflow, published to the public npm registry under the `@arkwarden` scope.
 
 [README.md](README.md) is the real reference: what each package holds, what moved out of the
 Action and what deliberately did not, the registry/auth setup, and the consumption rules. Read
@@ -28,8 +28,8 @@ process boundary, and mocking it would test the mock.
 
 ## A change here is INERT in consumers until it is published and the version bumped
 
-`arkwarden-refactor`, `arkwarden-cloud` and `whetstone-action` resolve `@arkwarden-io/*` from
-GitHub Packages as ordinary semver ranges. **There is no workspace link.** Editing a file here
+`arkwarden-refactor`, `arkwarden-cloud` and `whetstone-action` resolve `@arkwarden/*` from
+npm as ordinary semver ranges. **There is no workspace link.** Editing a file here
 changes nothing in a sibling checkout until release-please cuts a version and the consumer's
 range picks it up — budget that round trip before promising a consumer-side fix.
 
@@ -99,7 +99,7 @@ Both declarations are deliberate — see README's "Local development" for the fu
   `tsconfig.base.json`, which the per-package build configs extend: a source mapping there drags
   a dependency's files into the consumer's program, outside its `rootDir`, and the emit fails
   (TS6059).
-- `resolve.alias` in **`vitest.config.ts`** — not the `@arkwarden-io/source` export condition,
+- `resolve.alias` in **`vitest.config.ts`** — not the `@arkwarden/source` export condition,
   because Vitest externalizes workspace-linked dependencies and hands them to Node's resolver,
   which never sees `resolve.conditions`.
 
@@ -107,16 +107,16 @@ TypeScript 7 removed `baseUrl`, so `paths` targets are relative to the config de
 
 ## Consumption style (enforce it here too)
 
-Import by per-module subpath, not the barrel — `@arkwarden-io/core/retry`, not
-`@arkwarden-io/core`. `vi.mock` names one module: two barrel mocks in a test file collide on a
+Import by per-module subpath, not the barrel — `@arkwarden/core/retry`, not
+`@arkwarden/core`. `vi.mock` names one module: two barrel mocks in a test file collide on a
 single specifier and the second factory silently wins.
 
 **Do not re-export a package module from a local file just to rename it.** A file whose only
-content is `export { x } from "@arkwarden-io/core/x"` hides which dependency a module really
+content is `export { x } from "@arkwarden/core/x"` hides which dependency a module really
 has and gives shared behaviour a second place to drift into.
 
 ## Watch the hyphen when scripting over package names
 
-`@arkwarden-io/([a-z]+)` does not match `policy-spec` or `report-contract`, and fails silently
+`@arkwarden/([a-z]+)` does not match `policy-spec` or `report-contract`, and fails silently
 by skipping them rather than erroring. This has bitten twice. Use `([a-z-]+)` (or an explicit
 list) in any script, codemod or grep that enumerates the scope.

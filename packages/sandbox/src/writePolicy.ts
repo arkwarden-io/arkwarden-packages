@@ -16,8 +16,8 @@
 
 import { renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { errorMessage } from "@arkwarden-io/core/errors";
-import { log } from "@arkwarden-io/core/logger";
+import { errorMessage } from "@arkwarden/core/errors";
+import { log } from "@arkwarden/core/logger";
 import { validateGlob } from "./glob.ts";
 
 /**

@@ -43,7 +43,7 @@
   // DELIBERATELY NO `paths` HERE. The build configs extend this file, and a
   // path mapping to a sibling package's SOURCE would drag those files into the
   // consumer's program — where they sit outside its `rootDir` and the emit
-  // fails (TS6059). Builds resolve `@arkwarden-io/*` through node_modules to
+  // fails (TS6059). Builds resolve `@arkwarden/*` through node_modules to
   // the dependency's `dist`, which `pnpm -r run build` has already produced
   // because it runs in topological order.
   //
