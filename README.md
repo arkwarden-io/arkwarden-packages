@@ -1,194 +1,60 @@
-<!-- markdownlint-disable MD013 MD033 MD060 -->
-
 # arkwarden-packages
 
-Shared packages under the `@arkwarden` scope, published to the public **npm** registry. Each
-package's own README lists its modules and the seams a host programs against.
-
-Node **24**, pnpm **11**, TypeScript **7.0.2**, Biome, Vitest. One repo, eight packages, one publish
-workflow.
-
-## The rule
-
-A module belongs here only if it is **domain-free** — it would read identically to someone who has
-never heard of Terraform, or of any other product domain. Anything that mentions a resource type, a
-plan, a mode verb, or a compliance framework stays in the product. Where a module is 80% generic and
-20% domain, the line to cut is named up front; never "extract it and see".
+The shared TypeScript packages behind Arkwarden, published to npm under the `@arkwarden` scope. They cover process supervision, secret handling, CI helpers, evidence signing, model catalogues, and the shared vocabulary for compliance reports and policy rules. The Arkwarden Refactor GitHub Action is built on them, and you can use them in your own tooling.
 
 ## Packages
 
-All eight are live, `"license": "AGPL-3.0-or-later"` with `publishConfig.access: "public"` (see [Licensing](#licensing)). Versions
-are the latest published to npm (`npm view @arkwarden/<name> version`); release-please moves
-them, so treat this column as a snapshot.
+Each package has its own README with install instructions, entry points, examples and an API summary.
 
-| Package | Version | Contents |
-|---|---|---|
-| [`@arkwarden/core`](packages/core) | 0.1.0 | injectable logger · secret redaction · env filtering · retry · timers · time parsing · package-manager resolution |
-| [`@arkwarden/sandbox`](packages/sandbox) | 0.1.0 | bounded `spawn` · activity timeout · process-group kill · signal teardown · `$` shell primitive · workspace path confinement · glob matcher · native-FS denies · write-gate source · write-policy publish |
-| [`@arkwarden/ci`](packages/ci) | 0.1.0 | `diffCoverage` · incremental `rangeDiff` · ASKPASS git auth server · `$git` · progress-comment lifecycle |
-| [`@arkwarden/attest`](packages/attest) | 0.1.0 | Ed25519 signing · Sigstore keyless · toolchain-integrity gate · verifier core · evidence envelope (provenance / subject / always-present suppressions) · eIDAS seal declaration |
-| [`@arkwarden/models`](packages/models) | 0.1.0 | model catalog (providers · aliases · slug/env resolution) · cost & token quotas · usage record |
-| [`@arkwarden/crosswalk`](packages/crosswalk) | 0.1.0 | the compliance-crosswalk vocabulary — framework registry with machine-enforced licence, the 12 themes, the NIST 800-53 hub layer |
-| [`@arkwarden/policy-spec`](packages/policy-spec) | 0.1.0 | the authored-policy rule spec — validate, evaluate against planned values, self-test |
-| [`@arkwarden/report-contract`](packages/report-contract) | 0.1.0 | the Action ⇄ Cloud ⇄ MCP report wire — contract types, enums, limits |
+| Package | Purpose | npm |
+| --- | --- | --- |
+| [`core`](packages/core) | Injectable logger, secret redaction, environment filtering, retry, time parsing and canonical content hashing. | [@arkwarden/core](https://www.npmjs.com/package/@arkwarden/core) |
+| [`sandbox`](packages/sandbox) | Bounded process supervision, a safe shell helper, workspace path confinement and glob allow and deny lists. | [@arkwarden/sandbox](https://www.npmjs.com/package/@arkwarden/sandbox) |
+| [`ci`](packages/ci) | Incremental pull request diffs, diff read coverage, token-safe git authentication and progress comments. | [@arkwarden/ci](https://www.npmjs.com/package/@arkwarden/ci) |
+| [`attest`](packages/attest) | Ed25519 and Sigstore signing, a compromised-toolchain gate, the evidence envelope and an offline verifier. | [@arkwarden/attest](https://www.npmjs.com/package/@arkwarden/attest) |
+| [`models`](packages/models) | AI model alias catalogue with per-run cost and token quotas. | [@arkwarden/models](https://www.npmjs.com/package/@arkwarden/models) |
+| [`crosswalk`](packages/crosswalk) | Compliance framework registry and the reviewed theme vocabulary. | [@arkwarden/crosswalk](https://www.npmjs.com/package/@arkwarden/crosswalk) |
+| [`policy-spec`](packages/policy-spec) | Declarative single-attribute policy rules over Terraform planned values, with validation, evaluation and self-test. | [@arkwarden/policy-spec](https://www.npmjs.com/package/@arkwarden/policy-spec) |
+| [`report-contract`](packages/report-contract) | The report data contract: enums, field limits, control identifiers and posture derivation. | [@arkwarden/report-contract](https://www.npmjs.com/package/@arkwarden/report-contract) |
 
-`core → sandbox → ci` is the dependency chain; `attest` takes only `core` (for `errorMessage`),
-`models` takes nothing, and `policy-spec` takes `crosswalk` (themes) and `report-contract`
-(severities). `crosswalk`, `policy-spec` and `report-contract` are pure declarations (a
-vocabulary, a spec, a wire contract) rather than code lifted out of the Action, which is why
-`crosswalk` and `policy-spec` are past 1.0 while the extracted runtime packages — and
-`report-contract` — are still 0.x. The one
-inversion worth knowing: `core`'s `ensurePackageManager` takes a subprocess runner as a parameter
-rather than importing `sandbox`, because `sandbox` already depends on `core` for its logger.
+Some packages depend on others: `sandbox` and `attest` use `core`, `ci` uses `core` and `sandbox`, and `policy-spec` uses `crosswalk` and `report-contract`. `models` has no dependencies. Installing a package pulls in what it needs.
 
-## The sandbox boundary
+## Installing
 
-`sandbox` holds the policy **mechanism** (path confinement, the glob matcher, native-FS denies, the
-write gate and the policy publish). Which paths a given product allows, and the wiring to a
-specific agent harness, stay with the product.
-
-**This boundary must not be compressed.** An LLM writes and executes code inside it, in customer CI.
-Two properties are load-bearing and easy to lose in a refactor:
-
-- `globToRegex` is embedded VERBATIM into the gate scripts via `Function.prototype.toString`. The
-  push-time and write-time gates must compile identical regexes; a subtly different matcher on
-  either side is a hole, not a cosmetic difference.
-- `publishWritePolicy` takes its policy as a THUNK so the caller's derivation runs inside the same
-  try/catch as the write. It is best-effort by design and degrades to "no policy published", which is
-  only safe because the caller's push-time gates still fail closed.
-
-## Working rules
-
-1. **Extract on first real need by a second consumer, never speculatively.** A package with one
-   consumer is a fork with extra steps.
-2. **The consumer migrates to the package in the same change** that deletes its own copy. Two live
-   implementations of the same sandbox is precisely the failure this repo exists to prevent.
-3. **Every extraction is behaviour-preserving.** Tests move with the code. This is a refactor.
-4. **Brand constants become parameters.** No module here reads `src/brand.ts`, an
-   `ARKWARDEN_*` env var, or a product name. Each package README lists the parameters that
-   replaced its constants.
-5. **Published to the public npm registry** as `@arkwarden/*`, with provenance. All eight packages
-   are AGPL-3.0-or-later (see [Licensing](#licensing)), so the licence, not registry access, is what
-   governs use.
-6. **Target the TypeScript version every consumer can compile.** Don't let a shared package adopt
-   `tsgo`-only behaviour before every consumer can follow.
-
-## Local development
-
-```bash
-pnpm install
-pnpm typecheck   # one pass over every package, sources and tests
-pnpm lint
-pnpm test        # vitest, watch
-pnpm test:run    # vitest, once
-pnpm build       # tsc emit per package — the publish gate
+```sh
+npm install @arkwarden/core
 ```
 
-Cross-package imports resolve to **source** during typecheck and test, so a change in `core` is
-checked against its consumers with no build step. That mapping is declared twice, in two places,
-and both are deliberate:
+Any npm-compatible client works, and no registry configuration or token is needed. The packages require Node.js 24 or later, are ESM only and include TypeScript declarations.
 
-- `paths` in the **root `tsconfig.json`** — the typecheck-only project. It must NOT live in
-  `tsconfig.base.json`, which the per-package build configs extend: a source mapping there drags a
-  dependency's files into the consumer's program, outside its `rootDir`, and the emit fails
-  (TS6059). Builds resolve through `node_modules` to the dependency's `dist`, which
-  `pnpm -r run build` has already produced because it runs in topological order.
-- `resolve.alias` in **`vitest.config.ts`** — not the `@arkwarden/source` export condition the
-  manifests declare. That condition is real and works for bundlers and for
-  `node --conditions=@arkwarden/source`, but Vitest externalizes workspace-linked dependencies
-  and hands them to Node's resolver, which never sees `resolve.conditions`.
-
-Emit is unaffected either way: the emitted specifier stays `@arkwarden/core` and resolves
-through `node_modules` at the consumer.
-
-TypeScript 7 note: `baseUrl` has been **removed**, so `paths` targets are relative to the config
-file that declares them.
-
-`sandbox` and `ci` spawn **real subprocesses** in their tests, on purpose. Timeout, output-cap,
-signal-delivery and secret-stripping behaviour only exists at the real process boundary; mocking it
-would test the mock.
-
-## Process-wide state
-
-Six pieces of state are module-level variables, so they are shared by everything in one process
-(and by every test in one vitest worker): the logger (`core/logger`), the user env allow-list
-(`core/secrets`), the registered secrets and token prefixes (`core/redact`), the git binary
-fingerprint and the auth server (`ci/gitAuth`) and the OIDC token fetcher (`attest/keylessOidc`).
-That is deliberate for the intended shape, one host per process (a GitHub Action run, a CLI, a
-server). Two hosts in one process would see each other's secrets and loggers. If a second consumer
-needs that, add a factory next to the variable rather than reaching around it, and reset the
-variable in tests.
-
-## Licensing
-
-Every package in this repository is licensed under **AGPL-3.0-or-later**, with the full text in
-each package's own `LICENSE`: `attest`, `ci`, `core`, `crosswalk`, `models`, `policy-spec`,
-`report-contract` and `sandbox`. They are the packages that the Arkwarden Refactor GitHub Action and the
-Arkwarden MCP server depend on, and an AGPL package's own dependencies must be AGPL too, so the
-dependency chain is covered end to end.
-
-Anything else in this repository — workspace tooling, and any package added later without its own
-`LICENSE` — is proprietary: all rights reserved, with no licence granted to third parties.
-
-The copyright holder, Gabriel Ignat, uses the packages under his own rights, which the AGPL does
-not restrict, including in proprietary software. A commercial licence for the AGPL packages is
-available for organisations that cannot use them under the AGPL, for example to embed them in a
-closed-source product; contact [contact@arkwarden.io](mailto:contact@arkwarden.io).
-
-## Registry
-
-The public npm registry (`registry.npmjs.org`), under the `@arkwarden` scope.
-
-- **Publish** — automated. `release-please` derives versions from Conventional Commits and opens one
-  grouped release PR; merging it cuts the tags and `.github/workflows/release.yml` publishes each
-  released package with provenance, through npm trusted publishing (OIDC, `id-token: write`). Never
-  hand-edit a `version`, a `CHANGELOG.md`, or `.release-please-manifest.json`.
-- **Consume** — `pnpm add @arkwarden/core`, or any npm client. No registry mapping, token or
-  `.npmrc` entry is needed, in CI or locally.
-
-## Consuming these packages
-
-**Import by per-module subpath, not the barrel:**
+There is no root import. Each package exposes one subpath per module, so import exactly what you use:
 
 ```ts
 import { retry } from "@arkwarden/core/retry";
-import { $ } from "@arkwarden/sandbox/shell";
 import { spawn } from "@arkwarden/sandbox/subprocess";
 ```
 
-There is **no `.` barrel** — the eight `src/index.ts` barrels and their `"."` export entries were
-deleted (they had zero importers and had already drifted), so a bare-specifier import now fails at
-resolution, which enforces the rule. The original reason stands too: `vi.mock` names one module —
-a test file mocking two sandbox modules through a barrel collides on a single specifier and the
-second factory silently wins, and a partial factory over a barrel blanks out every other export
-for the graph under test. Subpaths keep mocking as precise as it is against local files. Each package lists its public modules one by one in `exports`, each mapped to `dist/<name>.js`
-(source under the `@arkwarden/source` condition). A module in `src/` that is not listed is
-private, and `test/exports.contract.test.ts` fails until a new one is either listed or named there
-as internal. `src/` is not published, so each manifest repeats the map in `publishConfig.exports` without that
-condition and pnpm swaps it in at pack time; `test/exports.contract.test.ts` keeps the two in step.
+While a package is below version 1.0.0, a minor release may contain breaking changes. Use a tilde range or an exact version if you need stability.
 
-**Do not re-export a package module from a local file just to rename it.** A file whose only content
-is `export { x } from "@arkwarden/core/x"` hides which dependency a module really has and gives
-shared behaviour a second place to drift into. A local module is warranted only when it BINDS
-something — a brand constant or an injected dependency.
+## Building and testing locally
 
-**Install the seams once at host startup:**
+This is a pnpm workspace. You need Node.js 24 or later and pnpm 11 or later.
 
-```ts
-import { setLogger } from "@arkwarden/core/logger";
-import { registerTokenPrefix } from "@arkwarden/core/redact";
-import { setOidcTokenFetcher } from "@arkwarden/attest/keylessOidc";
-import { TOKEN_PREFIX } from "#app/brand";
-import { log } from "#app/utils/log";
-
-setLogger(log);                    // packages log through the host's logger
-registerTokenPrefix(TOKEN_PREFIX); // "akw_" tokens masked by shape
-setOidcTokenFetcher((aud) => fetchOidcIdToken(readOidcCreds()!, aud));
+```sh
+pnpm install
+pnpm typecheck       # type-check sources and tests in every package
+pnpm lint:ci         # lint and formatting, as CI runs it
+pnpm test:run        # run the tests once
+pnpm build           # compile every package to dist/
+pnpm check:packages  # lint the packed tarballs with publint and attw (run after build)
 ```
 
-Consumers depend on the **published** packages as ordinary semver ranges resolved from
-npm — there is no workspace link and no `link:` specifier, so a consumer needs
-neither this repo checked out nor built. `arkwarden-refactor` takes all eight; the Cloud app
-takes `core`, `sandbox`, `crosswalk`, `policy-spec` and `report-contract`. A change here therefore reaches a consumer only once release-please has
-published it **and** the consumer's range picks it up. (To try an unreleased change, flip the
-consumer's specifier to `link:../arkwarden-packages/packages/<name>` locally — never commit it.)
+`pnpm test` starts the test runner in watch mode, `pnpm test:coverage` adds coverage, and `pnpm lint:fix` applies lint and formatting fixes. The `sandbox` and `ci` tests start real subprocesses.
+
+## Contributing
+
+Commits follow [Conventional Commits](https://www.conventionalcommits.org/), with the package name as the scope, for example `fix(sandbox): ...`. The commit types decide which packages are released. [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) explains how the repository is organised and what belongs in a package, and [docs/RELEASING.md](docs/RELEASING.md) describes how releases are made.
+
+## Licence
+
+Every package under `packages/` is licensed under the GNU Affero General Public License, version 3 or later (AGPL-3.0-or-later). Each package directory contains its own `LICENSE` file, and the [repository LICENSE](LICENSE) explains how the terms apply across the repository.

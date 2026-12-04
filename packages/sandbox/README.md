@@ -1,58 +1,153 @@
-<!-- markdownlint-disable MD013 MD060 -->
+# @arkwarden/sandbox
 
-# `@arkwarden/sandbox`
+Process supervision and path-safety primitives for running untrusted or long-lived commands: bounded `spawn` with wall-clock and idle timeouts, a safe shell helper, workspace path confinement and a glob matcher for allow and deny lists.
 
-Process supervision (`spawn`, the `$` shell primitive) and the agent-guardrail primitives (path
-confinement, the glob matcher, native-FS denies, the write gate).
+## Install
 
-## What's here
+```sh
+npm install @arkwarden/sandbox
+```
 
-| Module | Exports |
-|---|---|
-| `subprocess` | `spawn`, `SpawnOptions`, `TailBuffer`, `SpawnTimeoutError`, `SPAWN_TIMEOUT_CODE`, `SPAWN_ACTIVITY_TIMEOUT_CODE`, `DEFAULT_MAX_RETAINED_BYTES`, `trackChild`, `untrackChild`, `killTrackedChildren` |
-| `shell` | `$` (synchronous, for short calls), `$async` (same contract without blocking the host: for anything that can run long), `gitExec`, `gitExecAsync`, `GIT_CONFIG_ISOLATION_ENV`, `DEFAULT_TIMEOUT_MS`, `DEFAULT_MAX_BUFFER` |
-| `exitHandler` | `onExitSignal`, `exitWithSignal` |
-| `activity` | `DEFAULT_ACTIVITY_TIMEOUT_MS`, `DEFAULT_ACTIVITY_CHECK_INTERVAL_MS` |
-| `glob` | `globToRegex`, `isPathAllowed` |
-| `pathMatch` | `normalizeRelativePath`, `matchesAnyGlob`, `denyMatchesGlob`, `realpathDeepest`, `RealpathOps`: the path handling around the glob compiler, with one definition, embedded in the write gate like `globToRegex` |
-| `writePolicy` | `WritePolicy`, `writePolicyPath`, `publishWritePolicy` |
-| `nativeFsDenies` | the per-agent native read/write deny tables + `harnessTmpdirWriteDenyClaude`, `runnerHomeWriteDenyClaude` |
-| `pathSafety` | `resolveWithinCwd` |
-| `writeGateSource` | `WRITE_GATE_HELPERS_SOURCE` |
+Requires Node.js 24 or later. The package is ESM only and ships its own TypeScript declarations. It depends on `@arkwarden/core`, which supplies its logger and environment filtering.
 
-The load-bearing behaviours, all covered by tests that moved with the code:
+## Entry points
 
-- **Two independent timeouts, both opt-in.** `timeout` bounds wall clock; `activityTimeout` bounds
-  IDLENESS — no output for N ms. Neither has a default (`DEFAULT_ACTIVITY_TIMEOUT_MS` is 0): a quiet
-  child is not a wedged one, so a caller that knows its child opts in. Stdout resets the idle timer,
-  and so does stderr unless `stderrIsActivity: false` (for a harness whose stderr is retry chatter,
-  where a provider retrying in a loop is not progress). The timer is not armed when no counted
-  stream is a pipe, and it sends SIGTERM before SIGKILL. This is the mechanism that detects a child
-  which hangs rather than fails.
-- **`abortSignal` bounds everything the timers can't.** A runaway loop is never idle, so a caller
-  that can see the problem from outside (a token quota, a budget) aborts with an `Error` reason,
-  and that reason — not a derived "activity timeout" — is what the promise rejects with.
-- **`killGroup` kills grandchildren.** A binary that forks through a shim survives a direct
-  `child.kill()`, gets reparented to PID 1, holds the stdout pipe open, and `close` never fires.
-  Detached spawn + negative-pid signal is what stops that becoming a zombie run.
-- **Retention is capped.** `TailBuffer` keeps the tail and prefixes a truncation sentinel, so
-  `+= chunk` can never breach V8's `kMaxLength`. `retain: "none"` skips buffering for callers
-  that already drain via the streaming callbacks.
-- **Signal-killed children are failures.** `(code=null, signal=SIGKILL)` resolves as exit 1 with
-  the signal named in stderr, never as a silent success.
-- **`$` filters the child env by default.** Secret-bearing names never reach a subprocess unless
-  explicitly opted back in — see `resolveEnv` in `@arkwarden/core`.
+There is no root import. Import each module by its subpath, for example `@arkwarden/sandbox/subprocess`.
 
-Logging goes through `@arkwarden/core`'s injectable `log`. Install your logger with
-`setLogger` before spawning anything, or this package stays quiet.
+| Subpath | Provides |
+| --- | --- |
+| `@arkwarden/sandbox/subprocess` | `spawn`, a supervised child process with timeouts, output caps and process-group kill. |
+| `@arkwarden/sandbox/shell` | `$` and `$async`, safe command runners that filter secrets from the environment, and `gitExec`, a git runner that ignores user and system git configuration. |
+| `@arkwarden/sandbox/activity` | The default idle-timeout constants used by `spawn`. |
+| `@arkwarden/sandbox/exitHandler` | Registration of handlers that run on `SIGINT` and `SIGTERM`. |
+| `@arkwarden/sandbox/glob` | A small glob compiler and allow-list and deny-list checks for relative paths. |
+| `@arkwarden/sandbox/pathMatch` | Path normalisation, deny-list matching and symlink resolution that sit around the glob compiler. |
+| `@arkwarden/sandbox/pathSafety` | `resolveWithinCwd`, which confines a user-supplied path to a workspace. |
+| `@arkwarden/sandbox/writePolicy` | The record a write-gate script reads and an atomic publisher for it. |
+| `@arkwarden/sandbox/writeGateSource` | Dependency-free source text of the helpers a standalone write-gate script embeds. |
+| `@arkwarden/sandbox/nativeFsDenies` | Deny-rule tables for the permission formats of Claude Code and OpenCode that protect `.git` internals and credential files. |
 
-## Where the line sits
+## Usage
 
-The policy **mechanism** (allowed paths, path safety, the gate's path decision, native filesystem
-denies) lives here; the policy **content** — which paths a given product allows — is passed in by
-the caller. Wiring to a specific agent harness (its hook protocol and tool types) stays with the
-product.
+Run a command with a wall-clock limit and an idle limit, and tell the two failures apart:
 
-The security posture still governs changes: an LLM writes and executes code inside this boundary,
-in customer CI. Review edits here as if hand-built — never bundle them into scaffolding or feature
-work.
+```ts
+import { spawn, SpawnTimeoutError } from "@arkwarden/sandbox/subprocess";
+
+try {
+  const result = await spawn({
+    cmd: "npm",
+    args: ["test"],
+    cwd: "/work/project",
+    timeout: 10 * 60_000,
+    activityTimeout: 2 * 60_000,
+    killGroup: true,
+  });
+  console.log(result.exitCode, result.durationMs);
+  console.log(result.stdout);
+} catch (error) {
+  if (error instanceof SpawnTimeoutError) {
+    console.error(error.code, error.stderr);
+  } else {
+    throw error;
+  }
+}
+```
+
+Confine paths from an untrusted source to a workspace and check them against globs:
+
+```ts
+import { isPathAllowed, isPathDenied } from "@arkwarden/sandbox/glob";
+import { resolveWithinCwd } from "@arkwarden/sandbox/pathSafety";
+import { $ } from "@arkwarden/sandbox/shell";
+
+const workspace = "/work/project";
+
+const file = resolveWithinCwd(workspace, "modules/app/main.tf"); // throws if it escapes
+console.log(isPathAllowed("modules/app/main.tf", ["modules/**", "*.tf"])); // true
+console.log(isPathDenied("PROD/main.tf", ["prod/**"])); // true, deny lists ignore case
+
+const head = $("git", ["rev-parse", "HEAD"], { cwd: workspace });
+console.log(file, head);
+```
+
+## API reference
+
+`subprocess`
+
+- `spawn(options)` runs a child process and resolves with `{ stdout, stderr, exitCode, durationMs }`. Options include `cmd`, `args`, `env`, `cwd`, `input`, `timeout`, `activityTimeout`, `stderrIsActivity`, `abortSignal`, `killGroup`, `killGraceMs`, `onStdout`, `onStderr`, `retain` and `maxRetainedBytes`.
+- `SpawnTimeoutError` is thrown for a wall-clock or idle timeout. Its `code` is `SPAWN_TIMEOUT_CODE` or `SPAWN_ACTIVITY_TIMEOUT_CODE`, and it carries the retained `stdout` and `stderr`.
+- `TailBuffer` is a bounded string accumulator that keeps the tail of what is appended.
+- `trackChild`, `untrackChild` and `killTrackedChildren` manage the set of children killed when the process exits.
+- `DEFAULT_MAX_RETAINED_BYTES` is the 8 MiB cap on retained output per stream.
+
+`shell`
+
+- `$(cmd, args, options?)` runs a command synchronously and returns trimmed stdout.
+- `$async(cmd, args, options?)` is the same without blocking the event loop.
+- `gitExec(args, options?)` and `gitExecAsync(args, options?)` run git with user and system configuration switched off.
+- `gitRepositoryRoot(cwd)` finds the repository root without running git.
+- `GIT_CONFIG_ISOLATION_ENV`, `DEFAULT_TIMEOUT_MS` and `DEFAULT_MAX_BUFFER` are the defaults they use.
+
+`exitHandler`
+
+- `onExitSignal(handler)` runs `handler` on `SIGINT` or `SIGTERM` and returns a function that removes it.
+- `exitWithSignal(signal)` exits with the conventional status for that signal.
+
+`activity`
+
+- `DEFAULT_ACTIVITY_TIMEOUT_MS` (`0`, disabled) and `DEFAULT_ACTIVITY_CHECK_INTERVAL_MS` (5000).
+
+`glob`
+
+- `globToRegex(glob)` compiles `**`, `*` and `?` to an anchored `RegExp`.
+- `isPathAllowed(path, globs)` is case-sensitive and `isPathDenied(path, globs)` is case-insensitive.
+- `validateGlob(glob)` returns an error message or `null`.
+
+`pathMatch`
+
+- `normalizeRelativePath(path)` folds `.`, `..` and separators, and returns `null` for a path that escapes its root.
+- `matchesAnyGlob` and `denyMatchesGlob` match against a list using a glob compiler you pass in.
+- `realpathDeepest(target, ops)` resolves symlinks for the part of a path that exists.
+
+`pathSafety`
+
+- `resolveWithinCwd(cwd, userPath)` returns an absolute path inside `cwd` or throws.
+
+`writePolicy`
+
+- `WritePolicy` is the record shape: `mode`, `root`, `allowed`, `protected` and `vendored` globs.
+- `writePolicyPath(tmpdir, filename)` gives its location.
+- `publishWritePolicy({ tmpdir, filename, buildPolicy })` writes it atomically.
+
+`writeGateSource`
+
+- `WRITE_GATE_HELPERS_SOURCE` is the helper source to embed in a gate script.
+
+`nativeFsDenies`
+
+- `GIT_NATIVE_WRITE_DENY_CLAUDE`, `GIT_NATIVE_READ_DENY_CLAUDE`, `GIT_NATIVE_WRITE_DENY_OPENCODE` and `GIT_NATIVE_READ_DENY_OPENCODE` are the tables.
+- `harnessTmpdirWriteDenyClaude`, `runnerHomeWriteDenyClaude` and `runnerHomeReadDenyClaude` build deny lists from a directory you supply.
+
+## Notes
+
+- Both timeouts are opt-in. `timeout` bounds wall-clock time and `activityTimeout` bounds silence, meaning no output for that many milliseconds. Neither has a default, because a quiet child is not necessarily stuck. On timeout the child gets `SIGTERM`, then `SIGKILL`.
+- `spawn` does not inherit your environment. When `env` is omitted, the child receives only `PATH` and `HOME`. Build the environment you want, for example with `resolveEnv` from `@arkwarden/core/secrets`.
+- `spawn` resolves, rather than rejects, for a non-zero exit. A child ended by a signal resolves as exit code 1 with the signal named in `stderr`.
+- Set `killGroup: true` to start the child in its own process group and kill the whole group. Without it, a grandchild can outlive its parent.
+- Output retention is capped. Once a stream passes `maxRetainedBytes`, only the tail is kept, prefixed with a truncation note. Use `retain: "none"` if you only read the streaming callbacks.
+- Tracked children are killed on `SIGINT`, `SIGTERM` and process exit.
+- `$` removes secret-bearing variables from the child environment unless you pass `env: "inherit"`. It blocks the event loop while it runs, so use `$async` for anything that can take long. On a timeout or an output overflow it throws instead of returning truncated output.
+- `gitExec` ignores `~/.gitconfig` and system configuration, which can otherwise run programs or rewrite remotes. The repository's own `.git/config` is still read.
+- `resolveWithinCwd` follows symlinks and refuses any path that leaves the workspace, including a symlink that points outside it. This fails closed on purpose.
+- `globToRegex` is deliberately a small subset (`**`, `*`, `?`) that avoids pathological backtracking, and the matching helpers in `pathMatch` are written as self-contained functions so that `writeGateSource` can embed their source in scripts that run without module resolution.
+- `publishWritePolicy` is best effort: a failure is logged as a warning and not thrown. Keep an independent check that fails closed.
+- Logging goes through `@arkwarden/core/logger`. Call `setLogger` first if you want to see it.
+
+## Versioning
+
+This package follows semantic versioning. While the version is below 1.0.0, a minor release may contain breaking changes, so use a tilde range or an exact version if you need stability.
+
+## Licence
+
+AGPL-3.0-or-later. See [LICENSE](./LICENSE).

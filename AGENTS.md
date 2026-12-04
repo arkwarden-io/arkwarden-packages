@@ -4,7 +4,7 @@ Node **24**, pnpm **11**, TypeScript **7.0.2**, Biome, Vitest. One repo, eight p
 (`core`, `sandbox`, `ci`, `attest`, `models`, `crosswalk`, `policy-spec`, `report-contract`),
 one publish workflow, published to the public npm registry under the `@arkwarden` scope.
 
-[README.md](README.md) is the real reference: what each package holds, the registry/auth setup,
+[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) is the real reference: the extraction rules, the registry/auth setup,
 and the consumption rules. Read
 it before extracting anything. This file is only what an agent must know before editing.
 
@@ -83,7 +83,7 @@ line.
    implementations of the same sandbox is precisely the failure this repo exists to prevent.
 4. **Every extraction is behaviour-preserving.** Tests move with the code.
 5. **Brand constants become parameters.** No module here reads a product name or an
-   `ARKWARDEN_*` env var; each package README lists the parameters that replaced its constants.
+   `ARKWARDEN_*` env var; the parameters that replaced them are named in each module's docblock.
 6. **Target the TypeScript version every consumer can compile.** Don't adopt `tsgo`-only
    behaviour before every consumer can follow.
 
@@ -93,7 +93,7 @@ creating one.
 
 ## Cross-package imports resolve to SOURCE, and the mapping is declared twice
 
-Both declarations are deliberate — see README's "Local development" for the full reasoning:
+Both declarations are deliberate — see "Local development" in docs/DEVELOPMENT.md for the full reasoning:
 
 - `paths` in the **root `tsconfig.json`** (typecheck-only). It must NOT move to
   `tsconfig.base.json`, which the per-package build configs extend: a source mapping there drags

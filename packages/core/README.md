@@ -1,99 +1,177 @@
-<!-- markdownlint-disable MD013 MD060 -->
+# @arkwarden/core
 
-# `@arkwarden/core`
+Small shared utilities for Node.js: an injectable logger, secret redaction, environment filtering, retry with backoff, time-string parsing and canonical content hashing.
 
-Shared utilities. Everything else in this workspace depends on it, which is why it moved first.
+## Install
 
-## What's here
+```sh
+npm install @arkwarden/core
+```
 
-| Module | Exports |
-|---|---|
-| `logger` | `setLogger`, `log`, `silentLogger` |
-| `redact` | `redactSecrets`, `registerSecret`, `registerTokenPrefix`, `_resetRegisteredSecrets` |
-| `secrets` | `isSensitiveEnvName`, `filterEnv`, `resolveEnv`, `setEnvAllowlist`, `EnvMode` |
-| `normalizeEnv` | `normalizeEnv`, `sanitizeSecret` |
-| `retry` | `retry`, `isTransientServerError`, `parseRetryAfter`, `DEFAULT_RETRY_AFTER_CAP_MS` |
-| `time` | `parseTimeString`, `isValidTimeString`, `resolveTimeoutMs`, `TIMEOUT_DISABLED` |
-| `timer` | `Timer`, `ThinkingTimer` |
-| `env` | `hasEnvVar`, `readEnv`, `readEnvDir`, `requireEnvDir`, `githubContext` |
-| `version` | `getDevDependencyVersion` |
-| `packageManager` | `resolvePackageManagerSpec`, `ensurePackageManager`, `packageManagerBinDir` |
-| `contentHash` | `canonicalize`, `canonicalDigest`, `contentHash`, `withContentHash` |
+Requires Node.js 24 or later. The package is ESM only and ships its own TypeScript declarations.
 
-`contentHash` is the canonical serialisation a signed bundle's `content_hash` is taken over. It
-had two independent implementations sitting on opposite sides of a signature — the Cloud signer
-and the offline verifier (`arkwarden-mcp`) — each carrying a comment saying it must match the
-other exactly, and drift there makes every genuine bundle fail to verify. It lives
-in `core` rather than in `@arkwarden/attest` because it imports only `node:crypto`: behind the
-signing package it dragged four `@sigstore/*` packages into a Cloud app that never runs a signing
-ceremony. The module's own docblock carries the three canonicalisation rules and why each is
-load-bearing; read it before changing a byte of the output.
+## Entry points
 
-`redactSecrets` and `secrets` are **correctness-critical**: secret redaction in logs and agent
-output must not diverge between two products that both run LLM agents over customer repositories.
-Treat a change here as a security change.
+There is no root import. Import each module by its subpath, for example `@arkwarden/core/retry`.
 
-## The three seams that replaced a brand constant or a hard dependency
+| Subpath | Provides |
+| --- | --- |
+| `@arkwarden/core/logger` | A logger facade that forwards to whichever logger the host installs. |
+| `@arkwarden/core/redact` | Masking of registered secrets and well-known token shapes in text. |
+| `@arkwarden/core/secrets` | Classification of sensitive environment variables and default-deny env filtering for child processes. |
+| `@arkwarden/core/normalizeEnv` | Upper-cases sensitive environment variable names, trims their values and registers them for masking. |
+| `@arkwarden/core/env` | Typed readers for environment variables and the GitHub Actions run context. |
+| `@arkwarden/core/retry` | `retry` with linear backoff, `Retry-After` support and transient-error detection. |
+| `@arkwarden/core/time` | Parsing of duration strings such as `10m` or `1h30m`. |
+| `@arkwarden/core/timer` | Checkpoint timing and a timer for the gap between tool calls. |
+| `@arkwarden/core/errors` | `errorMessage`, which turns any thrown value into a readable string. |
+| `@arkwarden/core/errorCases` | Builds the thrown values used to test `errorMessage` implementations. |
+| `@arkwarden/core/contentHash` | Canonical JSON serialisation and `sha256:` digests. |
+| `@arkwarden/core/packageManager` | Reads a project's pinned package manager and provisions it through corepack. |
+| `@arkwarden/core/version` | Reads the pinned version of a dev dependency from a manifest. |
 
-Extraction rule 4 — *brand constants become parameters* — plus the rule that a shared package
-must not decide where a host's output goes.
+## Usage
 
-**1. The logger is injected.** Modules log through `log`, a façade that forwards to whatever the
-host installed. Install once, early:
+Install a logger and a token prefix once at start-up, then redact and retry:
 
 ```ts
 import { setLogger } from "@arkwarden/core/logger";
-import { log as actionLog } from "#app/utils/cli";
+import { redactSecrets, registerTokenPrefix } from "@arkwarden/core/redact";
+import { isTransientServerError, retry } from "@arkwarden/core/retry";
 
-setLogger(actionLog);
-```
-
-Until then, output is silent apart from warnings and errors on **stderr**. That default is
-deliberate: in a stdio MCP server stdout is the JSON-RPC channel, and a library that writes
-there on its own initiative corrupts the framing.
-
-**2. Token prefixes are registered, not hard-coded.** `redact` ships the well-known provider shapes every
-consumer sees (`gh*_`, `github_pat_`, `sk-ant-`, `tmpx_`, AWS key ids, bearer headers). A product's
-own token prefix is registered by that product:
-
-```ts
-import { registerTokenPrefix } from "@arkwarden/core/redact";
-import { TOKEN_PREFIX } from "#app/brand";
-
-registerTokenPrefix(TOKEN_PREFIX); // "akw_"
-```
-
-The prefix is regex-escaped, so it is always matched as a literal.
-
-**3. Masking is injected, and the env-var name is an argument.** `normalizeEnv` no longer imports
-`@actions/core`. A GitHub Actions host passes `core.setSecret` and gets both sinks masked; other
-hosts get this package's own sink-independent registry by default. Likewise `requireEnvDir` takes
-the env-var name and message hint rather than knowing `ARKWARDEN_TEMP_DIR`:
-
-```ts
-import * as ghaCore from "@actions/core";
-import { requireEnvDir } from "@arkwarden/core/env";
-import { normalizeEnv } from "@arkwarden/core/normalizeEnv";
-
-normalizeEnv({ maskSecret: (v) => ghaCore.setSecret(v) });
-
-const tempDir = requireEnvDir("ARKWARDEN_TEMP_DIR", {
-  context: "checkout_pr",
-  hint: "must run in arkwarden action context",
+setLogger({
+  info: (...args) => console.error(...args),
+  warning: (...args) => console.error(...args),
+  error: (...args) => console.error(...args),
+  success: (...args) => console.error(...args),
+  debug: () => {},
 });
+
+registerTokenPrefix("acme_");
+console.log(redactSecrets("token acme_1234567890abcdef")); // token acme_***
+
+const page = await retry(
+  async () => {
+    const response = await fetch("https://example.com/status");
+    if (!response.ok) {
+      throw Object.assign(new Error(`HTTP ${response.status}`), { status: response.status });
+    }
+    return response.text();
+  },
+  { maxAttempts: 4, delayMs: 500, shouldRetry: isTransientServerError, label: "status page" },
+);
 ```
 
-`ensurePackageManager` takes its subprocess runner the same way — pass `spawn` from
-`@arkwarden/sandbox`. `core` cannot import `sandbox` (sandbox depends on core for its logger),
-so the dependency is inverted rather than made circular.
+Hash a value independently of key order, and read a duration:
 
-## Not extracted, and why
+```ts
+import { canonicalDigest } from "@arkwarden/core/contentHash";
+import { errorMessage } from "@arkwarden/core/errors";
+import { resolveTimeoutMs } from "@arkwarden/core/time";
 
-| Module in `arkwarden-refactor` | Why it stays |
-|---|---|
-| `utils/install.ts` | Installs the product's own agent harnesses from npm tarballs and reads the branded temp dir. Provisioning for one product, not a shared primitive. |
-| `utils/setup.ts` | Creates the branded temp dir and configures git identity from `BOT_LOGIN`/`BOT_EMAIL`; imports `ToolState` and the Octokit type. Domain-coupled on four axes. |
-| `utils/log.ts` (the rich logger) | The GitHub Actions sink, `startGroup`/`box`/`table`, and the usage-summary formatter are presentation the host owns. What moved is the *seam*, not the implementation. |
+const a = canonicalDigest({ name: "web", tags: ["a", "b"] });
+const b = canonicalDigest({ tags: ["a", "b"], name: "web" });
+console.log(a === b); // true
 
-All three are domain-coupled, so they stay with the host. `getDevDependencyVersion` DID move, but
-reads the caller's manifest as an argument rather than importing its own.
+const timeoutMs = resolveTimeoutMs("1h30m"); // 5400000, or null if empty or invalid
+
+try {
+  JSON.parse("{");
+} catch (error) {
+  console.error(errorMessage(error));
+}
+```
+
+## API reference
+
+`logger`
+
+- `setLogger(logger)` installs the logger every `@arkwarden` package writes to. Passing `undefined` restores the default.
+- `log` is the facade with `info`, `warning`, `error`, `success` and `debug`.
+- `silentLogger` is the default: silent apart from warnings and errors on stderr.
+
+`redact`
+
+- `redactSecrets(text)` masks registered secrets and known token shapes.
+- `registerSecret(value)` registers an exact secret value to mask.
+- `registerTokenPrefix(prefix)` registers a literal token prefix, such as `acme_`, to mask by shape.
+
+`secrets`
+
+- `isSensitiveEnvName(name)` and `isSensitiveEnvEntry(name, value)` classify an environment entry as secret-bearing.
+- `hasCredentialInValue(value)` detects a URL carrying a password.
+- `setEnvAllowlist(raw)` adds names to the set that may reach child processes.
+- `filterEnv()` returns the process environment reduced to a safe set plus the allow-list.
+- `resolveEnv(mode)` resolves an `EnvMode` (`"restricted"`, `"inherit"` or an object of extra variables) to an environment object.
+
+`normalizeEnv`
+
+- `normalizeEnv({ maskSecret? })` normalises sensitive variable names in `process.env`. Pass `maskSecret` to also announce values to the host's own masking, for example `core.setSecret` on GitHub Actions.
+- `sanitizeSecret(key, value, options?)` trims one value and registers it; returns `null` for a blank value.
+
+`env`
+
+- `hasEnvVar(name)`, `readEnv(name)` and `readEnvDir(name)` read variables; `readEnv` trims, `readEnvDir` does not.
+- `requireEnvDir(name, { context?, hint? })` returns a directory variable or throws a descriptive error.
+- `githubContext()` returns the `GITHUB_*` run context, with every field optional.
+
+`retry`
+
+- `retry(fn, options?)` runs `fn` up to `maxAttempts` times (default 3), or follows an explicit `delaysMs` schedule.
+- `isTransientServerError(error)` is true for HTTP 5xx statuses and network-class errors.
+- `parseRetryAfter(value)` parses a `Retry-After` header value to milliseconds.
+- `DEFAULT_RETRY_AFTER_CAP_MS` is the 20 second ceiling on a server-suggested delay.
+
+`time`
+
+- `parseTimeString(input)` and `isValidTimeString(input)` handle strings such as `30s`, `10m12s` and `1h30m`.
+- `resolveTimeoutMs(input)` returns milliseconds, or `null` for an empty, invalid or disabled value.
+- `TIMEOUT_DISABLED` is the string `"none"`.
+
+`timer`
+
+- `Timer` logs the time between named checkpoints at debug level.
+- `ThinkingTimer` logs long gaps between a tool result and the next tool call.
+
+`errors` and `errorCases`
+
+- `errorMessage(value)` returns a non-empty message for any thrown value.
+- `errorMessageOr(value, fallback)` does the same with your own fallback text.
+- `buildErrorCase(input)` builds a thrown value from a described case, for tests.
+
+`contentHash`
+
+- `canonicalize(value)` returns the JSON string with every object's keys sorted.
+- `canonicalDigest(value)` returns `sha256:` plus the hex digest of that string.
+- `contentHash(bundle)` digests an object without its `content_hash` and `signature` fields.
+- `withContentHash(body)` returns a copy of `body` with `content_hash` set.
+- `MAX_CANONICAL_DEPTH` is the nesting limit (100).
+
+`packageManager`
+
+- `resolvePackageManagerSpec(cwd)` reads `devEngines.packageManager` or `packageManager` from `package.json`.
+- `ensurePackageManager({ spec, binDir, run })` provisions that version through corepack and returns whether it is now on `PATH`.
+- `packageManagerBinDir(tmpdir)` returns the directory to install the shim into.
+
+`version`
+
+- `getDevDependencyVersion(manifest, name)` returns an exact pinned version and throws on a range or a missing entry.
+
+## Notes
+
+- The logger, the environment allow-list and the registered secrets are process-wide. One host per process is the intended shape.
+- Without `setLogger`, nothing is written to stdout. This keeps the package safe inside programs that use stdout as a protocol channel.
+- `redactSecrets` masks values it has been told about and token formats it recognises, including GitHub and Anthropic tokens, AWS access key ids and bearer headers. Register any other secret you hold with `registerSecret` or `registerTokenPrefix`.
+- `filterEnv` is default-deny: only a fixed safe set and your allow-list pass. `resolveEnv("inherit")` passes everything except secret-bearing names.
+- `canonicalize` sorts object keys, drops `undefined`, keeps `null`, preserves array order and serialises like `JSON.stringify`. It throws on cycles, on `BigInt` values and past 100 levels of nesting.
+- `retry` adds up to 50 per cent random jitter to each delay. Without `shouldRetry` it retries HTTP 429, 502, 503 and 504 and common network errors, and rethrows the last error when attempts run out.
+- `ensurePackageManager` never throws. It returns `false` when it could not pin the version, and the caller decides what to do.
+- `ensurePackageManager` takes its subprocess runner as an argument. Pass `spawn` from `@arkwarden/sandbox`.
+
+## Versioning
+
+This package follows semantic versioning. While the version is below 1.0.0, a minor release may contain breaking changes, so use a tilde range or an exact version if you need stability.
+
+## Licence
+
+AGPL-3.0-or-later. See [LICENSE](./LICENSE).

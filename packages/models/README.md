@@ -1,57 +1,121 @@
-# `@arkwarden/models`
+# @arkwarden/models
 
-The model catalog and the client-side accounting that goes with it.
+A catalogue of AI model aliases with provider and environment-variable lookup, plus client-side cost and token quotas for bounding a single run.
 
-| Module | What it is |
-|---|---|
-| `catalog` | Provider registry, alias table, slug → concrete-model-id resolution, per-provider env-var and managed-credential names, Bedrock/Vertex routing predicates |
-| `costQuota` | Per-run USD spend ceiling |
-| `tokenQuota` | Per-run token ceiling |
-| `usage` | The `AgentUsage` record and its cost formatter |
+## Install
 
-Import by subpath. There is no barrel: every consumer names a module.
-
-```ts
-import { resolveModelSlug, providers } from "@arkwarden/models/catalog";
-import { formatCostUsd } from "@arkwarden/models/usage";
+```sh
+npm install @arkwarden/models
 ```
 
-## Scope
+Requires Node.js 24 or later. The package is ESM only, ships its own TypeScript declarations and has no runtime dependencies.
 
-This package is the **catalog and the ceilings**, not the resolution pipeline. Choosing the model for a
-run, validating provider keys, and installing agent auth all stay with the host:
-that code is bound to the host's own agent-harness types, and the extraction plan deliberately keeps
-the harness per-product ("share the guardrails, not the harness").
+## Entry points
 
-Both quota modules are **input-only by design** — a spend or token ceiling must never be settable
-from a file inside the repository under analysis, or a pull request could raise its own limit.
-Callers are responsible for sourcing them from workflow inputs, never from repo config.
+There is no root import. Import each module by its subpath, for example `@arkwarden/models/catalog`.
 
-`catalog` is the source of truth for the host's generated model documentation, so a change here is a
-documentation change too. The host regenerates and drift-tests its own page.
+| Subpath | Provides |
+| --- | --- |
+| `@arkwarden/models/catalog` | The provider table and model aliases, with slug parsing, fallback-aware resolution and credential lookup. |
+| `@arkwarden/models/costQuota` | A per-run spending ceiling in US dollars, and parsing of its input. |
+| `@arkwarden/models/tokenQuota` | A per-run token ceiling, and parsing of its input. |
+| `@arkwarden/models/usage` | The `AgentUsage` record and a cost formatter. |
 
-## Seams
+## Usage
 
-This package has no dependencies and installs no global hooks — no logger, no `process.env` read.
-What a consumer supplies is data, at the call site:
+Resolve a model alias to the concrete model it currently points at:
 
-| Seam | Consumer supplies |
-|---|---|
-| `inspectRunTokenQuota(raw)` / `inspectRunCostQuota(raw)` | The raw input string, sourced from a **workflow input**, never repo config. Returns `absent`, `invalid` (with the raw text) or `ok`, so the host can fail the run, or say so, on a limit that was written but unreadable. A malformed limit becomes the default, never "no limit" |
-| `resolveRunTokenQuota(parsed)` / `resolveRunCostQuota(parsed)` | The `ok` value, or `undefined` for `absent`; `undefined` applies the built-in default (10,000,000 tokens / $200), `0` means unlimited |
-| `parseRunTokenQuota(raw)` / `parseRunCostQuota(raw)` | Deprecated. Return `undefined` for both an unset and an unreadable input, so a caller cannot warn on the second. Use the `inspect…` functions |
-| `createTokenQuota(limit)` / `createCostQuota(limit)` → `observe(source, total)` | A **stable** source key per accumulator (an attempt id, not a message id) and that source's running **total**, not a delta. The quota only latches `exhausted()`; stopping the run — and throwing `TokenQuotaExceededError` / `CostQuotaExceededError` with `gap()` so retry paths do not retry it — is the host's job |
-| `getModelEnvVars(slug)` / `getModelManagedCredentials(slug)`, `*_MODEL_ID_ENV` | Nothing — they return env-var **names**. Reading the values, and choosing which credential a run uses, stays with the host |
-| `AgentUsage` | The host fills the record from its own harness output; aggregation lives with the harness |
+```ts
+import {
+  getModelEnvVars,
+  getModelProvider,
+  resolveModelWithWarnings,
+} from "@arkwarden/models/catalog";
 
-The one host-specific string left: `gap()` names the inputs `max_run_tokens` / `max_run_cost_usd`
-(`RUN_TOKEN_QUOTA_INPUT`, `RUN_COST_QUOTA_INPUT`). A consumer exposing the limits under other names
-should not show that sentence verbatim.
+const slug = "anthropic/claude-opus";
 
-## Breaking changes in the next release
+const resolution = resolveModelWithWarnings(slug);
+if (resolution === undefined) throw new Error(`unknown model: ${slug}`);
 
-These changes were committed as `fix` or `feat` and break callers; they ship together in the next release of `@arkwarden/models`.
+console.log(resolution.alias.resolve); // the concrete model identifier
+for (const warning of resolution.warnings) console.warn(warning);
 
-- `RunCostQuota` and `RunTokenQuota` have a required `unusable()` method. Anything that implements or mocks these interfaces needs it to type-check.
-- `ModelAlias` has two more properties, `fallbackKind` and `fallbackReviewBy`, required but `| undefined`. Object literals typed as `ModelAlias` need both.
-- `resolveModelSlug` follows fallbacks. It used to return the alias's own id, and for `opencode/claude-opus` it now returns the Sonnet id, also for a temporary redirect. `resolveModelWithWarnings` is the form that reports it.
+console.log(getModelProvider(slug)); // "anthropic"
+console.log(getModelEnvVars(slug)); // names of the credentials the provider accepts
+```
+
+Stop a run that spends or consumes too much:
+
+```ts
+import { createCostQuota, inspectRunCostQuota, resolveRunCostQuota } from "@arkwarden/models/costQuota";
+import { createTokenQuota } from "@arkwarden/models/tokenQuota";
+
+const input = inspectRunCostQuota(process.env.MAX_RUN_COST_USD);
+if (input.kind === "invalid") throw new Error(`unreadable cost limit: ${input.raw}`);
+
+const cost = createCostQuota(resolveRunCostQuota(input.kind === "ok" ? input.value : undefined));
+const tokens = createTokenQuota(5_000_000);
+
+// Report running totals under a stable key for each attempt, not deltas.
+if (cost.observe("attempt-1", 1.25) || tokens.observe("attempt-1", { input: 40_000, output: 8_000 })) {
+  console.error(cost.exhausted() ? cost.gap() : tokens.gap());
+}
+```
+
+## API reference
+
+`catalog`
+
+- `providers` maps each provider key to its display name, credential variable names and models.
+- `modelAliases` lists every alias as a `ModelAlias`.
+- `parseModel(slug)` splits `provider/model-id` into its parts.
+- `resolveModelSlug(slug)` and `resolveCliModel(slug)` return the concrete model identifier, following the fallback chain, or `undefined`.
+- `resolveDisplayAlias(slug)` returns the alias a stored slug now stands for.
+- `resolveModelWithWarnings(slug)` does the same and adds one warning for each temporary redirect on the way.
+- `getModelProvider`, `getProviderDisplayName`, `getModelEnvVars` and `getModelManagedCredentials` look up provider data for a slug.
+- `isBedrockAnthropicId(id)` and `isVertexAnthropicId(id)` tell Anthropic models from others in Bedrock and Vertex AI identifiers.
+- `BEDROCK_MODEL_ID_ENV`, `VERTEX_MODEL_ID_ENV` and `OPENAI_COMPATIBLE_MODEL_ID_ENV` name the variables read for the bring-your-own-model slugs.
+
+`costQuota`
+
+- `createCostQuota(limit)` returns a `RunCostQuota`.
+- `inspectRunCostQuota(raw)` parses a limit string into `absent`, `invalid` or `ok`.
+- `resolveRunCostQuota(parsed)` applies the default limit (200 US dollars) when `parsed` is `undefined`.
+- `CostQuotaExceededError` and `RUN_COST_QUOTA_INPUT` (`"max_run_cost_usd"`) are the error class and the input name.
+- `parseRunCostQuota` is deprecated in favour of `inspectRunCostQuota`.
+
+`tokenQuota`
+
+- `createTokenQuota(limit)` returns a `RunTokenQuota`.
+- `inspectRunTokenQuota(raw)` and `resolveRunTokenQuota(parsed)` work as for cost. The default is 10,000,000 tokens.
+- `TokenQuotaExceededError`, `RUN_TOKEN_QUOTA_INPUT` (`"max_run_tokens"`) and `CACHE_READ_NOTE` are the error class, the input name and the wording for cache reads.
+- `parseRunTokenQuota` is deprecated in favour of `inspectRunTokenQuota`.
+
+`usage`
+
+- `AgentUsage` records input, output and cache token counts and an optional cost for one agent.
+- `formatCostUsd(costUsd)` formats a cost with four decimal places.
+
+A quota has `observe(source, total)`, `used()`, `exhausted()`, `gap()`, `unusable()` and `limit`.
+
+## Notes
+
+- Aliases are stable slugs such as `anthropic/claude-opus`. The concrete model identifier behind an alias changes when a new generation ships, so store the slug and resolve it at run time.
+- A deprecated alias resolves silently to its replacement. A temporary redirect, where a live alias is served by another model for now, adds a warning so you can tell the user their choice was overridden.
+- The `bedrock/byok`, `vertex/byok` and `openai-compatible/byok` slugs are routing entries, not model aliases. The model identifier comes from an environment variable and is never resolved or upgraded for you.
+- Quotas are monotonic by source. `observe` takes a running total for a stable source key (an attempt, not a message) and charges only the increase, so it is correct whether a provider reports totals that accumulate, replace or restart.
+- A quota latches. Once exhausted it stays exhausted. The run should stop and report itself incomplete, using `gap()` for the message. Do not retry a run stopped by a quota.
+- A limit of `0` or `Infinity` means unlimited. `NaN`, negative or non-numeric limits throw a `RangeError` rather than silently disabling the bound.
+- A malformed limit input is reported as `invalid`, not as unset. Fail or warn on it, because falling back to the default can be far looser than what was written.
+- Observations with no usable figure are charged as zero and counted in `unusable()`. When it is not zero, report the spend as unknown rather than small.
+- In the token quota, tokens read from the prompt cache count as a tenth of a token.
+- Limits are parsed strictly: `1e2`, `$5` and `2M` are rejected. Underscore separators such as `10_000_000` are accepted.
+- Quotas are checked by your code. They bound what you report to them and cannot interrupt a request that is already in flight.
+
+## Versioning
+
+This package follows semantic versioning. While the version is below 1.0.0, a minor release may contain breaking changes, so use a tilde range or an exact version if you need stability.
+
+## Licence
+
+AGPL-3.0-or-later. See [LICENSE](./LICENSE).
