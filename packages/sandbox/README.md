@@ -5,7 +5,7 @@
 Process supervision (`spawn`, the `$` shell primitive) and the agent-guardrail primitives (path
 confinement, the glob matcher, native-FS denies, the write gate).
 
-## What's here now
+## What's here
 
 | Module | Exports |
 |---|---|
@@ -46,27 +46,13 @@ The load-bearing behaviours, all covered by tests that moved with the code:
 Logging goes through `@arkwarden/core`'s injectable `log`. Install your logger with
 `setLogger` before spawning anything, or this package stays quiet.
 
-## Step 6 status — the guardrails EXTRACTED, except the harness-bound pair
+## Where the line sits
 
-`writePolicy` · `nativeFsDenies` · `writeGateSource` · `pathSafety` · `glob` landed here (the
-table above), each behaviour-preserving with its tests moved alongside. `gateServer` and
-`claudePretoolGate` stay in `arkwarden-refactor` **deliberately** — they are harness-bound
-(they speak the agent CLIs' own hook protocols), which is the per-product half of the cut.
+The policy **mechanism** (allowed paths, path safety, the gate's path decision, native filesystem
+denies) lives here; the policy **content** — which paths a given product allows — is passed in by
+the caller. Wiring to a specific agent harness (its hook protocol and tool types) stays with the
+product.
 
-The security posture that governed the move still governs changes: an LLM writes and executes
-code inside this boundary, in customer CI. Review edits here as if hand-built — never bundle
-them into scaffolding or feature work.
-
-The cut line held: the policy **mechanism** (allowed paths, path safety, the gate's path
-decision, native filesystem denies) lives here; the policy **content** — which paths a given
-product allows — is passed in by the caller. The harness-bound pair above stays with the product.
-
-## Breaking changes in the next release
-
-These changes were committed as `fix` or `feat` and break callers; they ship together in the next release of `@arkwarden/sandbox`.
-
-- `DEFAULT_ACTIVITY_TIMEOUT_MS` is `0` (it was `300000`). A `spawn()` call that passes no `activityTimeout` no longer has an idle bound, so give it `activityTimeout` or a wall-clock `timeout`; code that imports the constant as a number to compute a budget now gets `0`.
-- `$` throws on `ETIMEDOUT` and `ENOBUFS` even when `onError` is given (`onError` runs first, then the call throws). It used to return the empty or truncated output, which callers could mistake for a result.
-- `harnessTmpdirWriteDenyClaude(tmpdir, filePrefix)` throws on a prefix that is not a plain file-name prefix, and the `.git` read and write deny sets are longer, so a command the previous lists allowed may now be refused.
-- `RUNNER_COMMAND_FILES` (`GITHUB_ENV`, `GITHUB_OUTPUT`, `GITHUB_PATH`, `GITHUB_STEP_SUMMARY` and the like) are withheld from a child's environment in both modes; a child that appends to one needs it on the user allow-list.
-- `$` redacts the command echo and the output it logs, and Corepack output goes to `log.debug`; output that used to appear on stdout or stderr is gone unless the host's logger shows debug.
+The security posture still governs changes: an LLM writes and executes code inside this boundary,
+in customer CI. Review edits here as if hand-built — never bundle them into scaffolding or feature
+work.

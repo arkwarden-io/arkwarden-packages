@@ -206,9 +206,9 @@ const WIRE_FIELDS = Object.freeze({
 const CONTRACT_VERSION = 1;
 
 const CONTRACT_COMMENT =
-  "Cross-repo contract for POST /api/repo/{owner}/{repo}/report, built at run time from " +
-  "@arkwarden/report-contract. Both arkwarden-refactor and arkwarden-cloud read it from the " +
-  "installed package — there is no committed copy to hand-edit. Apply the Cloud side FIRST — the " +
+  "Contract for POST /api/repo/{owner}/{repo}/report, built at run time from " +
+  "@arkwarden/report-contract. Producers and the server both read it from the installed " +
+  "package — there is no committed copy to hand-edit. Update the server side FIRST — the " +
   "server rejects a value its enum does not carry.";
 
 const CONTROL_IDS_COMMENT =

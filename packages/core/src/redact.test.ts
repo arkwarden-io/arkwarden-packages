@@ -19,10 +19,10 @@ afterEach(() => {
 });
 
 describe("redactSecrets — token shapes", () => {
-  it("masks a host-registered prefix and tmpx_ proxy tokens, keeping the scheme", () => {
+  it("masks a host-registered prefix and tmpx_ tokens, keeping the scheme", () => {
     expect(redactSecrets("token=akw_abcDEF1234567890")).toBe("token=akw_***");
-    // a dotted tmpx_ proxy token (payload.signature) is consumed whole
-    expect(redactSecrets("tmpx_eyJvcmciOiJhYmMifQ.ZmFrZXNpZw")).toBe("tmpx_***");
+    // a dotted tmpx_ token (payload.signature) is consumed whole
+    expect(redactSecrets("tmpx_FAKEPAYLOAD0000.FAKESIGNATURE0000")).toBe("tmpx_***");
   });
 
   it("masks the GitHub ghp_/gho_/ghu_/ghs_/ghr_ family and fine-grained PATs", () => {
@@ -33,7 +33,7 @@ describe("redactSecrets — token shapes", () => {
 
   it("masks Anthropic keys and AWS access-key ids", () => {
     expect(redactSecrets("key sk-ant-api03-aaaaaaaaaaaaaaaaaaaa")).toBe("key sk-ant-***");
-    expect(redactSecrets("AKIAZ4V6E27BEAZMNROW done")).toBe("*** done");
+    expect(redactSecrets("AKIAIOSFODNN7EXAMPLE done")).toBe("*** done");
   });
 
   it("masks the credential after a Bearer scheme, keeping the word", () => {

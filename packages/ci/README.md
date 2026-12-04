@@ -2,11 +2,9 @@
 
 # `@arkwarden/ci`
 
-Git diff primitives, ASKPASS git auth and the progress-comment lifecycle. The diff primitives were
-deliberately the pilot: the module set that proved the repo layout, versioning, publish and consume
-workflow before anything with a wider blast radius moved.
+Git diff primitives, ASKPASS git auth and the progress-comment lifecycle.
 
-## What's here now
+## What's here
 
 | Module | Exports |
 |---|---|
@@ -16,12 +14,11 @@ workflow before anything with a wider blast radius moved.
 | `gitAuthServer` | `GitAuthServer`, `startGitAuthServer` |
 | `progressComment` | `ProgressCommentType`, `ProgressComment`, `parseProgressComment`, `getProgressComment`, `updateProgressComment`, `deleteProgressCommentApi`, `CreateProgressCommentTarget`, `createProgressComment` |
 
-`diffCoverage` moved **verbatim** — it had zero internal imports in the action (only `node:path`),
-which is what made it the cheapest extraction in the plan and the right thing to move first.
+`diffCoverage` imports only `node:path`.
 
-`rangeDiff` now takes its subprocess primitive from `@arkwarden/sandbox` (`$async`) and its logger
-from `@arkwarden/core`, rather than the action's `#app/utils/*`. Behaviour is unchanged: the
-same `sh -c` invocation, the same `{ log: false }`, the same swallow-and-return-null on failure.
+`rangeDiff` takes its subprocess primitive from `@arkwarden/sandbox` (`$async`) and its logger
+from `@arkwarden/core`, rather than anything host-specific. It runs one `sh -c` invocation with
+`{ log: false }` and swallows failure into a `null` return.
 
 ### Why the two-stage range-diff, in one line
 
@@ -70,18 +67,7 @@ Logging goes through `@arkwarden/core/logger`, so the host's `setLogger` covers 
 too, including `createProgressComment`'s review-reply fallback. A host that runs outside
 Actions installs a logger that does not emit `::warning::` annotations.
 
-## Step 5 status — auth and comment lifecycle EXTRACTED; composition stays put
+## Where the line sits
 
-`gitAuth.ts`, `gitAuthServer.ts` and `progressComment.ts` landed here (the table above).
-`github.ts` · `token.ts` · `ghaCore.ts` · `prSummary.ts` · `body.ts` · `leapingComment.ts` ·
-`annotations.ts` remain in `arkwarden-refactor` **deliberately**, on the cut line decided up
-front: comment **lifecycle and auth** move; comment **composition** — what the comment actually
-says — stays per-product.
-
-## Breaking changes in the next release
-
-These changes were committed as `fix` or `feat` and break callers; they ship together in the next release of `@arkwarden/ci`.
-
-- `$git` reads no user or system git configuration (`GIT_CONFIG_GLOBAL`, `GIT_CONFIG_NOSYSTEM`). Settings that lived there (`http.proxy`, `http.sslCAInfo`, `insteadOf` rules) no longer apply; pass proxy and CA settings through the environment or the `gitConfig` option.
-- The askpass script answers only a prompt for `https://` and the expected host (`allowedHost`, default the host of `GITHUB_SERVER_URL`), and refuses everything else, including a prompt that carries a path.
-- `computeIncrementalDiff` accepts only hexadecimal commit ids (7 to 64 characters) for `beforeSha` and `headSha`; a branch name or `HEAD` now returns `null`.
+Comment **lifecycle and auth** live here; comment **composition** — what the comment actually
+says — stays per product, as do the host's GitHub client, token handling and annotations.

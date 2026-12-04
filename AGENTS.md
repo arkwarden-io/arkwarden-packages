@@ -4,8 +4,8 @@ Node **24**, pnpm **11**, TypeScript **7.0.2**, Biome, Vitest. One repo, eight p
 (`core`, `sandbox`, `ci`, `attest`, `models`, `crosswalk`, `policy-spec`, `report-contract`),
 one publish workflow, published to the public npm registry under the `@arkwarden` scope.
 
-[README.md](README.md) is the real reference: what each package holds, what moved out of the
-Action and what deliberately did not, the registry/auth setup, and the consumption rules. Read
+[README.md](README.md) is the real reference: what each package holds, the registry/auth setup,
+and the consumption rules. Read
 it before extracting anything. This file is only what an agent must know before editing.
 
 ## Gates
@@ -28,7 +28,7 @@ process boundary, and mocking it would test the mock.
 
 ## A change here is INERT in consumers until it is published and the version bumped
 
-`arkwarden-refactor`, `arkwarden-cloud` and `whetstone-action` resolve `@arkwarden/*` from
+`arkwarden-refactor` and `arkwarden-cloud` resolve `@arkwarden/*` from
 npm as ordinary semver ranges. **There is no workspace link.** Editing a file here
 changes nothing in a sibling checkout until release-please cuts a version and the consumer's
 range picks it up — budget that round trip before promising a consumer-side fix.

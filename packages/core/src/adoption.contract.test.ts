@@ -27,7 +27,7 @@ import { describe, expect, it } from "vitest";
  * replaces was useless for exactly one line, `if (present.length === 0) return;`
  * — it skipped itself into permanent green. The rules here:
  *
- *   - It needs ALL five siblings checked out beside this repo. With any of them
+ *   - It needs ALL four siblings checked out beside this repo. With any of them
  *     missing, a local run skips the guard (a partial corpus cannot clear the
  *     "scanned a real corpus" floor, and one missing sibling is not a licence to
  *     declare its imports absent) and says so in the coverage test's own name.
@@ -47,7 +47,6 @@ const SIBLINGS = [
   "arkwarden-cloud",
   "arkwarden-mcp",
   "arkwarden-proxy",
-  "whetstone-action",
 ] as const;
 
 /** Source roots inside a sibling. `test` and `tests` both occur; so does `spike`. */

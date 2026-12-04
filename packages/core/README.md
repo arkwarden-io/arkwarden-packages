@@ -22,8 +22,8 @@ Shared utilities. Everything else in this workspace depends on it, which is why 
 
 `contentHash` is the canonical serialisation a signed bundle's `content_hash` is taken over. It
 had two independent implementations sitting on opposite sides of a signature — the Cloud signer
-(`arkwarden-cloud`) and the offline verifier (`arkwarden-mcp`) — each carrying a comment saying it
-must match the other exactly, and drift there makes every genuine bundle fail to verify. It lives
+and the offline verifier (`arkwarden-mcp`) — each carrying a comment saying it must match the
+other exactly, and drift there makes every genuine bundle fail to verify. It lives
 in `core` rather than in `@arkwarden/attest` because it imports only `node:crypto`: behind the
 signing package it dragged four `@sigstore/*` packages into a Cloud app that never runs a signing
 ceremony. The module's own docblock carries the three canonicalisation rules and why each is
@@ -52,9 +52,9 @@ Until then, output is silent apart from warnings and errors on **stderr**. That 
 deliberate: in a stdio MCP server stdout is the JSON-RPC channel, and a library that writes
 there on its own initiative corrupts the framing.
 
-**2. Token prefixes are registered, not hard-coded.** `redact` ships the third-party shapes every
+**2. Token prefixes are registered, not hard-coded.** `redact` ships the well-known provider shapes every
 consumer sees (`gh*_`, `github_pat_`, `sk-ant-`, `tmpx_`, AWS key ids, bearer headers). A product's
-own minted-token prefix is its own:
+own token prefix is registered by that product:
 
 ```ts
 import { registerTokenPrefix } from "@arkwarden/core/redact";
@@ -95,14 +95,5 @@ so the dependency is inverted rather than made circular.
 | `utils/setup.ts` | Creates the branded temp dir and configures git identity from `BOT_LOGIN`/`BOT_EMAIL`; imports `ToolState` and the Octokit type. Domain-coupled on four axes. |
 | `utils/log.ts` (the rich logger) | The GitHub Actions sink, `startGroup`/`box`/`table`, and the usage-summary formatter are presentation the host owns. What moved is the *seam*, not the implementation. |
 
-The plan lists all three under `core`; the survey against the real source says otherwise, and §1's
-domain-free rule decides it. `getDevDependencyVersion` DID move, but reads the caller's manifest as
-an argument rather than importing its own.
-
-## Breaking changes in the next release
-
-These changes were committed as `fix` or `feat` and break callers; they ship together in the next release of `@arkwarden/core`.
-
-- `canonicalize`, and so the content hash, serializes a `Date` or any value with `toJSON` as `JSON.stringify` does (a `Date` used to be `{}`), and throws past a depth limit. A hash stored from a value that held a `Date` does not recompute to the same string.
-- `filterEnv` and `inheritEnv` withhold the runner command files (`GITHUB_ENV`, `GITHUB_OUTPUT`, ...) unless the user allow-list names them, and more names and values count as secret.
-- Output that went straight to stdout or stderr (the Corepack and `packageManager` notes, `console.warn`) goes through the logger, so it is hidden unless debug is on.
+All three are domain-coupled, so they stay with the host. `getDevDependencyVersion` DID move, but
+reads the caller's manifest as an argument rather than importing its own.

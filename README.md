@@ -2,10 +2,8 @@
 
 # arkwarden-packages
 
-Shared packages under the `@arkwarden` scope, published to the public **npm** registry. The
-consumer-side reference — which Action modules moved, which deliberately did not, and the seams a
-second consumer programs against — is [`docs/SHARED-PACKAGES.md`](../docs/SHARED-PACKAGES.md)
-(workspace-level, private).
+Shared packages under the `@arkwarden` scope, published to the public **npm** registry. Each
+package's own README lists its modules and the seams a host programs against.
 
 Node **24**, pnpm **11**, TypeScript **7.0.2**, Biome, Vitest. One repo, eight packages, one publish
 workflow.
@@ -43,31 +41,11 @@ vocabulary, a spec, a wire contract) rather than code lifted out of the Action, 
 inversion worth knowing: `core`'s `ensurePackageManager` takes a subprocess runner as a parameter
 rather than importing `sandbox`, because `sandbox` already depends on `core` for its logger.
 
-There is no `cloud` package, deliberately — see the step-8 row below.
+## The sandbox boundary
 
-## The order of work, as it ran
-
-| Step | Package | Status |
-|---|---|---|
-| 1 | `core` | done |
-| 2 | `ci` — diff primitives (`rangeDiff`, `diffCoverage`) | done |
-| 3 | `sandbox` — subprocess trio | done |
-| 4 | `attest` — toolchain integrity, signing/keyless, verifier core | done |
-| 5 | `ci` — GitHub auth + comment lifecycle | **partial** — git auth server, `$git` and the progress-comment lifecycle moved. `github.ts` did not: it reads the Cloud OIDC audience from the transport that step 8 could not extract, so its seam depends on that decision |
-| 6 | `sandbox` — **guardrails (security-critical)** | **partial** — the path/glob primitives and the policy publish moved (see below) |
-| 7 | `attest` — evidence envelope split | **done** (pre-1.0, emitted bytes unchanged, schema stays v0.9) — envelope types, `buildSuppressionSummary` and the eIDAS declaration moved; `buildEvidenceBundle` stayed as product composition because the serialised field order is part of the signed bytes and every payload field is a product type |
-| 8 | `models` + `cloud` | **models done; `cloud` will not happen** — see below |
-
-### Step 6: what moved and what did not
-
-Moved, because each is a self-contained mechanism: `pathSafety` (workspace confinement, symlink-aware),
-`glob` (the allow/deny matcher), `nativeFsDenies` (the `.git` write-deny set), `writeGateSource` (the
-embedded gate script), and the `writePolicy` record shape plus its atomic publish.
-
-Stayed, because they are bound to the product, not the boundary: `buildWritePolicy` (which globs THIS
-product allows), `gateServer` (bound to the host's agent-harness types), and `claudePretoolGate`
-(Claude Code's hook wiring). That is the cut line decided up front — the policy *mechanism* is
-generic, the policy *content* is not: "share the guardrails, not the harness".
+`sandbox` holds the policy **mechanism** (path confinement, the glob matcher, native-FS denies, the
+write gate and the policy publish). Which paths a given product allows, and the wiring to a
+specific agent harness, stay with the product.
 
 **This boundary must not be compressed.** An LLM writes and executes code inside it, in customer CI.
 Two properties are load-bearing and easy to lose in a refactor:
@@ -79,28 +57,10 @@ Two properties are load-bearing and easy to lose in a refactor:
   try/catch as the write. It is best-effort by design and degrades to "no policy published", which is
   only safe because the caller's push-time gates still fail closed.
 
-### Step 8: why there is no `cloud` package
-
-`action.yml` runs both Action entrypoints as raw TypeScript under `using: node24`, with **no
-`node_modules`**. `utils/cloud/cloudFetchCore.ts` is inside that graph, and it is the transport *core* —
-`apiUrl`, `apiFetch` and `cloudClient` are all thin wrappers over it. Extracting the wrappers while
-the core stays behind would invert the dependency: the package would import its own core back from
-the consumer. `billingErrors.ts` is separately unsuitable — it is almost entirely product copy, which
-the same cut line keeps per-product.
-
-So the transport is blocked on a product change (decoupling the post hook), not on extraction effort,
-and a package that cannot hold its own core is not worth reserving a name for. The stub was removed
-rather than left standing as a promise.
-
-**Step 7 is bounded by a version, not a calendar.** The evidence schema is
-`"arkwarden-evidence/v0.9"`. Generalising the envelope pre-1.0 costs a version bump; post-1.0 it
-costs a migration.
-
 ## Working rules
 
 1. **Extract on first real need by a second consumer, never speculatively.** A package with one
-   consumer is a fork with extra steps. Steps 1–4 are exempt only as the pilot that proves the
-   mechanics.
+   consumer is a fork with extra steps.
 2. **The consumer migrates to the package in the same change** that deletes its own copy. Two live
    implementations of the same sandbox is precisely the failure this repo exists to prevent.
 3. **Every extraction is behaviour-preserving.** Tests move with the code. This is a refactor.
@@ -109,8 +69,7 @@ costs a migration.
    replaced its constants.
 5. **Published to the public npm registry** as `@arkwarden/*`, with provenance. All eight packages
    are AGPL-3.0-or-later (see [Licensing](#licensing)), so the licence, not registry access, is what
-   governs use. The one deliberately MIT artefact in the wider stack — the verifier — is a
-   *product* package that consumes `attest`'s verifier core and ships under its own name.
+   governs use.
 6. **Target the TypeScript version every consumer can compile.** Don't let a shared package adopt
    `tsgo`-only behaviour before every consumer can follow.
 
@@ -174,9 +133,7 @@ Anything else in this repository — workspace tooling, and any package added la
 The copyright holder, Gabriel Ignat, uses the packages under his own rights, which the AGPL does
 not restrict, including in proprietary software. A commercial licence for the AGPL packages is
 available for organisations that cannot use them under the AGPL, for example to embed them in a
-closed-source product; contact [contact@arkwarden.io](mailto:contact@arkwarden.io). The
-MIT-licensed evidence verifier is a separate product package that consumes `attest`'s verifier
-core and ships under its own name and licence.
+closed-source product; contact [contact@arkwarden.io](mailto:contact@arkwarden.io).
 
 ## Registry
 
@@ -231,8 +188,7 @@ setOidcTokenFetcher((aud) => fetchOidcIdToken(readOidcCreds()!, aud));
 
 Consumers depend on the **published** packages as ordinary semver ranges resolved from
 npm — there is no workspace link and no `link:` specifier, so a consumer needs
-neither this repo checked out nor built. `arkwarden-refactor` takes all eight; `arkwarden-cloud`
-takes `core`, `sandbox`, `crosswalk`, `policy-spec` and `report-contract`; `whetstone-action` takes
-`ci` and `sandbox`. A change here therefore reaches a consumer only once release-please has
+neither this repo checked out nor built. `arkwarden-refactor` takes all eight; the Cloud app
+takes `core`, `sandbox`, `crosswalk`, `policy-spec` and `report-contract`. A change here therefore reaches a consumer only once release-please has
 published it **and** the consumer's range picks it up. (To try an unreleased change, flip the
 consumer's specifier to `link:../arkwarden-packages/packages/<name>` locally — never commit it.)

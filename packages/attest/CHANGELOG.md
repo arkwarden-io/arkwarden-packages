@@ -12,7 +12,7 @@
 
 * add agent usage tracking and cost formatting ([fd13491](https://github.com/arkwarden-io/arkwarden-packages/commit/fd1349190bb4296b675784b4a330a67ceb6d88a2b93cdb7a03b290d66e4531da))
 * add content-hash.json for evidence bundle canonicalisation and update README; remove deprecated attest/contentHash re-export ([90655dc](https://github.com/arkwarden-io/arkwarden-packages/commit/90655dc65dc3373c459fa99b219b752cea62c30a1ffb4e5d9016830aeca23089))
-* add PR title validation workflow; update references to 'whetstone-action' ([80c8d81](https://github.com/arkwarden-io/arkwarden-packages/commit/80c8d81eb784ea1cf7fd06b706e42887bfb21350bbb9230b863409850303f566))
+* add PR title validation workflow; update references to the Action repository ([80c8d81](https://github.com/arkwarden-io/arkwarden-packages/commit/80c8d81eb784ea1cf7fd06b706e42887bfb21350bbb9230b863409850303f566))
 * **attest:** deprecate contentHash re-export and update README; adjust dependencies ([7422fdd](https://github.com/arkwarden-io/arkwarden-packages/commit/7422fdde2bd13b284edc9aeeb1ce4dee0d01be6bc5f266e87c6bfa88c44003d6))
 * **core:** implement contentHash module and associated tests for canonical serialization ([12876f8](https://github.com/arkwarden-io/arkwarden-packages/commit/12876f8f4dac87c498abd79411663779b2c2f8fd573b83094daafae0fd01e7b6))
 * enhance CI/CD pipeline and package exports ([24913bb](https://github.com/arkwarden-io/arkwarden-packages/commit/24913bbfe7a92f2580ab077982f195d4baa84a46dafd436997c2c31d9ad3ab18))

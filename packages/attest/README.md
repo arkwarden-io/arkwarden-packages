@@ -4,7 +4,7 @@
 
 Signing, toolchain integrity, and the offline verifier core.
 
-## What's here now
+## What's here
 
 | Module | Exports |
 |---|---|
@@ -16,10 +16,6 @@ Signing, toolchain integrity, and the offline verifier core.
 | `eidas` | `EidasSealLevel`, `EidasSeal`, `eidasSealFor`, `grantsEuPresumption` |
 | `envelope` | `EvidenceProvenance`, `EvidenceSubject`, `EvidenceEnvelope`, `EvidenceSuppressionRecord`, `EvidenceSuppressionSummary`, `SuppressionWaiver`, `buildSuppressionSummary` |
 
-`signing.ts` and `keyless.ts` lived under `mcp/terraform/` in the action for historical reasons
-only — they sign bytes and know nothing about Terraform. Moving them here corrects the location as
-much as it shares the code.
-
 `contentHash` used to live here and now lives in
 [`@arkwarden/core/contentHash`](../core/README.md). It is a canonicaliser whose only import is
 `node:crypto`, and behind this package it forced the four `@sigstore/*` packages into every
@@ -27,13 +23,7 @@ consumer that only wanted to stamp a bundle. `signing.verifyBytes` covers the DE
 (signature over an artefact's exact bytes, no canonicalisation needed); the EMBEDDED case, where
 signer and verifier reach the hashed bytes by different routes, is `core`'s.
 
-`attest/contentHash` is **gone** (2026-09-02). It stayed as a deprecated re-export of `core`'s
-until no consumer imported the old subpath — `packages/core/src/adoption.contract.test.ts` is what
-checks that across the sibling checkouts, and it is what failed the moment the last importer moved.
-Removing a published subpath is breaking for anyone still on it, but the commit that dropped it
-carried no `BREAKING CHANGE` footer, so it shipped as a patch: **attest 0.1.5** is the first
-version without the subpath. No known consumer imported it by then. Import from
-`@arkwarden/core/contentHash`.
+There is no `attest/contentHash` subpath; import from `@arkwarden/core/contentHash`.
 
 ## The two evidence tiers
 
@@ -88,32 +78,16 @@ every subprocess env.
 The toolchain gate's probe cache is now **per instance** rather than module-global, so two gates
 with different denylists cannot poison each other's cache.
 
-## Step 7 status — the envelope's generic half EXTRACTED (`envelope`, above)
+## The evidence envelope
 
-`mcp/terraform/evidence.ts` did **not** move wholesale, on the cut line drawn up front — the
-generic column below landed here, the product column stays in the action:
-
-| Moves here | Stays in the product |
-|---|---|
-| `EvidenceBundle` · `EvidenceSubject` · `EvidenceProvenance` | `EvidenceControlStatement` · `EvidenceRefactorStatement` · `EvidenceCostStatement` |
-| `EvidenceSuppressionRecord` · `EvidenceSuppressionSummary` · `buildSuppressionSummary` | `buildRefactorStatement` · `buildCostStatement` |
-| `buildEvidenceBundle` *(statement payload becomes pluggable)* | crosswalk digest binding · the emit-evidence MCP wrapper |
-| the `EVIDENCE_SCHEMA` versioning pattern | |
-
-**This one is bounded by a version, not a calendar.** The schema constant is
-`"arkwarden-evidence/v0.9"` — pre-1.0. Generalising the envelope now costs a version bump;
-after 1.0 it costs a migration. Do it before 1.0 or don't do it.
+`envelope` holds the generic half of the evidence bundle: `EvidenceProvenance`,
+`EvidenceSubject`, the suppression record and summary types, and `buildSuppressionSummary`. What
+a bundle's statements say is the host's: this package stays out of that product-specific payload.
 
 ## Licensing note
 
 This package is licensed under AGPL-3.0-or-later, like the rest of the workspace; a commercial licence is
-available from [contact@arkwarden.io](mailto:contact@arkwarden.io). The **published MIT verifier** is a
-separate product package that wraps `runVerifyEvidenceCli` and ships under its own name — which is
-why the verifier core takes `prog`, `command`, `productName` and `exampleArtifact` as parameters
-and hard-codes none of them. An attestation only the vendor can verify is worthless to an auditor.
-
-## Breaking changes in the next release
-
-These changes were committed as `fix` or `feat` and break callers; they ship together in the next release of `@arkwarden/attest`.
-
-- `verifyBytes` returns `false` for any key that is not Ed25519. RSA and ECDSA public keys that verified before now fail; re-sign with an Ed25519 key.
+available from [contact@arkwarden.io](mailto:contact@arkwarden.io). `runVerifyEvidenceCli` is the
+verifier core a host wraps in its own command, which is why it takes `prog`, `command`,
+`productName` and `exampleArtifact` as parameters and hard-codes none of them. An attestation only
+the vendor can verify is worthless to an auditor.

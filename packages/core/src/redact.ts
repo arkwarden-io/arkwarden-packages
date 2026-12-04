@@ -11,8 +11,8 @@
  *
  * Two layers, applied in order:
  *  1. Registered literals — exact values handed to {@link registerSecret} (e.g. a
- *     minted managed-proxy token). Caught even when their shape is unusual.
- *  2. Shape patterns — known token formats (`tmpx_` proxy tokens, the GitHub
+ *     minted service token). Caught even when their shape is unusual.
+ *  2. Shape patterns — known token formats (`tmpx_`-prefixed service tokens, the GitHub
  *     `ghp_`/`gho_`/`ghu_`/`ghs_`/`ghr_` family + fine-grained PATs, Anthropic
  *     keys, AWS access-key ids, `Bearer …` headers) plus any JSON property whose NAME
  *     names a credential — the sensitive-env patterns (so an `{"GITHUB_TOKEN":"…"}`
@@ -22,7 +22,7 @@
  *
  * PRODUCT-SPECIFIC TOKEN PREFIXES ARE A PARAMETER, not a constant here: a host
  * whose API mints `xyz_`-prefixed tokens calls {@link registerTokenPrefix} once at
- * startup. The built-in list covers only third-party shapes every consumer sees.
+ * startup. The built-in list covers well-known provider shapes plus the `tmpx_` prefix.
  */
 
 import { isSensitiveEnvName } from "./secrets.ts";
@@ -63,7 +63,7 @@ export function _resetRegisteredSecrets(): void {
 
 // Token-shaped secrets: a recognizable scheme prefix (kept, so the line still reads)
 // followed by secret material (masked). The trailing class spans the base64url/JWT
-// alphabet so dotted `tmpx_` proxy tokens are consumed whole. Anthropic `sk-ant-` is
+// alphabet so dotted `tmpx_` tokens are consumed whole. Anthropic `sk-ant-` is
 // included; the generic OpenAI `sk-` is deliberately NOT (too collision-prone with
 // ordinary `sk-…` slugs).
 //
