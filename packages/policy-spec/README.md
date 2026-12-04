@@ -1,58 +1,102 @@
-# `@arkwarden/policy-spec`
+# @arkwarden/policy-spec
 
-The authored-policy rule spec: **validate** it, **evaluate** it against planned
-values, and **self-test** it.
+A declarative format for single-attribute policy rules over Terraform planned values, with validation, evaluation and a self-test that rejects a rule which can never fail.
 
-```ts
-import { validateSpec, selfTestSpec, evaluateSpec } from "@arkwarden/policy-spec/spec";
+## Install
+
+```sh
+npm install @arkwarden/policy-spec
 ```
 
-| Export | What it does |
-|---|---|
-| `validateSpec` | Structural errors — id shape, operand arity, theme, severity, regex safety |
-| `selfTestSpec` | Runs a rule against fixtures it generates from itself; reports `passed` and `denies_something` |
-| `evaluateSpec` / `valueSatisfies` / `resolvePath` | The verdict, universal over list-valued paths |
-| `buildFixtures` / `nestValue` | The compliant/violating pair a self-test needs |
-| `rejectUnsafePattern` / `MAX_MATCH_SUBJECT` | The ReDoS and non-RE2-syntax refusal for `matches` (lookaround, backreferences, `\p`, other JS-only escapes) |
-| `authoredRuleId` / `AUTHORED_RULE_PREFIX` | The fully-qualified rule id |
+Requires Node.js 24 or later. The package is ESM only and ships its own TypeScript declarations. It depends on `@arkwarden/crosswalk` (the theme list) and `@arkwarden/report-contract` (severities).
 
-`POLICY_OPERATORS` and `PolicyOperator` are also exported from
-`@arkwarden/policy-spec/operators`, a module with no imports. `/spec` evaluates
-`matches` patterns in a `node:vm` context, so browser code that only needs the operator
-list (a rule editor's dropdown) imports it from `/operators` and keeps `node:vm` out of its
-bundle. `/spec` re-exports the same values and creates its context on the first match.
+## Entry points
 
-## Why this exists
+There is no root import. Import each module by its subpath, for example `@arkwarden/policy-spec/spec`.
 
-Rego's worst failure mode is silent. A rule referencing a field the plan JSON does
-not have is not an error — it is **vacuously satisfied**, so it never denies. A
-policy that reads as enforced and passes everything is worse than no policy,
-because a control owner ticks the box and nothing in the diff shows it.
+| Subpath | Provides |
+| --- | --- |
+| `@arkwarden/policy-spec/spec` | The rule type, validation, evaluation against planned values, fixture generation and the self-test. |
+| `@arkwarden/policy-spec/operators` | Only the list of operators, with no imports, for code that must stay small, such as a browser bundle. |
 
-The Action refuses such a spec at emit time. The Cloud has to refuse the *same*
-spec when a human saves it, or an org carries a rule the Action will never emit.
-So both sides need identical validate/evaluate/self-test semantics.
+## Usage
 
-Until this package they each had their own copy, pinned by a hand-authored
-`contracts/policy-rule-selftest.json`. It was the only cross-repo pair mirroring
-**logic** rather than a file format — which is the case a fixture handles worst:
-two implementations can pass every pinned case and still disagree on an input
-neither fixture covers. `spec.test.ts` still asserts against that contract, since
-it is the specification and not an emitted artifact; it just no longer has two
-implementations to hold together.
+Define a rule, validate it and test it:
 
-## What stays with each consumer
+```ts
+import { evaluateSpec, selfTestSpec, validateSpec, type PolicyRuleSpec } from "@arkwarden/policy-spec/spec";
 
-- **The Action** keeps Rego emission (`emitRego`, `REGO_PRELUDE`) on top of these
-  primitives. Generation is the Action's job; this module emits no Rego.
-- **The Cloud** keeps its authoring gate — the composition of `validateSpec` +
-  `selfTestSpec` into one save-time decision — because its messages are
-  author-facing UI copy, not shared semantics.
+const rule: PolicyRuleSpec = {
+  id: "bucket-encrypted",
+  title: "Storage buckets use server-side encryption",
+  source_requirement: "Data at rest must be encrypted.",
+  resource_type: "aws_s3_bucket",
+  attribute: "server_side_encryption_configuration.rule.apply_server_side_encryption_by_default.sse_algorithm",
+  operator: "in",
+  value: ["AES256", "aws:kms"],
+  when_absent: "violation",
+  severity: "high",
+  theme: "encryption-at-rest",
+  message: "Enable server-side encryption on the bucket.",
+};
 
-## Vocabularies are not redeclared
+const errors = validateSpec(rule);
+if (errors.length > 0) throw new Error(errors.join("\n"));
 
-`severity` comes from `@arkwarden/report-contract` and `theme` from
-`@arkwarden/crosswalk`, because those are the same vocabularies the rest of
-the product speaks. The Cloud's copy previously hard-coded both; the theme list
-in particular was a *third* hand-synced pair whose own comment admitted it
-"mirrors the ENGINE's `THEME_TO_NIST` keys".
+const report = selfTestSpec(rule);
+console.log(report.passed, report.denies_something); // true true
+```
+
+Evaluate it against one resource's planned values:
+
+```ts
+import { authoredRuleId, evaluateSpec, type PolicyRuleSpec } from "@arkwarden/policy-spec/spec";
+
+declare const rule: PolicyRuleSpec;
+
+const verdict = evaluateSpec(rule, {
+  server_side_encryption_configuration: {
+    rule: { apply_server_side_encryption_by_default: { sse_algorithm: "AES256" } },
+  },
+});
+console.log(authoredRuleId(rule.id), verdict.violates, verdict.reason);
+```
+
+## API reference
+
+`spec`
+
+- `PolicyRuleSpec` is the rule: `id`, `title`, `source_requirement`, `resource_type`, `attribute`, `operator`, `value`, `when_absent`, `severity`, `theme`, `message` and optional examples.
+- `validateSpec(spec)` returns a list of error messages, empty when the rule is valid.
+- `evaluateSpec(spec, values)` returns `{ violates, reason }` for one resource's planned values.
+- `selfTestSpec(spec)` runs the rule against generated fixtures and returns a `SelfTestReport`.
+- `buildFixtures(spec, values?)` builds those fixtures: compliant, violating, absent and, for `non_empty`, empty.
+- `resolvePath(root, path, options?)` and `valueSatisfies(spec, value)` are the lower-level pieces of evaluation.
+- `nestValue(path, leaf)` builds the nested object a dotted path implies.
+- `rejectUnsafePattern(pattern)` returns the reason a `matches` pattern is refused, or `null`.
+- `authoredRuleId(id)` returns the fully qualified identifier, such as `policy:bucket-encrypted`. `AUTHORED_RULE_PREFIX` is the prefix.
+- `MAX_MATCH_SUBJECT` is the longest value a `matches` rule is run against (4096 characters).
+
+`operators`
+
+- `POLICY_OPERATORS` is `equals`, `not_equals`, `in`, `not_in`, `present`, `absent`, `is_true`, `is_false`, `matches`, `gte`, `lte` and `non_empty`. `PolicyOperator` is its type.
+
+## Notes
+
+- A rule states the condition a resource must meet. `evaluateSpec` reports a violation when the planned value does not satisfy the operator.
+- `when_absent` is required and never defaulted. It says what the rule concludes when the attribute is not set: `"violation"` for something like an encryption setting, `"compliant"` for something like an access setting whose default is safe.
+- Paths are dotted. A segment that resolves to a list is flattened, and the rule must hold for every element.
+- `selfTestSpec` passes only if every fixture behaves as expected and the rule can deny something. A rule that agrees with every fixture by never firing does not pass.
+- `validateSpec` requires a `source_requirement`, so each rule carries the sentence it came from, and a `theme` from `@arkwarden/crosswalk/themes`.
+- Comparison operators are type-guarded. A string is never ordered against a number.
+- `matches` patterns are screened before use. Patterns that are too long, that use syntax RE2 reads differently from JavaScript, or that nest quantifiers inside repeated groups are refused. Evaluation has a time budget. A pattern that exceeds it counts as a violation. `matches` rules must supply `example_compliant` and `example_violating`.
+- The `spec` module uses `node:vm` to evaluate patterns, so import `operators` instead where only the list is needed in a browser.
+- Rules apply to one resource's planned values at a time. There are no cross-resource conditions.
+
+## Versioning
+
+This package follows semantic versioning. While the version is below 1.0.0, a minor release may contain breaking changes, so use a tilde range or an exact version if you need stability.
+
+## Licence
+
+AGPL-3.0-or-later. See [LICENSE](./LICENSE).

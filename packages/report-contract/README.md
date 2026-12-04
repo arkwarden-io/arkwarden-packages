@@ -1,76 +1,99 @@
-# `@arkwarden/report-contract`
+# @arkwarden/report-contract
 
-Action ⇄ Cloud ⇄ MCP report wire, declared once.
+The shared data contract for Arkwarden compliance reports: the allowed values for each enumerated field, size limits for text fields, the set of compliance control identifiers, and the functions that derive a repository's posture and a control's verdict from findings.
 
-| Module | What it is |
-|---|---|
-| `enums` | `IMPORT_OUTCOMES` (what a live-cloud finding says about Import), `POSTURES`, `RUN_MODES`, `RUN_STATUSES`, `SEVERITIES`, `CATEGORIES`, `ASSESSABILITIES`, `SUPPRESSION_SOURCES`, `EQUIVALENCE_VERDICTS`, for the standards report `CONVENTION_VERDICTS` and `STANDARDS_BANDS`, and for a pull-request review run `REVIEW_GATE_VERDICTS` |
-| `posture` | `derivePosture` and the control-verdict rollup (`rollupVerdict`, `coerceAssessability`, `VERDICT_PRIORITY`) |
-| `controls` | `CONTROL_IDS` — the `compliance[]` join-key vocabulary |
-| `limits` | `WIRE_LIMITS` (every cap the Cloud enforces, with a separate key where the same field name is capped differently), `WIRE_FIELD_LIMITS` (which key caps which field), `clipField(group, field, text)`, `TRUNCATION_MARKER`, and `capWire` — which truncates to a cap AND leaves a `…`, so a clipped field cannot read as a whole one |
-| `contract` | `reportWireContract()` — the whole contract as one iterable document — and the `ReviewBlock` / `ReviewFinding` types of a review run's optional `run.review` block |
+Arkwarden Refactor, which produces reports, and any service that receives them can depend on this one package so that they cannot disagree about the format.
 
-Import by subpath. There is no barrel: every consumer names a module.
+## Install
 
-```ts
-import { derivePosture, rollupVerdict } from "@arkwarden/report-contract/posture";
-import { SEVERITIES, type Assessability } from "@arkwarden/report-contract/enums";
+```sh
+npm install @arkwarden/report-contract
 ```
 
-## Why this exists
+Requires Node.js 24 or later. The package is ESM only, ships its own TypeScript declarations and has no runtime dependencies.
 
-Three codebases speak this wire, and each held its own copy of the vocabulary:
-the Action as `const` arrays in `cloudReport.ts`, the Cloud as zod enums in
-`schemas.ts`, and the MCP server as bare `string` — its `Finding.severity` and
-`Finding.assessability` are untyped, so a value none of the three recognises
-reaches a user's editor without anything objecting.
+## Entry points
 
-A JSON fixture was byte-copied into two of the three repos to pin the vocabulary,
-and it worked: it is why `run_mode` and `severity` never drifted. What it could
-not catch is a **semantic** disagreement — two functions computing different
-answers from the same well-formed message. Both of these had already happened:
+There is no root import. Import each module by its subpath, for example `@arkwarden/report-contract/enums`.
 
-- **`derivePosture`** was implemented twice with different predicates. They
-  agreed only by accident, because the Action was not sending `assessability` at
-  all and the Cloud's schema default made the difference invisible. Sending the
-  real value would have produced one snapshot with two postures.
-- **The `compliance[]` control ids** are the actual join key, and nothing checked
-  them. The framework *registry* was pinned across both repos — ids, names,
-  revision — but that sits one level above the value being joined on. An id the
-  Cloud could not resolve made the finding evidence no control, and a control
-  with no failing evidence renders as a control that passed.
+| Subpath | Provides |
+| --- | --- |
+| `@arkwarden/report-contract/enums` | The closed value sets for severities, run modes and statuses, assessability, postures and other enumerated fields. |
+| `@arkwarden/report-contract/limits` | Size limits for report fields, and helpers that clip text to them. |
+| `@arkwarden/report-contract/posture` | Derivation of a repository's posture from findings and of a control's verdict from evidence. |
+| `@arkwarden/report-contract/controls` | The list of compliance control identifiers a finding may cite. |
+| `@arkwarden/report-contract/contract` | The whole contract as one JSON-serialisable document, and the review block type. |
 
-A fixture pins syntax. Sharing the function is what settles meaning.
+## Usage
 
-## Scope
+Derive a posture and roll up a control's evidence:
 
-**In:** the closed vocabularies, the caps, the field-name manifest, the join-key
-list, and the two derivations both ends run over the same findings.
+```ts
+import { ASSESSABILITIES, type Assessability } from "@arkwarden/report-contract/enums";
+import { derivePosture, rollupVerdict } from "@arkwarden/report-contract/posture";
 
-**Out:** anything that knows *how* a finding is produced. The Action owns the
-mapping from a defect to a crosswalk theme; the Cloud owns the control text and
-framework structure. This package owns only the agreed intersection — which is
-what a contract is.
+const posture = derivePosture([
+  { severity: "high", assessability: "fail" },
+  { severity: "low", assessability: "fail", suppressed: true },
+]);
+console.log(posture); // "action-required"
 
-## The fixture is gone, not regenerated
+const verdict: Assessability = rollupVerdict(["pass", "inconclusive"]);
+console.log(verdict, ASSESSABILITIES.includes(verdict)); // inconclusive true
+```
 
-`contracts/report-wire.json` no longer exists in either repo. A committed copy
-beside the package that produces it is the second source of truth the fixture
-existed to prevent, and both repos now consume this package directly.
+Clip a text field to the cap the receiver enforces:
 
-What replaced it is `reportWireContract()`. Both sides' contract tests ITERATE
-that document — over the enums, the field groups and the caps — so a value added
-here is probed on both sides without either test being edited.
+```ts
+import { capWire, clipField, WIRE_LIMITS } from "@arkwarden/report-contract/limits";
 
-## Changing it
+const hint = clipField("finding", "remediation_hint", "x".repeat(5000));
+console.log(hint.length === WIRE_LIMITS.remediation_hint); // true; the tail is replaced by "…"
+console.log(capWire("abcdef", 4)); // abc…
+```
 
-**Cloud first, always.** The server rejects a value its enum does not carry, and
-a report is a whole snapshot rather than a delta — so a drifted value does not
-degrade one field, it 400s every customer's run at once.
+## API reference
 
-1. Ship the Cloud's enum / pack rows.
-2. Publish this package.
-3. Ship the Action release that emits the new value.
+`enums`
 
-Adding a value to an existing enum is not a `version` bump; restructuring the
-document is.
+- `SEVERITIES`, `POSTURES`, `ASSESSABILITIES`, `CATEGORIES`, `RUN_MODES`, `RUN_STATUSES`, `REVIEW_GATE_VERDICTS`, `IMPORT_OUTCOMES`, `SUPPRESSION_SOURCES`, `EQUIVALENCE_VERDICTS`, `CONVENTION_VERDICTS` and `STANDARDS_BANDS` are read-only arrays of the allowed values.
+- The matching types `Severity`, `Posture`, `Assessability` and so on are derived from them.
+
+`limits`
+
+- `WIRE_LIMITS` holds the numeric caps and `WIRE_FIELD_LIMITS` records which cap applies to which text field in which group.
+- `clipField(group, field, text)` clips a field to its cap.
+- `capWire(text, max)` clips any text to `max` characters.
+- `TRUNCATION_MARKER` is the ellipsis character a clipped field ends with.
+
+`posture`
+
+- `derivePosture(findings)` returns `"action-required"`, `"advisory"` or `"clean"`.
+- `rollupVerdict(statuses)` returns the worst status among a control's evidence.
+- `coerceAssessability(value)` maps text to a known assessability, with unknown values becoming `"inconclusive"`.
+
+`controls`
+
+- `CONTROL_IDS` is the sorted list of valid control identifiers.
+
+`contract`
+
+- `reportWireContract()` returns the contract as a plain object with `version`, `enums`, `fields`, `control_ids` and `limits`.
+- `ReviewBlock` and `ReviewFinding` describe the optional pull-request review section of a report.
+
+## Notes
+
+- Field names are part of the contract. A renamed field does not fail loudly: the value just stops arriving. Iterate `reportWireContract().fields` in a contract test so a rename is caught.
+- `derivePosture` counts a finding as open only when its assessability is `fail` and it is not suppressed. Findings that are `inconclusive` or `not-code-verifiable` do not make a repository `action-required`, but they still rank above `pass` in `rollupVerdict`, so they can never be read as passing.
+- `coerceAssessability` and `rollupVerdict` never turn something unrecognised into `pass`. An unknown value becomes `inconclusive`.
+- `capWire` and `clipField` never return text longer than the cap, and they end with `…` when they cut, so clipped text is distinguishable from text that fitted. Caps count characters, and a cut never splits a surrogate pair.
+- A receiver that validates against its own copy of the enums rejects values it does not know, so upgrade receivers before producers when moving to a version that adds values.
+- The enums and limits are data, so a minor release may add values. Code that must handle every value should iterate the arrays rather than hard-code them.
+
+## Versioning
+
+This package follows semantic versioning. While the version is below 1.0.0, a minor release may contain breaking changes, so use a tilde range or an exact version if you need stability.
+
+## Licence
+
+AGPL-3.0-or-later. See [LICENSE](./LICENSE).

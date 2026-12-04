@@ -1,93 +1,150 @@
-<!-- markdownlint-disable MD013 MD060 -->
+# @arkwarden/attest
 
-# `@arkwarden/attest`
+Primitives for signing and verifying compliance evidence: detached Ed25519 signatures, Sigstore keyless signing, a gate that refuses known-compromised tools, a standard evidence envelope and an offline verifier.
 
-Signing, toolchain integrity, and the offline verifier core.
+## Install
 
-## What's here
-
-| Module | Exports |
-|---|---|
-| `signing` | `loadSigningKey`, `signBytes`, `verifyBytes`, `publicKeyFingerprint`, `signatureMetadata`, `SIGNATURE_ALGORITHM`, `SigningKey`, `SignatureMetadata` |
-| `keyless` | `buildInTotoStatement`, `keylessSignStatement`, `keylessSigningEnabled`, `keylessSigningPossible`, `keylessBundlePath`, `InTotoStatement` |
-| `keylessOidc` | `setOidcTokenFetcher`, `keylessOidcAvailable`, `fetchSigstoreOidcToken`, `SIGSTORE_OIDC_AUDIENCE`, `OidcTokenFetcher` |
-| `toolchainIntegrity` | `createToolchainIntegrity`, `parseToolVersion`, `compromisedRelease`, `compromisedToolMessage`, `CompromisedRelease`, `ToolVersionProbe` |
-| `verifyEvidence` | `runVerifyEvidenceCli` |
-| `eidas` | `EidasSealLevel`, `EidasSeal`, `eidasSealFor`, `grantsEuPresumption` |
-| `envelope` | `EvidenceProvenance`, `EvidenceSubject`, `EvidenceEnvelope`, `EvidenceSuppressionRecord`, `EvidenceSuppressionSummary`, `SuppressionWaiver`, `buildSuppressionSummary` |
-
-`contentHash` used to live here and now lives in
-[`@arkwarden/core/contentHash`](../core/README.md). It is a canonicaliser whose only import is
-`node:crypto`, and behind this package it forced the four `@sigstore/*` packages into every
-consumer that only wanted to stamp a bundle. `signing.verifyBytes` covers the DETACHED case
-(signature over an artefact's exact bytes, no canonicalisation needed); the EMBEDDED case, where
-signer and verifier reach the hashed bytes by different routes, is `core`'s.
-
-There is no `attest/contentHash` subpath; import from `@arkwarden/core/contentHash`.
-
-## The two evidence tiers
-
-**Ed25519 detached signature** proves "signed by whoever holds the key", and needs that key
-distributed to verifiers. **Sigstore keyless** signs with the workflow's ephemeral CI OIDC
-identity: Fulcio issues a short-lived cert bound to this repo/workflow/run and Rekor records the
-event, so a verifier checks the CERTIFICATE IDENTITY rather than a pinned fingerprint. That turns
-a key-distribution problem into an identity check.
-
-Keyless is opt-in and best-effort by design — it makes live Fulcio + Rekor calls, so a transient
-Rekor outage must never block emitting evidence. Log the failure and emit the deterministic bundle
-plus the optional `.sig`.
-
-**Keyless signing publishes the signer's identity.** This package uses the PUBLIC Sigstore
-instance. The certificate carries the repository, workflow and run identity from the OIDC token,
-and the Rekor entry that records it goes into a public transparency log, from which it can never
-be removed. That holds for a private repository too. Turn keyless on only where that is acceptable;
-the Ed25519 detached signature does not leave the machine.
-
-## Four brand constants became parameters
-
-| Was, in `arkwarden-refactor` | Is now |
-|---|---|
-| `SIGNING_KEY_ENV` read inside `loadSigningKey` | `loadSigningKey(raw, { envName })` — the module never touches `process.env` |
-| `KEYLESS_SIGNING_ENV` | `keylessSigningEnabled(env, envName)` |
-| `ARKWARDEN_ATTESTATION_PREDICATE_TYPE` as a default | `predicateType` is a required argument |
-| `PRODUCT_NAME` / `EVIDENCE_FILE` in verifier + gate text | `productName`, `exampleArtifact` params |
-
-```ts
-import { setOidcTokenFetcher } from "@arkwarden/attest/keylessOidc";
-import { loadSigningKey } from "@arkwarden/attest/signing";
-import { createToolchainIntegrity } from "@arkwarden/attest/toolchainIntegrity";
-import { EVIDENCE_FILE, PRODUCT_NAME } from "#app/brand";
-
-const key = loadSigningKey(process.env[SIGNING_KEY_ENV], { envName: SIGNING_KEY_ENV });
-
-// the identity provider stays entirely on the host's side of the boundary
-setOidcTokenFetcher((audience) => fetchOidcIdToken(readOidcCreds()!, audience));
-
-// the denylist is per-product DATA; only the probe/assert/cache machinery is shared
-const integrity = createToolchainIntegrity({
-  probe: run,
-  table: COMPROMISED_RELEASES,
-  productName: PRODUCT_NAME,
-});
+```sh
+npm install @arkwarden/attest
 ```
 
-Whatever env-var name a host picks for the signing key should keep a `_KEY`/`_SECRET`/`_TOKEN`
-suffix, so `@arkwarden/core`'s `isSensitiveEnvName` redacts it from logs and strips it from
-every subprocess env.
+Requires Node.js 24 or later. The package is ESM only and ships its own TypeScript declarations. It depends on `@arkwarden/core` and on the Sigstore `bundle` and `sign` packages.
 
-The toolchain gate's probe cache is now **per instance** rather than module-global, so two gates
-with different denylists cannot poison each other's cache.
+## Entry points
 
-## The evidence envelope
+There is no root import. Import each module by its subpath, for example `@arkwarden/attest/signing`.
 
-`envelope` holds the generic half of the evidence bundle: `EvidenceProvenance`,
-`EvidenceSubject`, the suppression record and summary types, and `buildSuppressionSummary`. What
-a bundle's statements say is the host's: this package stays out of that product-specific payload.
+| Subpath | Provides |
+| --- | --- |
+| `@arkwarden/attest/signing` | Loading an Ed25519 key, signing bytes, verifying a detached signature and describing the key in metadata. |
+| `@arkwarden/attest/keyless` | Sigstore keyless signing of an in-toto statement using a CI identity. |
+| `@arkwarden/attest/keylessOidc` | The seam through which a host supplies OIDC identity tokens to keyless signing. |
+| `@arkwarden/attest/toolchainIntegrity` | A gate that refuses to run a tool whose installed version is on a denylist. |
+| `@arkwarden/attest/envelope` | Types for the frame around an evidence bundle, and the suppression summary. |
+| `@arkwarden/attest/eidas` | A machine-readable declaration of what a signature does and does not legally assert. |
+| `@arkwarden/attest/verifyEvidence` | The command-line core of an offline verifier for a signed artefact. |
 
-## Licensing note
+## Usage
 
-This package is licensed under AGPL-3.0-or-later, like the rest of the workspace; a commercial licence is
-available from [contact@arkwarden.io](mailto:contact@arkwarden.io). `runVerifyEvidenceCli` is the
-verifier core a host wraps in its own command, which is why it takes `prog`, `command`,
-`productName` and `exampleArtifact` as parameters and hard-codes none of them. An attestation only
-the vendor can verify is worthless to an auditor.
+Sign the exact bytes of an artefact and verify them elsewhere:
+
+```ts
+import { generateKeyPairSync } from "node:crypto";
+import {
+  loadSigningKey,
+  signBytes,
+  signatureMetadata,
+  verifyBytes,
+} from "@arkwarden/attest/signing";
+
+// The key is a base64-encoded PKCS#8 PEM. Here we generate one; normally you read it
+// from a secret and pass the variable's name so errors can name it.
+const { privateKey } = generateKeyPairSync("ed25519");
+const pem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+const key = loadSigningKey(Buffer.from(pem).toString("base64"), { envName: "MY_SIGNING_KEY" });
+if (key === null) throw new Error("no signing key configured");
+
+const bytes = JSON.stringify({ schema: "example/v1", findings: [] });
+const signature = signBytes(bytes, key);
+
+console.log(verifyBytes(bytes, signature, key.publicKeyPem)); // true
+console.log(signatureMetadata(key, "evidence.json.sig").fingerprint_sha256);
+```
+
+Refuse to run a tool with a known-bad version, and describe the signature level honestly:
+
+```ts
+import { eidasSealFor } from "@arkwarden/attest/eidas";
+import { createToolchainIntegrity } from "@arkwarden/attest/toolchainIntegrity";
+import { spawnSync } from "node:child_process";
+
+const gate = createToolchainIntegrity({
+  productName: "Example",
+  table: [
+    {
+      tool: "scanner",
+      versions: ["1.2.3"],
+      advisory: "EXAMPLE-ADVISORY-1",
+      guidance: "Upgrade to a patched release.",
+    },
+  ],
+  probe: (tool, args, cwd) => {
+    const result = spawnSync(tool, args, { cwd, encoding: "utf8" });
+    return {
+      stdout: result.stdout ?? "",
+      stderr: result.stderr ?? "",
+      missing: result.error !== undefined,
+    };
+  },
+});
+
+gate.assertToolchainIntegrity("scanner", process.cwd()); // throws for a listed version
+console.log(gate.probedToolVersions());
+console.log(eidasSealFor(null).level); // "none"
+```
+
+## API reference
+
+`signing`
+
+- `loadSigningKey(raw, { envName? })` parses a base64-encoded PKCS#8 Ed25519 PEM into a `SigningKey`. It returns `null` for an absent or blank value and throws for a malformed one.
+- `signBytes(bytes, key)` returns a base64 detached signature.
+- `verifyBytes(bytes, signatureB64, publicKeyPem)` returns a boolean and never throws.
+- `publicKeyFingerprint(publicKeyPem)` returns the SHA-256 hex fingerprint of the public key.
+- `signatureMetadata(key, sigFile)` builds the block an artefact embeds to describe its signature.
+- `SIGNATURE_ALGORITHM` and `DEFAULT_KEY_LABEL` are constants.
+
+`keyless`
+
+- `keylessSigningEnabled(env, envName)` and `keylessSigningPossible(env, envName)` check the opt-in variable and whether an identity is available.
+- `buildInTotoStatement({ subjectName, artifactBytes, predicate, predicateType })` builds an in-toto v1 statement for an artefact's SHA-256.
+- `keylessSignStatement(statement)` signs it through Fulcio and records it in Rekor, returning a Sigstore bundle.
+- `keylessBundlePath(artifactPath)` returns the sibling `.sigstore.json` path.
+
+`keylessOidc`
+
+- `setOidcTokenFetcher(fetcher)` installs a function that returns an OIDC token for an audience. Pass `undefined` to disable keyless signing.
+- `keylessOidcAvailable()` reports whether a fetcher is installed.
+- `fetchSigstoreOidcToken()` fetches a token with the `sigstore` audience.
+- `SIGSTORE_OIDC_AUDIENCE` is that audience.
+
+`toolchainIntegrity`
+
+- `createToolchainIntegrity({ probe, table, productName })` returns a gate with `detectToolVersion`, `assertToolchainIntegrity`, `probedToolVersions` and `resetToolVersionCache`.
+- `parseToolVersion(output)` extracts the first `x.y.z` from a tool's `--version` output.
+- `compromisedRelease(tool, version, table)` looks a tool and version up in a denylist.
+- `compromisedToolMessage(release, version, productName)` builds the failure text.
+
+`envelope`
+
+- `EvidenceEnvelope`, `EvidenceProvenance`, `EvidenceSubject`, `EvidenceSuppressionRecord` and `EvidenceSuppressionSummary` describe the shared frame.
+- `buildSuppressionSummary(waivers)` summarises accepted findings. It always returns a summary, including for none.
+
+`eidas`
+
+- `eidasSealFor(signature, { keyLabel? })` declares the seal level and what it does and does not assert.
+- `grantsEuPresumption(level)` is true only for `"qualified"`.
+
+`verifyEvidence`
+
+- `runVerifyEvidenceCli({ args, prog, productName, exampleArtifact, command?, showHelp? })` runs the verifier: `<bundle> <sig> <pubkey> [--fingerprint <sha256>] [--allow-embedded-key]`.
+
+## Notes
+
+- Signatures cover the exact bytes you pass, so produce deterministic output and sign the file as written. Use `contentHash` from `@arkwarden/core/contentHash` when the hash must cover an object rather than a file.
+- This package never reads the environment. You read the key and the variable name and pass both in.
+- An unsigned artefact should say so. Record `signature: null` rather than omitting the field, and let `eidasSealFor(null)` describe it.
+- A bare Ed25519 signature is at most a simple electronic seal. `eidasSealFor` returns `"none"` or `"simple"` and never claims an advanced or qualified seal or any legal presumption.
+- `buildSuppressionSummary` is meant to be included even when empty, so a clean result can be told apart from a bundle that did not record suppressions.
+- Keyless signing makes network calls to Fulcio and Rekor and throws on any failure. Treat it as best effort: log the error and carry on emitting the artefact.
+- `assertToolchainIntegrity` throws for a listed version. It does nothing for a missing tool or an unrecognisable version. An empty denylist turns the gate off.
+- The verifier refuses a public key that is embedded in the bundle itself, since anyone could have re-signed the bundle. Supply a trusted key, ideally with `--fingerprint`, or pass `--allow-embedded-key` to check integrity only. It prints its result and calls `process.exit(1)` on failure.
+- The OIDC fetcher is process-wide state.
+
+## Versioning
+
+This package follows semantic versioning. While the version is below 1.0.0, a minor release may contain breaking changes, so use a tilde range or an exact version if you need stability.
+
+## Licence
+
+AGPL-3.0-or-later. See [LICENSE](./LICENSE).

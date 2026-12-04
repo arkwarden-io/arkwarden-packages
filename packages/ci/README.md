@@ -1,73 +1,116 @@
-<!-- markdownlint-disable MD013 MD060 -->
+# @arkwarden/ci
 
-# `@arkwarden/ci`
+Building blocks for code-review automation on GitHub: incremental diffs between two versions of a pull request, tracking of which lines of a diff have been read, git authentication that keeps tokens out of the environment, and progress comments.
 
-Git diff primitives, ASKPASS git auth and the progress-comment lifecycle.
+## Install
 
-## What's here
+```sh
+npm install @arkwarden/ci
+```
 
-| Module | Exports |
-|---|---|
-| `diffCoverage` | `DiffLineRange`, `DiffCoverageState`, `parseDiffTocEntries`, `createDiffCoverageState`, `recordDiffReadFromToolUse`, `getDiffCoverageBreakdown`, `renderDiffCoverageBreakdown`, `countLines`, `countLinesInRanges` |
-| `rangeDiff` | `computeIncrementalDiff`, `postProcessRangeDiff` |
-| `gitAuth` | `resolveGit`, `verifiedGitPath`, `setGitAuthServer`, `$git`, `$gitFetchWithDeepen` |
-| `gitAuthServer` | `GitAuthServer`, `startGitAuthServer` |
-| `progressComment` | `ProgressCommentType`, `ProgressComment`, `parseProgressComment`, `getProgressComment`, `updateProgressComment`, `deleteProgressCommentApi`, `CreateProgressCommentTarget`, `createProgressComment` |
+Requires Node.js 24 or later and `git` on the path. The package is ESM only and ships its own TypeScript declarations. It depends on `@arkwarden/core` and `@arkwarden/sandbox`.
 
-`diffCoverage` imports only `node:path`.
+## Entry points
 
-`rangeDiff` takes its subprocess primitive from `@arkwarden/sandbox` (`$async`) and its logger
-from `@arkwarden/core`, rather than anything host-specific. It runs one `sh -c` invocation with
-`{ log: false }` and swallows failure into a `null` return.
+There is no root import. Import each module by its subpath, for example `@arkwarden/ci/rangeDiff`.
 
-### Why the two-stage range-diff, in one line
+| Subpath | Provides |
+| --- | --- |
+| `@arkwarden/ci/rangeDiff` | `computeIncrementalDiff`, which shows what changed between two versions of a pull request. |
+| `@arkwarden/ci/diffCoverage` | Tracking of which lines of a diff file have been read, with a per-file breakdown. |
+| `@arkwarden/ci/gitAuth` | `$git`, which runs authenticated `git fetch` and `git push` without putting the token in the environment. |
+| `@arkwarden/ci/gitAuthServer` | The local server that hands the token to git for the duration of one call. |
+| `@arkwarden/ci/progressComment` | Create, read, update and delete a progress comment on an issue, pull request or review thread. |
 
-Each PR version is squashed into a synthetic `commit-tree` against its OWN merge base, then the
-two single-commit ranges are compared — so base-branch churn is cancelled out and the result
-survives force-pushes, rebases and reordering, which raw `git range-diff` on commit ranges does not.
+## Usage
 
-### `DiffLineRange` is the reusable part
+Compute what changed between two pushes to a pull request:
 
-`DiffLineRange` and `countLinesInRanges` express "the changed line ranges of a diff" independently
-of what a consumer does with them — feed a reviewer, scope a scan, or drive a `--mutate` range on
-a mutation-testing engine. That is the general shape; nothing in this module knows about any of
-those uses.
+```ts
+import { computeIncrementalDiff } from "@arkwarden/ci/rangeDiff";
 
-## Seams
+const diff = await computeIncrementalDiff({
+  baseBranch: "main",
+  beforeSha: "1111111111111111111111111111111111111111",
+  headSha: "2222222222222222222222222222222222222222",
+});
 
-What a consumer injects. Nothing here reads a product name or an `ARKWARDEN_*` env var.
+if (diff === null) {
+  // Not available (for example a missing commit): fall back to the full diff.
+} else {
+  console.log(diff);
+}
+```
 
-| Seam | Consumer supplies |
-|---|---|
-| `resolveGit()` | Call once at startup, **before any agent code runs**: it pins the SHA-256 of the git binary and of the `git-remote-https` / `git-remote-http` helpers git runs to reach a remote, and `$git` / `verifiedGitPath()` throw until it has, or if one of them changes afterwards. Everything is re-hashed on every call. A helper is pinned by the path git runs, so a symlink's own identity and target, where the chain resolves to, and the hash of the file there are all checked; shared libraries, `ssh` and the other programs under git's exec path are not covered |
-| `startGitAuthServer(tmpdir, { userAgent })` | A private temp dir for the per-call askpass scripts, and a **required** `User-Agent` for the tamper-trap token-revocation call — it names the calling product to GitHub, so it is never defaulted. The revocation honours `GITHUB_API_URL` (GHES), falling back to `api.github.com` |
-| `setGitAuthServer(server)` | The started server, once; `$git` throws until it is set |
-| `$git` / `$gitFetchWithDeepen` `options` | `token` per call (never held in subprocess env), optional `cwd`, and `disableHooks` — leave it at its default `true` unless the operator has granted full trust |
-| `computeIncrementalDiff({ …, exec })` | Async since a range-diff of a large PR can run for minutes. Optional shell primitive (defaults to `sandbox`'s `$async`, and a function returning a promise of the output), so a host wrapper or test mock around it is not bypassed |
-| progress-comment `ctx` | `{ octokit, owner, repo }`. `octokit` is structural — any client exposing the eight `rest.issues` / `rest.pulls` comment methods used (create/get/update/delete on each), so `@octokit/*` is not a dependency |
+Authenticate a fetch and a push with a short-lived token:
 
-## What the git guards cover, and what they do not
+```ts
+import { $git, resolveGit, setGitAuthServer } from "@arkwarden/ci/gitAuth";
+import { startGitAuthServer } from "@arkwarden/ci/gitAuthServer";
 
-- **The binary check covers one file.** `resolveGit()` fingerprints the `git` executable, and
-  `verifiedGitPath()` / `$git` re-hash it before every call. The rest of git's exec path is NOT
-  checked: `git-remote-https` (the helper that actually sends the credential), the other
-  `libexec/git-core` programs and the shared libraries they load. An attacker who can replace
-  `git` can replace those, so treat this as a guard against a swapped `git` on `PATH`, not
-  against a compromised runner image.
-- **`$git` ignores the user and system git config, so a proxy or private CA must be passed.** `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY`, `NO_PROXY` (either case), `GIT_SSL_CAINFO`, `GIT_SSL_CAPATH`, `GIT_PROXY_SSL_CAINFO`, `SSL_CERT_FILE`, `SSL_CERT_DIR` and `CURL_CA_BUNDLE` are copied from the action's own environment. Settings that live only in `~/.gitconfig` or `/etc/gitconfig` (`http.proxy`, `http.sslCAInfo`, …) go through the `gitConfig` option, which accepts only `http.proxy`, `http.proxyAuthMethod`, `http.sslCAInfo`, `http.sslCAPath` and `http.proxySSLCAInfo`. Take them from trusted configuration: a file the agent can write must not choose the proxy or the CA, since the pair can read the token off the wire. `http.sslVerify=true` stays pinned.
-- **The askpass host check reads the whole prompt.** It answers only a prompt that is exactly `Username|Password for 'https://[user@]host[:port]'` with a plain host name, and compares the host through the URL parser (`:443` equals none). A prompt that carries a path (git prints one only with `credential.useHttpPath`) is refused.
-- **A revoked askpass code is a tripwire by design.** Any request for a revoked code within 60 seconds
-  of its revocation revokes the run's token, so a single local request ends the run. That is
-  deliberate: a replay means something other than the git child held the code. A request while the
-  code is still active returns the token with no alarm, and the per-call script holding the code is
-  readable by the same OS user for the length of the call. The design relies on the child running
-  as the only same-user process that could ask, and on `$git` calls being short-lived.
+resolveGit(); // once, at start-up, before any untrusted code runs
 
-Logging goes through `@arkwarden/core/logger`, so the host's `setLogger` covers this package
-too, including `createProgressComment`'s review-reply fallback. A host that runs outside
-Actions installs a logger that does not emit `::warning::` annotations.
+const server = await startGitAuthServer("/tmp/run", { userAgent: "my-tool/1.0" });
+setGitAuthServer(server);
 
-## Where the line sits
+const token = process.env.GITHUB_TOKEN ?? "";
+await $git("fetch", ["origin", "main"], { token, cwd: "/work/project" });
+await $git("push", ["-u", "origin", "feature"], { token, cwd: "/work/project" });
 
-Comment **lifecycle and auth** live here; comment **composition** — what the comment actually
-says — stays per product, as do the host's GitHub client, token handling and annotations.
+await server.close();
+```
+
+## API reference
+
+`rangeDiff`
+
+- `computeIncrementalDiff({ baseBranch, beforeSha, headSha, exec? })` returns the change between two versions of a pull request, or `null` when it cannot be computed.
+- `postProcessRangeDiff(raw, contextLines?)` turns raw `git range-diff` output into that diff.
+
+`diffCoverage`
+
+- `createDiffCoverageState({ diffPath, totalLines, toc, previous? })` starts tracking a diff file described by a table of contents.
+- `recordDiffReadFromToolUse({ state, toolName, input, cwd })` records a read of the diff file and returns whether it counted.
+- `getDiffCoverageBreakdown({ state })` returns covered and unread ranges, in total and per file.
+- `renderDiffCoverageBreakdown({ diffPath, breakdown })` formats that breakdown as text.
+- `parseDiffTocEntries`, `countLines`, `countLinesInRanges` and `DEFAULT_READ_LIMIT` are the supporting helpers.
+
+`gitAuth`
+
+- `resolveGit()` locates and fingerprints the git binary and its remote helpers.
+- `verifiedGitPath()` returns the git path after re-checking the fingerprint.
+- `setGitAuthServer(server)` installs the server that `$git` uses.
+- `$git(subcommand, args, options)` runs `fetch` or `push` with a token. Options are `token`, `cwd`, `disableHooks`, `allowedHost`, `gitConfig` and `timeoutMs`.
+- `$gitFetchWithDeepen(args, options, label?)` runs a fetch and retries once with `--deepen` if a shallow clone lacks the history.
+- `DEFAULT_GIT_TIMEOUT_MS` is the default call timeout.
+
+`gitAuthServer`
+
+- `startGitAuthServer(tmpdir, { userAgent })` starts the localhost server and returns a `GitAuthServer`.
+- `defaultGitHost()` returns the host the askpass script answers for when none is named.
+
+`progressComment`
+
+- `createProgressComment(ctx, target, body)`, `getProgressComment`, `updateProgressComment` and `deleteProgressCommentApi` manage the comment. `ctx` holds an Octokit-compatible client plus `owner` and `repo`.
+- `parseProgressComment(raw)` turns a stored `{ id, type }` pair into a `ProgressComment`, or `undefined` if it is malformed.
+
+## Notes
+
+- `$git` supports only `fetch` and `push`. Each call writes a one-off `GIT_ASKPASS` script that fetches the token from a localhost server over a code valid only while that call runs. The token never appears in the child's environment or arguments.
+- The askpass script answers only for one host, over https. By default that is the host of `GITHUB_SERVER_URL`, or `github.com`. Set `allowedHost` to change it.
+- A request that replays a code after its call has finished is treated as tampering, and the server revokes the underlying GitHub installation token. This is built for GitHub App installation tokens.
+- Hooks are disabled for authenticated git calls unless you pass `disableHooks: false`.
+- Call `resolveGit` once at start-up. `verifiedGitPath` and `$git` then re-hash the binary and refuse to run if it has changed.
+- `computeIncrementalDiff` needs both commits and `origin/<baseBranch>` in the local clone. It compares the net effect of each version, so base-branch changes between pushes do not appear. The output is a range-diff and has no line numbers. It returns `null` for anything that is not a commit hash, and on any git failure, and it logs the reason through `@arkwarden/core/logger`.
+- Pass `exec` to `computeIncrementalDiff` to supply your own command runner. `$async` from `@arkwarden/sandbox` fits without an adapter.
+- `createProgressComment` for a review-thread reply falls back to an issue comment on the same pull request if the reply fails.
+- `recordDiffReadFromToolUse` recognises read calls named `read` or `readFile` (and namespaced forms such as `fs.read`) and reads the path and range from common argument names. Anything else returns `false`.
+- The git credential state (the pinned git binary and the installed server) is process-wide.
+
+## Versioning
+
+This package follows semantic versioning. While the version is below 1.0.0, a minor release may contain breaking changes, so use a tilde range or an exact version if you need stability.
+
+## Licence
+
+AGPL-3.0-or-later. See [LICENSE](./LICENSE).
