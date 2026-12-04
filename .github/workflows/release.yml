@@ -103,8 +103,13 @@ jobs:
   publish:
     needs: [release-please, verify]
     if: >-
-      needs.release-please.outputs.releases_created == 'true' ||
-      github.event_name == 'workflow_dispatch'
+      github.ref == 'refs/heads/main' && (
+        needs.release-please.outputs.releases_created == 'true' ||
+        github.event_name == 'workflow_dispatch'
+      )
+    # Protected environment: main only. NPM_TOKEN (first publish only) lives here,
+    # and the npm trusted publishers require this environment.
+    environment: npm
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

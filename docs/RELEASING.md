@@ -99,12 +99,12 @@ the first publish of each package needs a token:
 1. Create a granular access token on npmjs.com (Access Tokens → Generate New
    Token → Granular): packages and scopes `@arkwarden` with **Read and write**,
    "Bypass two-factor authentication" ticked, short expiry. Store it as the
-   repository secret `NPM_TOKEN`.
+   secret `NPM_TOKEN` on the `npm` environment (main only), not the repository.
 2. Run the recovery lever (below) with all eight paths to publish the tagged
    `0.1.0` versions with provenance.
 3. For each package on npmjs.com (Settings → Trusted Publisher → GitHub Actions):
    organization or user `arkwarden-io`, repository `arkwarden-packages`,
-   workflow filename `release.yml`, environment left empty.
+   workflow filename `release.yml`, environment `npm`.
 4. Delete the `NPM_TOKEN` secret and revoke the token. From then on every publish
    goes through OIDC.
 
