@@ -1,9 +1,9 @@
-import { errorMessage } from "@arkwarden-io/core/errors";
-import { log } from "@arkwarden-io/core/logger";
-import { $async, GIT_CONFIG_ISOLATION_ENV, gitRepositoryRoot } from "@arkwarden-io/sandbox/shell";
+import { errorMessage } from "@arkwarden/core/errors";
+import { log } from "@arkwarden/core/logger";
+import { $async, GIT_CONFIG_ISOLATION_ENV, gitRepositoryRoot } from "@arkwarden/sandbox/shell";
 
 /**
- * The command runner. A structural subset of `@arkwarden-io/sandbox`'s `$async`, so that
+ * The command runner. A structural subset of `@arkwarden/sandbox`'s `$async`, so that
  * function is assignable with no adapter. It is asynchronous because a range-diff of a
  * large pull request can run for minutes, and a synchronous call would hold the whole host
  * for that long.
@@ -38,7 +38,7 @@ type ComputeIncrementalDiffParams = {
   baseBranch: string;
   beforeSha: string;
   headSha: string;
-  /** defaults to `$async` from `@arkwarden-io/sandbox`. */
+  /** defaults to `$async` from `@arkwarden/sandbox`. */
   exec?: ShellExec | undefined;
 };
 

@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { setLogger } from "@arkwarden-io/core/logger";
+import { setLogger } from "@arkwarden/core/logger";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { publishWritePolicy, type WritePolicy, writePolicyPath } from "./writePolicy.ts";
 

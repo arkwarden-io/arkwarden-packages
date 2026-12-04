@@ -1,6 +1,6 @@
 {
   "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
-  "pull-request-header": "Automated release PR — merging this cuts the tags and publishes the changed packages to GitHub Packages.",
+  "pull-request-header": "Automated release PR — merging this cuts the tags and publishes the changed packages to npm.",
   "separate-pull-requests": false,
   "plugins": [
     {
@@ -10,35 +10,35 @@
   ],
   "packages": {
     "packages/core": {
-      "package-name": "@arkwarden-io/core",
+      "package-name": "@arkwarden/core",
       "component": "core"
     },
     "packages/sandbox": {
-      "package-name": "@arkwarden-io/sandbox",
+      "package-name": "@arkwarden/sandbox",
       "component": "sandbox"
     },
     "packages/ci": {
-      "package-name": "@arkwarden-io/ci",
+      "package-name": "@arkwarden/ci",
       "component": "ci"
     },
     "packages/attest": {
-      "package-name": "@arkwarden-io/attest",
+      "package-name": "@arkwarden/attest",
       "component": "attest"
     },
     "packages/models": {
-      "package-name": "@arkwarden-io/models",
+      "package-name": "@arkwarden/models",
       "component": "models"
     },
     "packages/report-contract": {
-      "package-name": "@arkwarden-io/report-contract",
+      "package-name": "@arkwarden/report-contract",
       "component": "report-contract"
     },
     "packages/crosswalk": {
-      "package-name": "@arkwarden-io/crosswalk",
+      "package-name": "@arkwarden/crosswalk",
       "component": "crosswalk"
     },
     "packages/policy-spec": {
-      "package-name": "@arkwarden-io/policy-spec",
+      "package-name": "@arkwarden/policy-spec",
       "component": "policy-spec"
     }
   },

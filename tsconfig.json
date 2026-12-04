@@ -18,14 +18,14 @@
     // No `baseUrl`: TypeScript 7 removed it, so these targets are relative to
     // this file.
     "paths": {
-      "@arkwarden-io/attest/*": ["./packages/attest/src/*.ts"],
-      "@arkwarden-io/ci/*": ["./packages/ci/src/*.ts"],
-      "@arkwarden-io/core/*": ["./packages/core/src/*.ts"],
-      "@arkwarden-io/crosswalk/*": ["./packages/crosswalk/src/*.ts"],
-      "@arkwarden-io/models/*": ["./packages/models/src/*.ts"],
-      "@arkwarden-io/policy-spec/*": ["./packages/policy-spec/src/*.ts"],
-      "@arkwarden-io/report-contract/*": ["./packages/report-contract/src/*.ts"],
-      "@arkwarden-io/sandbox/*": ["./packages/sandbox/src/*.ts"]
+      "@arkwarden/attest/*": ["./packages/attest/src/*.ts"],
+      "@arkwarden/ci/*": ["./packages/ci/src/*.ts"],
+      "@arkwarden/core/*": ["./packages/core/src/*.ts"],
+      "@arkwarden/crosswalk/*": ["./packages/crosswalk/src/*.ts"],
+      "@arkwarden/models/*": ["./packages/models/src/*.ts"],
+      "@arkwarden/policy-spec/*": ["./packages/policy-spec/src/*.ts"],
+      "@arkwarden/report-contract/*": ["./packages/report-contract/src/*.ts"],
+      "@arkwarden/sandbox/*": ["./packages/sandbox/src/*.ts"]
     }
   },
   "include": ["packages/*/src/**/*.ts", "scripts/**/*.ts", "test/**/*.ts", "*.ts"],

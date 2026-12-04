@@ -29,16 +29,16 @@ vi.mock("node:fs", async (importOriginal) => ({
   unlinkSync: (...args: unknown[]) => unlinkSyncMock(...args),
 }));
 
-vi.mock("@arkwarden-io/sandbox/subprocess", () => ({
+vi.mock("@arkwarden/sandbox/subprocess", () => ({
   spawn: (params: unknown) => spawnMock(params),
 }));
 
-vi.mock("@arkwarden-io/sandbox/shell", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@arkwarden-io/sandbox/shell")>()),
+vi.mock("@arkwarden/sandbox/shell", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@arkwarden/sandbox/shell")>()),
   $: (...args: unknown[]) => shellMock(...args),
 }));
 
-vi.mock("@arkwarden-io/core/secrets", () => ({
+vi.mock("@arkwarden/core/secrets", () => ({
   filterEnv: () => ({ PATH: "/usr/bin" }),
 }));
 

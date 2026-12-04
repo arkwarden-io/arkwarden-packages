@@ -151,7 +151,7 @@ footer or `!` = minor pre-1.0. Never hand-edit `version`, `CHANGELOG.md` or
 be two commits — otherwise both get the same bump for one package's reason.
 
 **Consumers are the other repos in this workspace.** These packages publish to
-GitHub Packages under `@arkwarden-io/*` and are installed as `^0.1.x` ranges,
+npm under `@arkwarden/*` and are installed as `^0.1.x` ranges,
 so a breaking change reaches `arkwarden-refactor` and `arkwarden-cloud` on their
 next install. When a change breaks a consumer, say which consumer and what it
 must do — that footer is the only warning the other repo gets.

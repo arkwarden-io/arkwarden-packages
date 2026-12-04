@@ -1,6 +1,6 @@
 <!-- markdownlint-disable MD013 MD060 -->
 
-# `@arkwarden-io/ci`
+# `@arkwarden/ci`
 
 Git diff primitives, ASKPASS git auth and the progress-comment lifecycle. The diff primitives were
 deliberately the pilot: the module set that proved the repo layout, versioning, publish and consume
@@ -19,8 +19,8 @@ workflow before anything with a wider blast radius moved.
 `diffCoverage` moved **verbatim** — it had zero internal imports in the action (only `node:path`),
 which is what made it the cheapest extraction in the plan and the right thing to move first.
 
-`rangeDiff` now takes its subprocess primitive from `@arkwarden-io/sandbox` (`$async`) and its logger
-from `@arkwarden-io/core`, rather than the action's `#app/utils/*`. Behaviour is unchanged: the
+`rangeDiff` now takes its subprocess primitive from `@arkwarden/sandbox` (`$async`) and its logger
+from `@arkwarden/core`, rather than the action's `#app/utils/*`. Behaviour is unchanged: the
 same `sh -c` invocation, the same `{ log: false }`, the same swallow-and-return-null on failure.
 
 ### Why the two-stage range-diff, in one line
@@ -66,7 +66,7 @@ What a consumer injects. Nothing here reads a product name or an `ARKWARDEN_*` e
   readable by the same OS user for the length of the call. The design relies on the child running
   as the only same-user process that could ask, and on `$git` calls being short-lived.
 
-Logging goes through `@arkwarden-io/core/logger`, so the host's `setLogger` covers this package
+Logging goes through `@arkwarden/core/logger`, so the host's `setLogger` covers this package
 too, including `createProgressComment`'s review-reply fallback. A host that runs outside
 Actions installs a logger that does not emit `::warning::` annotations.
 
@@ -80,7 +80,7 @@ says — stays per-product.
 
 ## Breaking changes in the next release
 
-These changes were committed as `fix` or `feat` and break callers; they ship together in the next release of `@arkwarden-io/ci`.
+These changes were committed as `fix` or `feat` and break callers; they ship together in the next release of `@arkwarden/ci`.
 
 - `$git` reads no user or system git configuration (`GIT_CONFIG_GLOBAL`, `GIT_CONFIG_NOSYSTEM`). Settings that lived there (`http.proxy`, `http.sslCAInfo`, `insteadOf` rules) no longer apply; pass proxy and CA settings through the environment or the `gitConfig` option.
 - The askpass script answers only a prompt for `https://` and the expected host (`allowedHost`, default the host of `GITHUB_SERVER_URL`), and refuses everything else, including a prompt that carries a path.

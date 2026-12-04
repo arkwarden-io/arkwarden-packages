@@ -1,5 +1,5 @@
 {
-  "name": "@arkwarden-io/report-contract",
+  "name": "@arkwarden/report-contract",
   "version": "0.1.0",
   "description": "Action ⇄ Cloud report wire contract: enums, field names, caps, the control-id vocabulary, and the posture and control-verdict derivations every consumer must agree on.",
   "license": "AGPL-3.0-or-later",
@@ -10,8 +10,9 @@
     "directory": "packages/report-contract"
   },
   "publishConfig": {
-    "registry": "https://npm.pkg.github.com",
-    "access": "restricted",
+    "registry": "https://registry.npmjs.org",
+    "access": "public",
+    "provenance": true,
     "exports": {
       "./package.json": "./package.json",
       "./contract": {
@@ -45,31 +46,31 @@
   "exports": {
     "./package.json": "./package.json",
     "./contract": {
-      "@arkwarden-io/source": "./src/contract.ts",
+      "@arkwarden/source": "./src/contract.ts",
       "types": "./dist/contract.d.ts",
       "import": "./dist/contract.js",
       "default": "./dist/contract.js"
     },
     "./controls": {
-      "@arkwarden-io/source": "./src/controls.ts",
+      "@arkwarden/source": "./src/controls.ts",
       "types": "./dist/controls.d.ts",
       "import": "./dist/controls.js",
       "default": "./dist/controls.js"
     },
     "./enums": {
-      "@arkwarden-io/source": "./src/enums.ts",
+      "@arkwarden/source": "./src/enums.ts",
       "types": "./dist/enums.d.ts",
       "import": "./dist/enums.js",
       "default": "./dist/enums.js"
     },
     "./limits": {
-      "@arkwarden-io/source": "./src/limits.ts",
+      "@arkwarden/source": "./src/limits.ts",
       "types": "./dist/limits.d.ts",
       "import": "./dist/limits.js",
       "default": "./dist/limits.js"
     },
     "./posture": {
-      "@arkwarden-io/source": "./src/posture.ts",
+      "@arkwarden/source": "./src/posture.ts",
       "types": "./dist/posture.d.ts",
       "import": "./dist/posture.js",
       "default": "./dist/posture.js"

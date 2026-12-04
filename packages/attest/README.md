@@ -1,6 +1,6 @@
 <!-- markdownlint-disable MD013 MD060 -->
 
-# `@arkwarden-io/attest`
+# `@arkwarden/attest`
 
 Signing, toolchain integrity, and the offline verifier core.
 
@@ -21,7 +21,7 @@ only — they sign bytes and know nothing about Terraform. Moving them here corr
 much as it shares the code.
 
 `contentHash` used to live here and now lives in
-[`@arkwarden-io/core/contentHash`](../core/README.md). It is a canonicaliser whose only import is
+[`@arkwarden/core/contentHash`](../core/README.md). It is a canonicaliser whose only import is
 `node:crypto`, and behind this package it forced the four `@sigstore/*` packages into every
 consumer that only wanted to stamp a bundle. `signing.verifyBytes` covers the DETACHED case
 (signature over an artefact's exact bytes, no canonicalisation needed); the EMBEDDED case, where
@@ -33,7 +33,7 @@ checks that across the sibling checkouts, and it is what failed the moment the l
 Removing a published subpath is breaking for anyone still on it, but the commit that dropped it
 carried no `BREAKING CHANGE` footer, so it shipped as a patch: **attest 0.1.5** is the first
 version without the subpath. No known consumer imported it by then. Import from
-`@arkwarden-io/core/contentHash`.
+`@arkwarden/core/contentHash`.
 
 ## The two evidence tiers
 
@@ -63,9 +63,9 @@ the Ed25519 detached signature does not leave the machine.
 | `PRODUCT_NAME` / `EVIDENCE_FILE` in verifier + gate text | `productName`, `exampleArtifact` params |
 
 ```ts
-import { setOidcTokenFetcher } from "@arkwarden-io/attest/keylessOidc";
-import { loadSigningKey } from "@arkwarden-io/attest/signing";
-import { createToolchainIntegrity } from "@arkwarden-io/attest/toolchainIntegrity";
+import { setOidcTokenFetcher } from "@arkwarden/attest/keylessOidc";
+import { loadSigningKey } from "@arkwarden/attest/signing";
+import { createToolchainIntegrity } from "@arkwarden/attest/toolchainIntegrity";
 import { EVIDENCE_FILE, PRODUCT_NAME } from "#app/brand";
 
 const key = loadSigningKey(process.env[SIGNING_KEY_ENV], { envName: SIGNING_KEY_ENV });
@@ -82,7 +82,7 @@ const integrity = createToolchainIntegrity({
 ```
 
 Whatever env-var name a host picks for the signing key should keep a `_KEY`/`_SECRET`/`_TOKEN`
-suffix, so `@arkwarden-io/core`'s `isSensitiveEnvName` redacts it from logs and strips it from
+suffix, so `@arkwarden/core`'s `isSensitiveEnvName` redacts it from logs and strips it from
 every subprocess env.
 
 The toolchain gate's probe cache is now **per instance** rather than module-global, so two gates
@@ -114,6 +114,6 @@ and hard-codes none of them. An attestation only the vendor can verify is worthl
 
 ## Breaking changes in the next release
 
-These changes were committed as `fix` or `feat` and break callers; they ship together in the next release of `@arkwarden-io/attest`.
+These changes were committed as `fix` or `feat` and break callers; they ship together in the next release of `@arkwarden/attest`.
 
 - `verifyBytes` returns `false` for any key that is not Ed25519. RSA and ECDSA public keys that verified before now fail; re-sign with an Ed25519 key.

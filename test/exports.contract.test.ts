@@ -45,7 +45,7 @@ function exportedModules(pkg: string): string[] {
 const packages = readdirSync(packagesDir).sort();
 
 const modules = packages.flatMap((pkg) =>
-  exportedModules(pkg).map((name) => `@arkwarden-io/${pkg}/${name}`),
+  exportedModules(pkg).map((name) => `@arkwarden/${pkg}/${name}`),
 );
 
 describe("published export surface", () => {
@@ -82,11 +82,11 @@ describe("published export surface", () => {
   });
 });
 
-// `exports` carries the `@arkwarden-io/source` condition (→ `src/`) for
+// `exports` carries the `@arkwarden/source` condition (→ `src/`) for
 // in-repo development; `src/` is not published, so `publishConfig.exports`
 // replaces the map at pack time with the same one minus that condition. The two
 // maps are hand-written twice, so pin that they differ in nothing else.
-const SOURCE_CONDITION = "@arkwarden-io/source";
+const SOURCE_CONDITION = "@arkwarden/source";
 
 type ExportsMap = Record<string, string | Record<string, string>>;
 type Manifest = { exports: ExportsMap; publishConfig?: { exports?: ExportsMap } };

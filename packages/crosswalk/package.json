@@ -1,5 +1,5 @@
 {
-  "name": "@arkwarden-io/crosswalk",
+  "name": "@arkwarden/crosswalk",
   "version": "0.1.0",
   "description": "The compliance crosswalk vocabulary shared by the Action and the Cloud: the framework registry (id, authority, revision, licence, tier) and the reviewed theme set an authored policy rule may cite.",
   "license": "AGPL-3.0-or-later",
@@ -10,8 +10,9 @@
     "directory": "packages/crosswalk"
   },
   "publishConfig": {
-    "registry": "https://npm.pkg.github.com",
-    "access": "restricted",
+    "registry": "https://registry.npmjs.org",
+    "access": "public",
+    "provenance": true,
     "exports": {
       "./package.json": "./package.json",
       "./frameworks": {
@@ -30,13 +31,13 @@
   "exports": {
     "./package.json": "./package.json",
     "./frameworks": {
-      "@arkwarden-io/source": "./src/frameworks.ts",
+      "@arkwarden/source": "./src/frameworks.ts",
       "types": "./dist/frameworks.d.ts",
       "import": "./dist/frameworks.js",
       "default": "./dist/frameworks.js"
     },
     "./themes": {
-      "@arkwarden-io/source": "./src/themes.ts",
+      "@arkwarden/source": "./src/themes.ts",
       "types": "./dist/themes.d.ts",
       "import": "./dist/themes.js",
       "default": "./dist/themes.js"

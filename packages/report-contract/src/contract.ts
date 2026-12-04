@@ -207,7 +207,7 @@ const CONTRACT_VERSION = 1;
 
 const CONTRACT_COMMENT =
   "Cross-repo contract for POST /api/repo/{owner}/{repo}/report, built at run time from " +
-  "@arkwarden-io/report-contract. Both arkwarden-refactor and arkwarden-cloud read it from the " +
+  "@arkwarden/report-contract. Both arkwarden-refactor and arkwarden-cloud read it from the " +
   "installed package — there is no committed copy to hand-edit. Apply the Cloud side FIRST — the " +
   "server rejects a value its enum does not carry.";
 

@@ -1,4 +1,4 @@
-# `@arkwarden-io/report-contract`
+# `@arkwarden/report-contract`
 
 Action ⇄ Cloud ⇄ MCP report wire, declared once.
 
@@ -13,8 +13,8 @@ Action ⇄ Cloud ⇄ MCP report wire, declared once.
 Import by subpath. There is no barrel: every consumer names a module.
 
 ```ts
-import { derivePosture, rollupVerdict } from "@arkwarden-io/report-contract/posture";
-import { SEVERITIES, type Assessability } from "@arkwarden-io/report-contract/enums";
+import { derivePosture, rollupVerdict } from "@arkwarden/report-contract/posture";
+import { SEVERITIES, type Assessability } from "@arkwarden/report-contract/enums";
 ```
 
 ## Why this exists

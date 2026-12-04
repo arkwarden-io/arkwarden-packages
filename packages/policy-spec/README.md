@@ -1,10 +1,10 @@
-# `@arkwarden-io/policy-spec`
+# `@arkwarden/policy-spec`
 
 The authored-policy rule spec: **validate** it, **evaluate** it against planned
 values, and **self-test** it.
 
 ```ts
-import { validateSpec, selfTestSpec, evaluateSpec } from "@arkwarden-io/policy-spec/spec";
+import { validateSpec, selfTestSpec, evaluateSpec } from "@arkwarden/policy-spec/spec";
 ```
 
 | Export | What it does |
@@ -17,7 +17,7 @@ import { validateSpec, selfTestSpec, evaluateSpec } from "@arkwarden-io/policy-s
 | `authoredRuleId` / `AUTHORED_RULE_PREFIX` | The fully-qualified rule id |
 
 `POLICY_OPERATORS` and `PolicyOperator` are also exported from
-`@arkwarden-io/policy-spec/operators`, a module with no imports. `/spec` evaluates
+`@arkwarden/policy-spec/operators`, a module with no imports. `/spec` evaluates
 `matches` patterns in a `node:vm` context, so browser code that only needs the operator
 list (a rule editor's dropdown) imports it from `/operators` and keeps `node:vm` out of its
 bundle. `/spec` re-exports the same values and creates its context on the first match.
@@ -51,15 +51,15 @@ implementations to hold together.
 
 ## Vocabularies are not redeclared
 
-`severity` comes from `@arkwarden-io/report-contract` and `theme` from
-`@arkwarden-io/crosswalk`, because those are the same vocabularies the rest of
+`severity` comes from `@arkwarden/report-contract` and `theme` from
+`@arkwarden/crosswalk`, because those are the same vocabularies the rest of
 the product speaks. The Cloud's copy previously hard-coded both; the theme list
 in particular was a *third* hand-synced pair whose own comment admitted it
 "mirrors the ENGINE's `THEME_TO_NIST` keys".
 
 ## Breaking changes in the next release
 
-These changes were committed as `fix` or `feat` and break callers; they ship together in the next release of `@arkwarden-io/policy-spec`.
+These changes were committed as `fix` or `feat` and break callers; they ship together in the next release of `@arkwarden/policy-spec`.
 
 - `buildFixtures` adds an `"empty"` fixture kind for `non_empty`, and `SelfTestReport.cases` has one more row. An exhaustive switch on the fixture kind, or a test that counts cases, needs updating.
 - `non_empty` with `when_absent: compliant` now violates on `[]` (and on a nested empty list); saved rules that relied on the old result change verdict.

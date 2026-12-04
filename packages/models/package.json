@@ -1,5 +1,5 @@
 {
-  "name": "@arkwarden-io/models",
+  "name": "@arkwarden/models",
   "version": "0.1.0",
   "description": "Model catalog (providers, aliases, slug and env-var resolution) plus client-side cost/token quotas and usage accounting.",
   "license": "AGPL-3.0-or-later",
@@ -10,8 +10,9 @@
     "directory": "packages/models"
   },
   "publishConfig": {
-    "registry": "https://npm.pkg.github.com",
-    "access": "restricted",
+    "registry": "https://registry.npmjs.org",
+    "access": "public",
+    "provenance": true,
     "exports": {
       "./package.json": "./package.json",
       "./catalog": {
@@ -40,25 +41,25 @@
   "exports": {
     "./package.json": "./package.json",
     "./catalog": {
-      "@arkwarden-io/source": "./src/catalog.ts",
+      "@arkwarden/source": "./src/catalog.ts",
       "types": "./dist/catalog.d.ts",
       "import": "./dist/catalog.js",
       "default": "./dist/catalog.js"
     },
     "./costQuota": {
-      "@arkwarden-io/source": "./src/costQuota.ts",
+      "@arkwarden/source": "./src/costQuota.ts",
       "types": "./dist/costQuota.d.ts",
       "import": "./dist/costQuota.js",
       "default": "./dist/costQuota.js"
     },
     "./tokenQuota": {
-      "@arkwarden-io/source": "./src/tokenQuota.ts",
+      "@arkwarden/source": "./src/tokenQuota.ts",
       "types": "./dist/tokenQuota.d.ts",
       "import": "./dist/tokenQuota.js",
       "default": "./dist/tokenQuota.js"
     },
     "./usage": {
-      "@arkwarden-io/source": "./src/usage.ts",
+      "@arkwarden/source": "./src/usage.ts",
       "types": "./dist/usage.d.ts",
       "import": "./dist/usage.js",
       "default": "./dist/usage.js"
