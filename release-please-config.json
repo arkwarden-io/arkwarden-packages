@@ -1,7 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
   "pull-request-header": "Automated release PR — merging this cuts the tags and publishes the changed packages to GitHub Packages.",
-  "bootstrap-sha": "25dd1a24b5afcb1a208b059f34a635d977e1e841",
+  "release-as": "0.1.0",
   "separate-pull-requests": false,
   "plugins": [
     {
