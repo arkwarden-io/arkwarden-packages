@@ -153,7 +153,13 @@ jobs:
             console.log(`npm ${have} supports OIDC trusted publishing`);
           ' "$(npm --version)"
 
-      # BOOTSTRAP ONLY. A trusted publisher can only be configured on a package that
+      - run: pnpm install --frozen-lockfile
+
+      # Build the whole workspace, not just the released package: a released
+      # package's dist is type-checked against its workspace dependencies.
+      - run: pnpm build
+
+      # BOOTSTRAP ONLY, and set only after install and build so no dependency script can read it. A trusted publisher can only be configured on a package that
       # already exists, so the very first publish of each package needs a token. When the
       # NPM_TOKEN secret is set it is used; when it is unset or empty NODE_AUTH_TOKEN is
       # left alone and npm authenticates through OIDC. It has to be written conditionally:
@@ -171,12 +177,6 @@ jobs:
           else
             echo "NPM_TOKEN is not set: publishing through OIDC trusted publishing"
           fi
-
-      - run: pnpm install --frozen-lockfile
-
-      # Build the whole workspace, not just the released package: a released
-      # package's dist is type-checked against its workspace dependencies.
-      - run: pnpm build
 
       # `pnpm pack` rewrites `workspace:^` to the concrete published version and applies
       # `publishConfig.exports`, so the tarball carries real semver ranges and the dist
