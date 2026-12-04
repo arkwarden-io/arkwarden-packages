@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.2.0](https://github.com/arkwarden-io/arkwarden-packages/compare/models-v0.1.0...models-v0.2.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* publish the packages to npm under @arkwarden ([#4](https://github.com/arkwarden-io/arkwarden-packages/issues/4))
+
+### Features
+
+* publish the packages to npm under [@arkwarden](https://github.com/arkwarden) ([#4](https://github.com/arkwarden-io/arkwarden-packages/issues/4)) ([e12157a](https://github.com/arkwarden-io/arkwarden-packages/commit/e12157a14f40c3abf4947eb9dee747bad66e4a2742c819fccdf9d5cfd2754410))
+
+
+### Bug Fixes
+
+* **docs:** tidy package documentation ([30525b3](https://github.com/arkwarden-io/arkwarden-packages/commit/30525b34e768bd50de64d4f5a34864b5d74abdf44a468c8c10744f13252854a9))
+* **models:** simplify model selection ([#7](https://github.com/arkwarden-io/arkwarden-packages/issues/7)) ([b447964](https://github.com/arkwarden-io/arkwarden-packages/commit/b4479646b579600e7ca9e67c7a60cc656f5f09c20d780940e617f1db819d4cae))
+
 ## [0.1.0](https://github.com/arkwarden-io/arkwarden-packages/compare/models-v0.2.2...models-v0.1.0) (2026-12-04)
 
 
