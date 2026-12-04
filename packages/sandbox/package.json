@@ -1,6 +1,6 @@
 {
   "name": "@arkwarden-io/sandbox",
-  "version": "0.2.2",
+  "version": "0.1.0",
   "description": "Process supervision: bounded spawn with wall-clock and activity timeouts, process-group kill, signal teardown, and a safe synchronous shell primitive.",
   "license": "AGPL-3.0-or-later",
   "author": "Gabriel Ignat",

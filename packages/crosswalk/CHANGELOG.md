@@ -1,2 +1,46 @@
 # Changelog
 
+## [0.1.0](https://github.com/arkwarden-io/arkwarden-packages/compare/crosswalk-v2.0.2...crosswalk-v0.1.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* rename Infraweaver to Arkwarden across the shared packages and contracts ([#88](https://github.com/arkwarden-io/arkwarden-packages/issues/88))
+* attest verifyBytes returns false for any non-Ed25519 key; every package uses an explicit export map instead of "./*".
+
+### Features
+
+* add content-hash.json for evidence bundle canonicalisation and update README; remove deprecated attest/contentHash re-export ([90655dc](https://github.com/arkwarden-io/arkwarden-packages/commit/90655dc65dc3373c459fa99b219b752cea62c30a1ffb4e5d9016830aeca23089))
+* enhance CI/CD pipeline and package exports ([24913bb](https://github.com/arkwarden-io/arkwarden-packages/commit/24913bbfe7a92f2580ab077982f195d4baa84a46dafd436997c2c31d9ad3ab18))
+* **policy-spec:** add policy rule specification module with validation and evaluation logic ([28fd24e](https://github.com/arkwarden-io/arkwarden-packages/commit/28fd24e115efb79824f036e47046426cfe8ee3b854427afad49f414ef562060d))
+* **policy-spec:** add TypeScript configuration for building the package ([28fd24e](https://github.com/arkwarden-io/arkwarden-packages/commit/28fd24e115efb79824f036e47046426cfe8ee3b854427afad49f414ef562060d))
+
+
+### Bug Fixes
+
+* publish the packages under the [@arkwarden-io](https://github.com/arkwarden-io) scope, so their dependencies resolve by the new names ([#86](https://github.com/arkwarden-io/arkwarden-packages/issues/86)) ([9becdde](https://github.com/arkwarden-io/arkwarden-packages/commit/9becdde6f209e04020105b2b8d32f27365866c4283e2b063cbe0b73542011875))
+* remove barrel exports from models, policy-spec, report-contract, and sandbox packages ([e0df6df](https://github.com/arkwarden-io/arkwarden-packages/commit/e0df6dfb58528b7623a7da17c98730d69b56597f13ffcff6f78f97f2e2d56b0e))
+* **report-contract:** adjust imports and exports for better module structure ([28fd24e](https://github.com/arkwarden-io/arkwarden-packages/commit/28fd24e115efb79824f036e47046426cfe8ee3b854427afad49f414ef562060d))
+* **report-contract:** clean up imports and formatting in contract and controls modules ([28fd24e](https://github.com/arkwarden-io/arkwarden-packages/commit/28fd24e115efb79824f036e47046426cfe8ee3b854427afad49f414ef562060d))
+* **report-contract:** improve posture module imports for clarity ([28fd24e](https://github.com/arkwarden-io/arkwarden-packages/commit/28fd24e115efb79824f036e47046426cfe8ee3b854427afad49f414ef562060d))
+* review fixes and remaining tracker items ([#68](https://github.com/arkwarden-io/arkwarden-packages/issues/68)) ([3e44839](https://github.com/arkwarden-io/arkwarden-packages/commit/3e448399b4a867f610acae776505758e8f16d9eaf7af0fd556b44cd1111c8f2d))
+* **vitest:** update alias regex to support hyphenated package names ([28fd24e](https://github.com/arkwarden-io/arkwarden-packages/commit/28fd24e115efb79824f036e47046426cfe8ee3b854427afad49f414ef562060d))
+
+
+### Refactoring
+
+* **report-contract:** streamline control IDs and field mappings in contract ([28fd24e](https://github.com/arkwarden-io/arkwarden-packages/commit/28fd24e115efb79824f036e47046426cfe8ee3b854427afad49f414ef562060d))
+
+
+### Documentation
+
+* license all eight packages under AGPL-3.0-or-later ([#79](https://github.com/arkwarden-io/arkwarden-packages/issues/79)) ([4a92abe](https://github.com/arkwarden-io/arkwarden-packages/commit/4a92abedc0c071e68f96cb69d7f604104be54f212659981ffc0ddbdef63c6650))
+* list each package's own breaking changes in its changelog ([#78](https://github.com/arkwarden-io/arkwarden-packages/issues/78)) ([51dd8e9](https://github.com/arkwarden-io/arkwarden-packages/commit/51dd8e97986dfe77491743ba39f9e914ae663bf09704ffff3d2a6cb90954b59c))
+* use the Infraweaver Action and Infraweaver MCP server names ([#80](https://github.com/arkwarden-io/arkwarden-packages/issues/80)) ([335e8ce](https://github.com/arkwarden-io/arkwarden-packages/commit/335e8ce45b094ecc57509c271f1bd6f374c273f8e1d622c349be63f690916934))
+
+
+### Chores
+
+* rename Infraweaver to Arkwarden across the shared packages and contracts ([#88](https://github.com/arkwarden-io/arkwarden-packages/issues/88)) ([61c8969](https://github.com/arkwarden-io/arkwarden-packages/commit/61c89699f82d0b13bda5678685de1ded5a0c12d71028544140ba8e43ea5059b1))
+
+## Changelog
