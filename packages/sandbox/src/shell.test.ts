@@ -507,6 +507,48 @@ describe("gitExec", () => {
       expect(existsSync(marker)).toBe(false);
     });
 
+    it("does not run a planted signing program or editor for a signing commit or a merge", () => {
+      const probe = join(repo, "probe.sh");
+      for (const [key, value] of [
+        ["commit.gpgSign", "true"],
+        ["tag.gpgSign", "true"],
+        ["gpg.program", probe],
+        ["gpg.ssh.program", probe],
+        ["gpg.x509.program", probe],
+        ["core.editor", probe],
+        ["sequence.editor", probe],
+        ["core.alternateRefsCommand", probe],
+      ]) {
+        spawnSync("git", ["config", key as string, value as string], { cwd: repo });
+      }
+      const opts = { log: false, cwd: repo };
+      writeFileSync(join(repo, "f"), "e\n");
+      gitExec(["add", "f"], opts);
+      gitExec(["commit", "-q", "-m", "signed?"], opts);
+      gitExec(["tag", "-a", "-m", "t", "v1"], opts);
+      expect(existsSync(marker)).toBe(false);
+    });
+
+    it("pins the remaining program-running keys to inert values", () => {
+      const opts = { log: false, cwd: repo };
+      const pinned: Record<string, string> = {
+        "commit.gpgSign": "false",
+        "tag.gpgSign": "false",
+        "push.gpgSign": "false",
+        "tag.forceSignAnnotated": "false",
+        "gpg.program": "gpg",
+        "gpg.ssh.program": "ssh-keygen",
+        "gpg.x509.program": "gpgsm",
+        "core.editor": "true",
+        "sequence.editor": "true",
+        "core.alternateRefsCommand": "",
+        "protocol.file.allow": "never",
+      };
+      for (const [key, value] of Object.entries(pinned)) {
+        expect(gitExec(["config", "--get", key], opts), key).toBe(value);
+      }
+    });
+
     it("lets the planted config run when git is not pinned, so the test can fail", () => {
       writeFileSync(join(repo, "f"), "d\n");
       spawnSync("git", ["status", "--porcelain"], { cwd: repo });

@@ -439,8 +439,8 @@ function sharedDirectories(): Set<string> {
 /**
  * Repository-config keys that make git run a program, pinned on the command line, which
  * wins over anything in the repository's `.git/config`. A workspace an agent can write to
- * can hold `core.fsmonitor`, a hook (`core.hooksPath` or `.git/hooks`), `core.sshCommand` or
- * a `credential.helper`, and the next host-side `git status`, `commit` or `fetch` would run
+ * can hold `core.fsmonitor`, a hook (`core.hooksPath` or `.git/hooks`), `core.sshCommand`, a
+ * `credential.helper`, a signing program (`gpg.program` with `commit.gpgSign`) or an editor, and the next host-side `git status`, `commit` or `fetch` would run
  * it with the host's authority, outside the agent's sandbox.
  *
  * Not covered: programs named by a user-chosen section (`filter.<name>.*`,
@@ -459,6 +459,21 @@ const GIT_PINNED_CONFIG: readonly string[] = Object.freeze(
     "core.askPass=",
     "core.pager=cat",
     "protocol.ext.allow=never",
+    // a local `file` remote runs the `uploadpack`/`receivepack` named in the repository's config
+    "protocol.file.allow=never",
+    // signing runs `gpg.program`, `gpg.ssh.program` or `gpg.x509.program`; turn signing off
+    // and point each at the stock tool, so a planted value is not the program that runs
+    "commit.gpgSign=false",
+    "tag.gpgSign=false",
+    "push.gpgSign=false",
+    "tag.forceSignAnnotated=false",
+    "gpg.program=gpg",
+    "gpg.ssh.program=ssh-keygen",
+    "gpg.x509.program=gpgsm",
+    // editors git starts for a message or a rebase todo list, and the command that lists alternate refs
+    "core.editor=true",
+    "sequence.editor=true",
+    "core.alternateRefsCommand=",
   ].flatMap((setting) => ["-c", setting]),
 );
 
