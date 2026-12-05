@@ -66,6 +66,57 @@ describe("diff coverage line checker", () => {
     expect(breakdown.coveredRanges).toEqual([{ startLine: 1, endLine: 2 }]);
   });
 
+  describe("a call whose arguments the tracker and the tool could read differently", () => {
+    const record = (input: Record<string, unknown>, toolName = "Read") => {
+      const state = createDiffCoverageState({ diffPath, totalLines: 30, toc });
+      const tracked = recordDiffReadFromToolUse({ state, toolName, input, cwd: "/" });
+      return { tracked, covered: getDiffCoverageBreakdown({ state }).coveredLines };
+    };
+
+    it("does not count a call that names two different paths", () => {
+      // the tool reads `/other`, the tracker's own precedence would pick `path`
+      expect(
+        record({ file_path: "/other", path: diffPath, start_line: 1, end_line: 999999 }),
+      ).toEqual({ tracked: false, covered: 0 });
+      expect(record({ filePath: diffPath, file: "/other" })).toEqual({
+        tracked: false,
+        covered: 0,
+      });
+    });
+
+    it("does not count a call that mixes a line range with offset and limit", () => {
+      // the tool reads one line, the tracker would take the whole diff
+      expect(record({ file_path: diffPath, start_line: 1, end_line: 999999, limit: 1 })).toEqual({
+        tracked: false,
+        covered: 0,
+      });
+      expect(record({ path: diffPath, offset: 1, limit: 1, endLine: 30 }, "ReadFile")).toEqual({
+        tracked: false,
+        covered: 0,
+      });
+    });
+
+    it("does not count a call whose spellings of the same argument disagree", () => {
+      expect(record({ path: diffPath, start_line: 1, startLine: 20, end_line: 25 }).tracked).toBe(
+        false,
+      );
+    });
+
+    it("does not look in a nested object once the outer one is ambiguous", () => {
+      expect(
+        record({ file_path: "/other", path: diffPath, args: { path: diffPath, limit: 30 } })
+          .tracked,
+      ).toBe(false);
+    });
+
+    it("still counts the same value given under two spellings", () => {
+      expect(record({ file_path: diffPath, path: diffPath, offset: 0, limit: 3 })).toEqual({
+        tracked: true,
+        covered: 3,
+      });
+    });
+  });
+
   it("supports negative offsets from file end", () => {
     const state = createDiffCoverageState({
       diffPath,

@@ -104,7 +104,7 @@ await server.close();
 - `computeIncrementalDiff` needs both commits and `origin/<baseBranch>` in the local clone. It compares the net effect of each version, so base-branch changes between pushes do not appear. The output is a range-diff and has no line numbers. It returns `null` for anything that is not a commit hash, and on any git failure, and it logs the reason through `@arkwarden/core/logger`.
 - Pass `exec` to `computeIncrementalDiff` to supply your own command runner. `$async` from `@arkwarden/sandbox` fits without an adapter.
 - `createProgressComment` for a review-thread reply falls back to an issue comment on the same pull request if the reply fails.
-- `recordDiffReadFromToolUse` recognises read calls named `read` or `readFile` (and namespaced forms such as `fs.read`) and reads the path and range from common argument names. Anything else returns `false`.
+- `recordDiffReadFromToolUse` recognises read calls named `read` or `readFile` (and namespaced forms such as `fs.read`) and reads the path and range from common argument names. Anything else returns `false`, and so does a call that is ambiguous about what it read: two different paths, two different values for one range argument, or a line range together with `offset` or `limit`.
 - The git credential state (the pinned git binary and the installed server) is process-wide.
 
 ## Versioning
