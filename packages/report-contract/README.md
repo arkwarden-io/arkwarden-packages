@@ -1,8 +1,8 @@
 # @arkwarden/report-contract
 
-The shared data contract for Arkwarden compliance reports: the allowed values for each enumerated field, size limits for text fields, the set of compliance control identifiers, and the functions that derive a repository's posture and a control's verdict from findings.
+The shared data contract for ArkWarden compliance reports: the allowed values for each enumerated field, size limits for text fields, the set of compliance control identifiers, and the functions that derive a repository's posture and a control's verdict from findings.
 
-Arkwarden Refactor, which produces reports, and any service that receives them can depend on this one package so that they cannot disagree about the format.
+ArkWarden Refactor, which produces reports, and any service that receives them can depend on this one package so that they cannot disagree about the format.
 
 ## Install
 

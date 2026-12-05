@@ -4,7 +4,7 @@ The `@arkwarden/*` packages are published to npm and are used inside CI runs and
 agent tooling, where they handle secrets, supervise processes, confine file
 access and sign evidence. We take vulnerability reports seriously. These
 packages are covered by the same policy, the same contact and the same
-timelines as the Arkwarden Refactor.
+timelines as the ArkWarden Refactor.
 
 ## Reporting a vulnerability
 
@@ -25,7 +25,7 @@ Please include:
 Acknowledgement within 3 working days, triage within 10 working days, a
 coordinated disclosure timeline agreed with you, and severity-keyed remediation
 targets. The full policy, including the **safe-harbour terms for good-faith
-research**, is the Arkwarden Refactor's
+research**, is the ArkWarden Refactor's
 [`SECURITY.md`](https://github.com/arkwarden-io/arkwarden-refactor/blob/main/SECURITY.md),
 which governs these packages too.
 
@@ -47,5 +47,5 @@ amplifies them.
 Security fixes target the latest published version of each package. There are no
 release branches and no backports. While a package is below 1.0.0, a minor
 release may contain breaking changes; the changelog of each package lists them.
-Support period and update availability match the Arkwarden Refactor, per its
+Support period and update availability match the ArkWarden Refactor, per its
 [`SECURITY.md`](https://github.com/arkwarden-io/arkwarden-refactor/blob/main/SECURITY.md).

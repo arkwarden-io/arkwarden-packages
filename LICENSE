@@ -18,7 +18,7 @@ whether a package directory carries its own LICENSE file.
      @arkwarden/report-contract
      @arkwarden/sandbox
 
-   These are the packages the Arkwarden Refactor GitHub Action and the Arkwarden
+   These are the packages the ArkWarden Refactor GitHub Action and the ArkWarden
    MCP server depend on, and they are licensed under the same terms as the
    software that uses them.
 

@@ -491,7 +491,7 @@ export const providers = {
     models: {
       // single routing entry — the endpoint comes from OPENAI_COMPATIBLE_BASE_URL
       // and the model ID from OPENAI_COMPATIBLE_MODEL_ID at run time. lets a user
-      // point Arkwarden at any OpenAI-compatible server (self-hosted vLLM / Ollama
+      // point ArkWarden at any OpenAI-compatible server (self-hosted vLLM / Ollama
       // / TGI, a HuggingFace Inference Endpoint, Azure OpenAI, …). always runs on
       // opencode's custom-provider block — see ModelRouting docs.
       byok: {
@@ -843,7 +843,7 @@ export const OPENAI_COMPATIBLE_MODEL_ID_ENV = "OPENAI_COMPATIBLE_MODEL_ID";
 
 /**
  * the Bedrock model ID passed to claude-code or opencode is whatever the
- * user set in `BEDROCK_MODEL_ID` — Arkwarden never resolves or upgrades it.
+ * user set in `BEDROCK_MODEL_ID` — ArkWarden never resolves or upgrades it.
  * we route by checking whether the ID names an Anthropic model: claude-code
  * handles Anthropic-on-Bedrock natively (with `CLAUDE_CODE_USE_BEDROCK=1`),
  * everything else goes through opencode's `amazon-bedrock` provider.

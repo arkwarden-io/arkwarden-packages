@@ -3,7 +3,7 @@
  *
  * WHAT WAS ACTUALLY UNBOUNDED. The engine already bounds a run in *time* — an
  * outer process-output timer, an inner event-silence watchdog, one agent per
- * run — and Arkwarden Cloud already bounds *spend* per run and per tenant. What
+ * run — and ArkWarden Cloud already bounds *spend* per run and per tenant. What
  * neither bounds is **tokens inside a single, continuously-progressing run**: an
  * agent that keeps emitting tokens never trips an activity watchdog, because it
  * is not idle. A hostile repository can steer a remediation loop into exactly
