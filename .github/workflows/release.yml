@@ -274,6 +274,28 @@ jobs:
           if [ "$packed" != "${name}@${ver}" ]; then
             echo "::error::tarball is $packed, the released commit declares ${name}@${ver}"; exit 1
           fi
+          # The build job also made the tarball's content, so the checksum above only shows it
+          # arrived intact. What can be checked here, against the released commit's own
+          # manifest, is which files it carries: only `package.json`, the readme, the
+          # licence, the changelog and what `files` lists, so a stray script or a file
+          # outside `dist/` cannot ride along.
+          tar -tzf "$tarball" | PKG_PATH="$PKG_PATH" node -e '
+            const fs = require("fs");
+            const manifest = JSON.parse(fs.readFileSync(`./${process.env.PKG_PATH}/package.json`, "utf8"));
+            const listed = (manifest.files ?? []).map((f) => f.replace(/^\.\//, "").replace(/\/+$/, ""));
+            const always = /^(package\.json|(readme|licen[cs]e|changelog)(\.[^/]*)?)$/i;
+            const stray = fs.readFileSync(0, "utf8").split("\n").filter(Boolean).filter((entry) => {
+              if (entry.endsWith("/")) return false;
+              if (!entry.startsWith("package/")) return true;
+              const rel = entry.slice("package/".length);
+              if (rel.split("/").includes("..")) return true;
+              return !(always.test(rel) || listed.some((f) => rel === f || rel.startsWith(`${f}/`)));
+            });
+            if (stray.length > 0) {
+              console.error(`the tarball carries files the manifest does not list: ${stray.slice(0, 20).join(", ")}`);
+              process.exit(1);
+            }
+          '
           if [ "$(npm view "${name}@${ver}" version 2>/dev/null || true)" = "$ver" ]; then
             echo "already published: ${name}@${ver}"
             exit 0

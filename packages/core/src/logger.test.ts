@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { log, quoteForLog, setLogger, silentLogger } from "./logger.ts";
+import { log, neutraliseRunnerCommands, quoteForLog, setLogger, silentLogger } from "./logger.ts";
 
 afterEach(() => {
   setLogger(undefined);
@@ -124,5 +124,85 @@ describe("quoteForLog", () => {
   it("cuts a long value and accepts a non-string", () => {
     expect(quoteForLog("a".repeat(500), 10)).toBe(`"${"a".repeat(10)}…"`);
     expect(quoteForLog({ a: 1 })).toBe('"[object Object]"');
+  });
+});
+
+/** whether .NET's `Char.IsWhiteSpace`, which the runner trims with, is true for a UTF-16 unit */
+function runnerTrims(code: number): boolean {
+  return (
+    (code >= 0x09 && code <= 0x0d) ||
+    (code >= 0x1c && code <= 0x20) ||
+    code === 0x85 ||
+    code === 0xa0 ||
+    code === 0x1680 ||
+    (code >= 0x2000 && code <= 0x200a) ||
+    [0x2028, 0x2029, 0x202f, 0x205f, 0x3000].includes(code)
+  );
+}
+
+/** the lines a GitHub or Azure runner would take as a command */
+function commandLines(text: string): string[] {
+  return text.split(/\r\n|\r|\n|\u2028|\u2029/).filter((line) => {
+    let start = 0;
+    while (start < line.length && runnerTrims(line.charCodeAt(start))) start++;
+    return /^(?:::|##\[)/.test(line.slice(start)) || /##vso\[/i.test(line);
+  });
+}
+
+describe("neutraliseRunnerCommands", () => {
+  // every character .NET trims that a runner would then read `::` after
+  const leaders = [
+    "",
+    " ",
+    "\t",
+    "\u00a0",
+    "\u2003",
+    "\u0085",
+    "\u001c",
+    "\u001f",
+    "\u3000",
+    "\ufeff",
+  ];
+
+  it.each(leaders)("defuses a command after the leader %j", (leader) => {
+    const out = neutraliseRunnerCommands(`${leader}::add-mask::x\nline\r${leader}##[error]y`);
+    expect(commandLines(out)).toEqual([]);
+    expect(out).toContain("add-mask::x");
+  });
+
+  it("defuses ##vso[ anywhere and leaves a :: in the middle of a line", () => {
+    expect(commandLines(neutraliseRunnerCommands("a ##vso[task.x]y"))).toEqual([]);
+    expect(neutraliseRunnerCommands("ok ::kept")).toBe("ok ::kept");
+  });
+
+  it("changes nothing the second time", () => {
+    const once = neutraliseRunnerCommands("\u0085::stop-commands::t\n  ::error::e");
+    expect(neutraliseRunnerCommands(once)).toBe(once);
+  });
+});
+
+describe("log defuses runner commands for whatever logger is installed", () => {
+  afterEach(() => setLogger(undefined));
+
+  it("in string arguments, for every level, and leaves other values alone", () => {
+    const seen: unknown[][] = [];
+    const record = (...args: unknown[]) => void seen.push(args);
+    setLogger({ info: record, warning: record, error: record, success: record, debug: record });
+    const hostile = "git status\n\t::add-mask::x\n\u0085::error::y";
+    for (const level of ["info", "warning", "error", "success", "debug"] as const)
+      log[level](hostile, 7, { a: 1 });
+    expect(seen).toHaveLength(5);
+    for (const [text, n, obj] of seen) {
+      expect(commandLines(String(text))).toEqual([]);
+      expect(String(text)).toContain("add-mask::x");
+      expect([n, obj]).toEqual([7, { a: 1 }]);
+    }
+  });
+
+  it("in the default logger's stderr", () => {
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    silentLogger.error("failed:\n\u0085::add-mask::x");
+    expect(commandLines(String(stderr.mock.calls[0]?.[0]))).toEqual([]);
+    stderr.mockRestore();
   });
 });

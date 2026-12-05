@@ -143,6 +143,7 @@ exports[`published export surface > @arkwarden/core/errors 1`] = `
 exports[`published export surface > @arkwarden/core/logger 1`] = `
 [
   "log",
+  "neutraliseRunnerCommands",
   "quoteForLog",
   "setLogger",
   "silentLogger",
@@ -408,6 +409,7 @@ exports[`published export surface > @arkwarden/sandbox/shell 1`] = `
   "DEFAULT_MAX_BUFFER",
   "DEFAULT_TIMEOUT_MS",
   "GIT_CONFIG_ISOLATION_ENV",
+  "GIT_PROGRAM_PINS",
   "gitExec",
   "gitExecAsync",
   "gitRepositoryRoot",

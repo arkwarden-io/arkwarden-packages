@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { GIT_PROGRAM_PINS } from "@arkwarden/sandbox/shell";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GitAuthServer } from "./gitAuthServer.ts";
 
@@ -400,14 +401,7 @@ describe("$git invocation hardening", () => {
     };
     expect(spawnParams.cwd).toBe("/work/repo");
     expect(spawnParams.args).toEqual([
-      "-c",
-      "core.fsmonitor=false",
-      "-c",
-      "credential.helper=",
-      "-c",
-      "protocol.file.allow=never",
-      "-c",
-      "core.sshCommand=ssh",
+      ...GIT_PROGRAM_PINS,
       "-c",
       "http.sslVerify=true",
       "-c",
@@ -423,6 +417,8 @@ describe("$git invocation hardening", () => {
     expect(spawnParams.env.GIT_ASKPASS).toBe("/tmp/askpass-test.js");
     expect(spawnParams.env.GIT_TERMINAL_PROMPT).toBe("0");
     expect(spawnParams.env.GIT_CONFIG_COUNT).toBe("0");
+    // `core.gitProxy` cannot be pinned by a flag; an empty variable turns it off
+    expect(spawnParams.env.GIT_PROXY_COMMAND).toBe("");
     expect(spawnParams.env.GIT_CONFIG_PARAMETERS).toBe("");
     // the user and system config are not read
     expect(spawnParams.env.GIT_CONFIG_NOSYSTEM).toBe("1");
@@ -578,6 +574,23 @@ describe("$git invocation hardening", () => {
     await expect(gitAuth.$git("fetch", ["origin"], { token: "tok" })).rejects.toThrow(
       "git fetch failed (exit 128): fatal: not a repo\n--- stdout ---\nsmart-proto detail",
     );
+  });
+
+  it("defuses a runner command in the git output it reports (a file name after a tab, a NEL)", async () => {
+    const { gitAuth } = await loadReadyGitAuth();
+    spawnMock.mockResolvedValueOnce(
+      okSpawnResult({
+        exitCode: 1,
+        stderr: "error: would overwrite\n\t::add-mask::x\n\u0085::stop-commands::t",
+        stdout: "",
+      }),
+    );
+    const error = await gitAuth
+      .$git("fetch", ["origin"], { token: "tok" })
+      .catch((e: Error) => e.message);
+    expect(String(error)).toContain("add-mask::x");
+    for (const line of String(error).split("\n"))
+      expect(line.replace(/^[\s\u0085]*/u, "")).not.toMatch(/^::/);
   });
 
   it("falls back to stdout-only detail, then to (no output)", async () => {

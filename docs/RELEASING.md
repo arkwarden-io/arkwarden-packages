@@ -21,11 +21,21 @@ release.
 3. **publish** — one matrix job per released package, in the `npm` environment with
    `id-token: write`. It runs nothing from the repository or its dependencies (no install,
    no build): it downloads the tarballs, checks them against the digest, checks that the
-   tarball's name and version are the ones the released commit declares for that path,
-   then `npm publish <tarball> --provenance --access public --ignore-scripts` to
+   tarball's name and version are the ones the released commit declares for that path, and
+   that it carries no file the released commit's manifest does not list (`files`, plus
+   `package.json`, the readme, licence and changelog), then `npm publish <tarball> --provenance --access public --ignore-scripts` to
    `registry.npmjs.org`, authenticated by npm trusted publishing (OIDC). A version npm
-   already has is skipped. `test/workflows.contract.test.ts` fails if a job holding
-   `id-token: write` gains an install, build or script step.
+   already has is skipped. `test/workflows.contract.test.ts` reads the workflows as YAML and
+   fails if a job holding `id-token: write` (set for the job or the whole workflow, however
+   it is spelled) uses an action or runs a command that is not on its short allow-list.
+
+   What this does not prove: the `build` job made both the tarballs and the checksum file,
+   so a compromised dependency or build step controls the content of `dist/` and the digest
+   alike. The digest shows the tarball arrived as `build` made it; the name, version and file
+   list checks bound what can be published, not what is inside the files. Closing that gap
+   takes a second, independent build that is compared with the first (reproducible builds)
+   or a build with no network and fixed dependency sources. Until then, the review of the
+   lockfile and of changes to `.github/workflows` (CODEOWNERS) is the control.
 4. **dispatch-catalog-drift** — when the release includes `packages/models`,
    triggers the Action repo's "Catalog drift" workflow so the model catalog gets
    its live-alias validation immediately.

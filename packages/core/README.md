@@ -87,7 +87,8 @@ try {
 `logger`
 
 - `setLogger(logger)` installs the logger every `@arkwarden` package writes to. Passing `undefined` restores the default.
-- `log` is the facade with `info`, `warning`, `error`, `success` and `debug`.
+- `log` is the facade with `info`, `warning`, `error`, `success` and `debug`. String arguments pass through `neutraliseRunnerCommands` first, so text from a checkout or a child process cannot start a CI runner command (`::add-mask::`) in the host's log.
+- `neutraliseRunnerCommands(text)` puts a zero-width space inside anything a CI runner would read as a workflow command.
 - `silentLogger` is the default: silent apart from warnings and errors on stderr.
 
 `redact`
