@@ -98,10 +98,74 @@ jobs:
       - run: pnpm build
       - run: pnpm check:packages
 
+  # Install, build and pack in a job that holds NO publish capability: no `id-token`, no
+  # `npm` environment, no NPM_TOKEN. Whatever runs here (the dependency tree, tsc, the
+  # workspace build scripts) therefore cannot mint an npm OIDC token; it can only hand the
+  # `publish` job tarballs, which that job checks against the source before uploading.
+  # Install scripts are off (`--ignore-scripts`): the one allowed build, lefthook, only
+  # wires git hooks. No `cache: pnpm`, so nothing another workflow wrote is restored.
+  build:
+    needs: [release-please, verify]
+    if: >-
+      github.ref == 'refs/heads/main' && (
+        needs.release-please.outputs.releases_created == 'true' ||
+        github.event_name == 'workflow_dispatch'
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      sums_sha256: ${{ steps.pack.outputs.sums_sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+
+      # Build the whole workspace, not just the released packages: a released
+      # package's dist is type-checked against its workspace dependencies.
+      - run: pnpm build
+
+      # `pnpm pack` rewrites `workspace:^` to the concrete published version and applies
+      # `publishConfig.exports`, so the tarball carries real semver ranges and the dist
+      # entry points. One tarball per released package, under pack/<dir>/, with a
+      # checksum file whose own digest is passed to `publish` as a job output.
+      - name: Pack the released packages
+        id: pack
+        env:
+          PATHS: ${{ github.event_name == 'workflow_dispatch' && inputs.paths || needs.release-please.outputs.paths_released }}
+        run: |
+          set -euo pipefail
+          mkdir -p pack
+          for p in $(node -p 'JSON.parse(process.env.PATHS).join(" ")'); do
+            [[ "$p" =~ ^packages/[a-z][a-z-]*$ ]] || { echo "::error::unexpected package path: $p"; exit 1; }
+            (cd "$p" && pnpm pack --pack-destination "$GITHUB_WORKSPACE/pack/$(basename "$p")")
+          done
+          (cd pack && sha256sum -- */*.tgz > SHA256SUMS)
+          echo "sums_sha256=$(sha256sum pack/SHA256SUMS | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-tarballs
+          path: pack
+          if-no-files-found: error
+          retention-days: 1
+
   # One job per released package. `paths_released` is a JSON array of package
   # directories, so a release that touches only `core` publishes only `core`.
+  # This job holds the publish capability and so runs nothing from the repository or
+  # its dependencies: no install, no build, no package scripts. It downloads the
+  # tarballs `build` made, checks them, and uploads exactly one.
   publish:
-    needs: [release-please, verify]
+    needs: [release-please, verify, build]
     if: >-
       github.ref == 'refs/heads/main' && (
         needs.release-please.outputs.releases_created == 'true' ||
@@ -120,16 +184,16 @@ jobs:
       matrix:
         path: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.paths || needs.release-please.outputs.paths_released) }}
     steps:
+      # Only for the package's name and version at the released commit, which the
+      # tarball is compared to. Nothing in the checkout is executed.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-          # No `cache: pnpm` here: this job holds `id-token: write`, and restoring a cache
+          # No `cache:` here: this job holds `id-token: write`, and restoring a cache
           # that other workflows (pull requests included) can write would put their
           # content in front of the publish.
           # Writes the .npmrc that points npm at the registry whose trusted-publisher
@@ -153,13 +217,23 @@ jobs:
             console.log(`npm ${have} supports OIDC trusted publishing`);
           ' "$(npm --version)"
 
-      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-tarballs
+          path: pack
 
-      # Build the whole workspace, not just the released package: a released
-      # package's dist is type-checked against its workspace dependencies.
-      - run: pnpm build
+      # The checksum file must be the one `build` computed (its digest travels as a job
+      # output, not inside the artifact), and every tarball must match it.
+      - name: Verify the tarballs
+        env:
+          EXPECTED_SUMS_SHA256: ${{ needs.build.outputs.sums_sha256 }}
+        run: |
+          set -euo pipefail
+          cd pack
+          echo "${EXPECTED_SUMS_SHA256}  SHA256SUMS" | sha256sum --check --strict
+          sha256sum --check --strict SHA256SUMS
 
-      # BOOTSTRAP ONLY, and set only after install and build so no dependency script can read it. A trusted publisher can only be configured on a package that
+      # BOOTSTRAP ONLY. A trusted publisher can only be configured on a package that
       # already exists, so the very first publish of each package needs a token. When the
       # NPM_TOKEN secret is set it is used; when it is unset or empty NODE_AUTH_TOKEN is
       # left alone and npm authenticates through OIDC. It has to be written conditionally:
@@ -178,26 +252,33 @@ jobs:
             echo "NPM_TOKEN is not set: publishing through OIDC trusted publishing"
           fi
 
-      # `pnpm pack` rewrites `workspace:^` to the concrete published version and applies
-      # `publishConfig.exports`, so the tarball carries real semver ranges and the dist
-      # entry points. `npm publish` then uploads that tarball: npm, not pnpm, holds the
-      # OIDC exchange. Re-running a PARTIALLY-published release (the workflow_dispatch
-      # lever) skips versions npm already has, rather than failing the leg on a conflict.
+      # `npm`, not pnpm, holds the OIDC exchange. The tarball is published only when its
+      # name and version are the ones the released commit declares for this path, so a
+      # build that produced something else cannot publish it. Re-running a
+      # PARTIALLY-published release (the workflow_dispatch lever) skips versions npm
+      # already has, rather than failing the leg on a conflict.
       - name: Publish to npm (with provenance)
-        working-directory: ${{ matrix.path }}
         env:
-          PACK_DIR: ${{ runner.temp }}/pack
+          PKG_PATH: ${{ matrix.path }}
         run: |
           set -euo pipefail
-          name="$(node -p "require('./package.json').name")"
-          ver="$(node -p "require('./package.json').version")"
+          [[ "$PKG_PATH" =~ ^packages/[a-z][a-z-]*$ ]] || { echo "::error::unexpected package path: $PKG_PATH"; exit 1; }
+          tarballs=(pack/"$(basename "$PKG_PATH")"/*.tgz)
+          if [ "${#tarballs[@]}" -ne 1 ] || [ ! -f "${tarballs[0]}" ]; then
+            echo "::error::expected exactly one tarball for $PKG_PATH"; exit 1
+          fi
+          tarball="${tarballs[0]}"
+          name="$(node -p "require('./$PKG_PATH/package.json').name")"
+          ver="$(node -p "require('./$PKG_PATH/package.json').version")"
+          packed="$(tar -xzOf "$tarball" package/package.json | node -p 'const m = JSON.parse(require("fs").readFileSync(0, "utf8")); `${m.name}@${m.version}`')"
+          if [ "$packed" != "${name}@${ver}" ]; then
+            echo "::error::tarball is $packed, the released commit declares ${name}@${ver}"; exit 1
+          fi
           if [ "$(npm view "${name}@${ver}" version 2>/dev/null || true)" = "$ver" ]; then
             echo "already published: ${name}@${ver}"
             exit 0
           fi
-          mkdir -p "$PACK_DIR"
-          pnpm pack --pack-destination "$PACK_DIR"
-          npm publish "$PACK_DIR"/*.tgz --provenance --access public
+          npm publish "$tarball" --provenance --access public --ignore-scripts
 
   # The model catalog lives HERE now, so no path filter in arkwarden-refactor
   # can retrigger its live-catalog validation when the catalog changes. Close

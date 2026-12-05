@@ -12,15 +12,44 @@ release.
    patch; the SCOPE should be the package name) and keeps one grouped release
    PR open. Merging it cuts one tag per released package
    (`<pkg>-vX.Y.Z`) and the GitHub Releases.
-2. **publish** — one matrix job per released package: build the whole
-   workspace, `pnpm pack` (which rewrites `workspace:^` to the concrete
-   published version and applies `publishConfig.exports`), then
-   `npm publish <tarball> --provenance --access public` to `registry.npmjs.org`,
-   authenticated by npm trusted publishing (OIDC, `id-token: write`). A version
-   npm already has is skipped.
-3. **dispatch-catalog-drift** — when the release includes `packages/models`,
+2. **build** — one job for the whole release: `pnpm install --frozen-lockfile
+   --ignore-scripts`, `pnpm build`, then `pnpm pack` per released package (which rewrites
+   `workspace:^` to the concrete published version and applies `publishConfig.exports`).
+   It holds no `id-token`, no `npm` environment and no `NPM_TOKEN`, so nothing it runs
+   (the dependency tree, `tsc`) can mint an npm OIDC token. It uploads the tarballs and a
+   checksum file, and passes the checksum file's digest on as a job output.
+3. **publish** — one matrix job per released package, in the `npm` environment with
+   `id-token: write`. It runs nothing from the repository or its dependencies (no install,
+   no build): it downloads the tarballs, checks them against the digest, checks that the
+   tarball's name and version are the ones the released commit declares for that path,
+   then `npm publish <tarball> --provenance --access public --ignore-scripts` to
+   `registry.npmjs.org`, authenticated by npm trusted publishing (OIDC). A version npm
+   already has is skipped. `test/workflows.contract.test.ts` fails if a job holding
+   `id-token: write` gains an install, build or script step.
+4. **dispatch-catalog-drift** — when the release includes `packages/models`,
    triggers the Action repo's "Catalog drift" workflow so the model catalog gets
    its live-alias validation immediately.
+
+## Settings the release depends on (GitHub and npm, not in the repository)
+
+The `github.ref == 'refs/heads/main'` condition in `release.yml` is part of the file a
+branch author can edit, and `workflow_dispatch` runs the copy of the workflow on the
+chosen ref. It is not an authorization boundary. These settings are:
+
+- **Environment `npm`** (Settings > Environments): deployment branches and tags limited to
+  **Selected branches** with the single rule `main`, and at least one required reviewer
+  who is not the person who triggered the run. The environment is also what the npm
+  trusted publishers require, so a run that cannot enter it cannot publish.
+- **Ruleset on `main`**: pull request required, **Require review from Code Owners**
+  on (`.github/CODEOWNERS` assigns the workflows, `pnpm-workspace.yaml`, the lockfile
+  and this file), force pushes and deletion blocked. Branches that can edit
+  `.github/workflows` without review would otherwise be able to dispatch an edited
+  `release.yml`; the environment's branch rule is what stops that run.
+- **npm trusted publisher**, per package: organization, repository, workflow filename and
+  environment only. It carries no branch or tag claim, so the environment above is the
+  only thing that restricts the ref.
+
+Check them after any change to the repository's or the environment's settings.
 
 ## Breaking changes: one footer per commit
 

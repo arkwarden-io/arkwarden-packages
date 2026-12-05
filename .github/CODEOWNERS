@@ -1,22 +1,31 @@
 # Code owners for the @arkwarden/* packages. Owners are requested for review
-# automatically on any PR that touches matching paths, and (with branch
-# protection) their approval can be required before merge.
+# automatically on any PR that touches matching paths, and with "Require review
+# from Code Owners" on the main branch ruleset their approval is needed before merge.
 #
 # Owner is the maintainer's personal handle. Replace @IgnatG below if
-# ownership ever moves to an org team.
+# ownership ever moves to an org team. Last match wins, so the specific
+# entries below repeat the owner on purpose.
 
 # Default owners for everything in the repo.
-*                         @IgnatG
+*                                  @IgnatG
 
 # Security-sensitive surfaces: the sandbox boundary, secret handling, git
-# authentication, signing, and everything that publishes.
-/packages/sandbox/        @IgnatG
-/packages/attest/         @IgnatG
-/packages/ci/src/gitAuth*.ts @IgnatG
-/packages/core/src/redact.ts @IgnatG
-/packages/core/src/secrets.ts @IgnatG
+# authentication, signing.
+/packages/sandbox/                 @IgnatG
+/packages/attest/                  @IgnatG
+/packages/ci/src/gitAuth*.ts       @IgnatG
+/packages/core/src/redact.ts       @IgnatG
+/packages/core/src/secrets.ts      @IgnatG
 /packages/core/src/normalizeEnv.ts @IgnatG
-/.github/workflows/       @IgnatG
-/.github/zizmor.yml       @IgnatG
-/release-please-config.json @IgnatG
-/pnpm-workspace.yaml      @IgnatG
+
+# The publish path. release.yml mints the npm OIDC token and its `ref == main`
+# guard is in a file a branch author can edit, so a change here must be reviewed.
+/.github/workflows/                @IgnatG
+/.github/zizmor.yml                @IgnatG
+/.github/CODEOWNERS                @IgnatG
+/docs/RELEASING.md                 @IgnatG
+# Decides which install scripts run and how young a dependency may be.
+/pnpm-workspace.yaml               @IgnatG
+/pnpm-lock.yaml                    @IgnatG
+/release-please-config.json        @IgnatG
+/.release-please-manifest.json     @IgnatG
