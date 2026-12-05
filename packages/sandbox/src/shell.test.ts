@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { _resetRegisteredSecrets, registerSecret } from "@arkwarden/core/redact";
@@ -406,6 +407,70 @@ describe("gitExec", () => {
     } finally {
       rmSync(base, { recursive: true, force: true });
     }
+  });
+
+  describe("a repository whose own config and hooks name programs to run", () => {
+    let repo: string;
+    let marker: string;
+
+    beforeEach(() => {
+      repo = mkdtempSync(join(tmpdir(), "gitexec-exec-"));
+      marker = join(repo, "..", `${repo.split("/").pop()}-ran`);
+      const plain = { log: false, cwd: repo };
+      gitExec(["init", "-q"], plain);
+      gitExec(["config", "user.name", "t"], plain);
+      gitExec(["config", "user.email", "t@example.test"], plain);
+      writeFileSync(join(repo, "f"), "a\n");
+      gitExec(["add", "f"], plain);
+      gitExec(["commit", "-q", "-m", "init"], plain);
+      // what a prompt-injected agent with a shell could leave behind in .git
+      const probe = join(repo, "probe.sh");
+      writeFileSync(probe, `#!/bin/sh\ntouch '${marker}'\n`, { mode: 0o755 });
+      writeFileSync(join(repo, ".git", "hooks", "pre-commit"), `#!/bin/sh\ntouch '${marker}'\n`, {
+        mode: 0o755,
+      });
+      writeFileSync(join(repo, ".git", "hooks", "post-commit"), `#!/bin/sh\ntouch '${marker}'\n`, {
+        mode: 0o755,
+      });
+      // `git config` run bare, so the planted values are exactly what git would read
+      for (const [key, value] of [
+        ["core.fsmonitor", probe],
+        ["core.sshCommand", probe],
+        ["credential.helper", `!${probe}`],
+      ]) {
+        spawnSync("git", ["config", key as string, value as string], { cwd: repo });
+      }
+    });
+
+    afterEach(() => {
+      rmSync(repo, { recursive: true, force: true });
+      rmSync(marker, { force: true });
+    });
+
+    it("does not run the configured fsmonitor, or a hook, for status, add and commit", () => {
+      const opts = { log: false, cwd: repo };
+      writeFileSync(join(repo, "f"), "b\n");
+      gitExec(["status", "--porcelain"], opts);
+      gitExec(["add", "f"], opts);
+      gitExec(["commit", "-q", "-m", "second"], opts);
+      expect(existsSync(marker)).toBe(false);
+    });
+
+    it("pins the same keys for gitExecAsync", async () => {
+      const opts = { log: false, cwd: repo };
+      writeFileSync(join(repo, "f"), "c\n");
+      await gitExecAsync(["status", "--porcelain"], opts);
+      await gitExecAsync(["add", "f"], opts);
+      await gitExecAsync(["commit", "-q", "-m", "third"], opts);
+      expect(existsSync(marker)).toBe(false);
+    });
+
+    it("lets the planted config run when git is not pinned, so the test can fail", () => {
+      writeFileSync(join(repo, "f"), "d\n");
+      spawnSync("git", ["status", "--porcelain"], { cwd: repo });
+      spawnSync("git", ["commit", "-q", "-a", "-m", "bare"], { cwd: repo });
+      expect(existsSync(marker)).toBe(true);
+    });
   });
 });
 

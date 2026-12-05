@@ -417,6 +417,32 @@ function sharedDirectories(): Set<string> {
   return shared;
 }
 
+/**
+ * Repository-config keys that make git run a program, pinned on the command line, which
+ * wins over anything in the repository's `.git/config`. A workspace an agent can write to
+ * can hold `core.fsmonitor`, a hook (`core.hooksPath` or `.git/hooks`), `core.sshCommand` or
+ * a `credential.helper`, and the next host-side `git status`, `commit` or `fetch` would run
+ * it with the host's authority, outside the agent's sandbox.
+ *
+ * Not covered: programs named by a user-chosen section (`filter.<name>.*`,
+ * `diff.<name>.command|textconv`, `merge.<name>.driver`) and `diff.external`, which can not
+ * be neutralised without knowing the name or breaking the command, so a caller that runs
+ * `diff`, `add` or `merge` in a workspace the agent can write to must still deny the writes
+ * to `.git/config` and `.gitattributes`.
+ */
+const GIT_PINNED_CONFIG: readonly string[] = Object.freeze(
+  [
+    "core.fsmonitor=false",
+    `core.hooksPath=${process.platform === "win32" ? "NUL" : "/dev/null"}`,
+    "core.sshCommand=ssh",
+    "core.gitProxy=",
+    "credential.helper=",
+    "core.askPass=",
+    "core.pager=cat",
+    "protocol.ext.allow=never",
+  ].flatMap((setting) => ["-c", setting]),
+);
+
 interface GitExecOptions extends Omit<ShellOptions, "env"> {
   /** extra environment, merged over the restricted base and the isolation set. */
   env?: Record<string, string>;
@@ -426,6 +452,10 @@ interface GitExecOptions extends Omit<ShellOptions, "env"> {
 
 /**
  * Run git through `$` with the user and system configuration switched off.
+ *
+ * Repository-local keys that run a program (fsmonitor, hooks, ssh command, credential
+ * helper) are pinned too, so a `.git/config` or hook planted by the agent is not run by the
+ * host; see `GIT_PINNED_CONFIG` for what stays out of reach.
  *
  * Use this instead of `$("git", ...)`: that form lets `~/.gitconfig` run a program or
  * rewrite a remote. `actions/checkout` records `safe.directory` in the global file, which
@@ -453,7 +483,7 @@ function gitInvocation(
   const cwd = options.cwd ?? process.cwd();
   return [
     gitPath ?? "git",
-    ["-c", `safe.directory=${gitRepositoryRoot(cwd)}`, ...args],
+    [...GIT_PINNED_CONFIG, "-c", `safe.directory=${gitRepositoryRoot(cwd)}`, ...args],
     { ...rest, cwd, env: { ...GIT_CONFIG_ISOLATION_ENV, ...env } },
   ];
 }
