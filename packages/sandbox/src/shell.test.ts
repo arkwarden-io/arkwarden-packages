@@ -82,12 +82,20 @@ describe("$ and $async do not let a child's output act as a workflow command", (
     "process.stdout.write('##vso[task.setvariable variable=x]y\\r');",
     "process.stdout.write('::set-output name=a::b\\n');",
     "process.stderr.write('::error::forged\\n');",
+    "process.stdout.write('prefix ##vso[task.setvariable variable=y]z\\n');",
+    "process.stdout.write('\\u00a0::add-mask::nbsp\\n');",
+    "process.stdout.write('\\u2003::error::emspace\\n');",
+    "process.stdout.write('\\ufeff::error::bom\\n');",
   ].join("");
 
   function startsACommand(written: string): string[] {
     // a runner reads a line (any of \n, \r, \r\n ends one), trims leading whitespace, and
     // takes a leading `::` or `##vso[` as a command
-    return written.split(/\r\n|\r|\n/).filter((line) => /^\s*(?:::|##vso\[|##\[)/.test(line));
+    // Azure DevOps reads `##vso[` anywhere in a line, and the GitHub runner trims any Unicode
+    // whitespace before a leading `::`
+    return written
+      .split(/\r\n|\r|\n|\u2028|\u2029/)
+      .filter((line) => /^\s*(?:::|##\[)/u.test(line) || /##vso\[/i.test(line));
   }
 
   it("$ breaks up a leading :: or ##vso[ and keeps the text readable", () => {

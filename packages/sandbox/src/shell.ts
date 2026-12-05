@@ -114,17 +114,22 @@ type Outcome = {
 };
 
 /**
- * A line a CI runner would run as a command: GitHub Actions' `::name::` (after optional
- * leading whitespace) and Azure Pipelines' `##vso[` and `##[`. The runner reads the step's
- * output streams for them, so text from a checkout that reaches the log at the start of a
- * line could forge an annotation, add a mask, stop command processing or set an output.
- * `\r` ends a line for the runner as `\n` does, and `^` with `m` knows both.
+ * What a CI runner would run as a command. GitHub Actions' `::name::` and Azure Pipelines'
+ * `##[` count at the start of a line, after any leading whitespace: the runner trims Unicode
+ * whitespace (a no-break space, an em space, a BOM), not only space and tab. Azure's `##vso[`
+ * is read anywhere in a line. The runner reads the step's output streams for them, so text
+ * from a checkout that reaches the log could forge an annotation, add a mask, stop command
+ * processing or set an output. `\r`, `\u2028` and `\u2029` end a line for the runner as `\n`
+ * does, and `^` with `m` knows them all.
  */
-const RUNNER_COMMAND_AT_LINE_START = /^([ \t]*)(?=::|##vso\[|##\[)/gim;
+const RUNNER_COMMAND_AT_LINE_START = /^(\s*)(?=::|##\[)/gmu;
+const RUNNER_COMMAND_ANYWHERE = /(##)(?=vso\[)/giu;
 
-/** `text` with a zero-width space in front of any line start that a runner would read as a command. */
+/** `text` with a zero-width space inside anything a runner would read as a command. */
 function neutraliseRunnerCommands(text: string): string {
-  return text.replace(RUNNER_COMMAND_AT_LINE_START, "$1\u200b");
+  return text
+    .replace(RUNNER_COMMAND_AT_LINE_START, "$1\u200b")
+    .replace(RUNNER_COMMAND_ANYWHERE, "$1\u200b");
 }
 
 /** what the child printed, as it goes to the host's own log: secrets masked, runner commands defused. */
