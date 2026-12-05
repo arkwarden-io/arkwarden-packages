@@ -1,6 +1,6 @@
 # @arkwarden/attest
 
-Primitives for signing and verifying compliance evidence: detached Ed25519 signatures, Sigstore keyless signing, a gate that refuses known-compromised tools, a standard evidence envelope and an offline verifier.
+Primitives for signing and verifying compliance evidence: detached Ed25519 signatures, Sigstore keyless opt-in gates, a gate that refuses known-compromised tools, a standard evidence envelope and an offline verifier.
 
 ## Install
 
@@ -8,7 +8,7 @@ Primitives for signing and verifying compliance evidence: detached Ed25519 signa
 npm install @arkwarden/attest
 ```
 
-Requires Node.js 24 or later. The package is ESM only and ships its own TypeScript declarations. It depends on `@arkwarden/core` and on the Sigstore `bundle` and `sign` packages.
+Requires Node.js 24 or later. The package is ESM only and ships its own TypeScript declarations. It depends on `@arkwarden/core`.
 
 ## Entry points
 
@@ -17,7 +17,7 @@ There is no root import. Import each module by its subpath, for example `@arkwar
 | Subpath | Provides |
 | --- | --- |
 | `@arkwarden/attest/signing` | Loading an Ed25519 key, signing bytes, verifying a detached signature and describing the key in metadata. |
-| `@arkwarden/attest/keyless` | Sigstore keyless signing of an in-toto statement using a CI identity. |
+| `@arkwarden/attest/keyless` | Opt-in gates for Sigstore keyless signing with a CI identity. |
 | `@arkwarden/attest/keylessOidc` | The seam through which a host supplies OIDC identity tokens to keyless signing. |
 | `@arkwarden/attest/toolchainIntegrity` | A gate that refuses to run a tool whose installed version is on a denylist. |
 | `@arkwarden/attest/envelope` | Types for the frame around an evidence bundle, and the suppression summary. |
@@ -97,9 +97,6 @@ console.log(eidasSealFor(null).level); // "none"
 `keyless`
 
 - `keylessSigningEnabled(env, envName)` and `keylessSigningPossible(env, envName)` check the opt-in variable and whether an identity is available.
-- `buildInTotoStatement({ subjectName, artifactBytes, predicate, predicateType })` builds an in-toto v1 statement for an artefact's SHA-256.
-- `keylessSignStatement(statement)` signs it through Fulcio and records it in Rekor, returning a Sigstore bundle.
-- `keylessBundlePath(artifactPath)` returns the sibling `.sigstore.json` path.
 
 `keylessOidc`
 
@@ -123,7 +120,6 @@ console.log(eidasSealFor(null).level); // "none"
 `eidas`
 
 - `eidasSealFor(signature, { keyLabel? })` declares the seal level and what it does and does not assert.
-- `grantsEuPresumption(level)` is true only for `"qualified"`.
 
 `verifyEvidence`
 
@@ -136,7 +132,6 @@ console.log(eidasSealFor(null).level); // "none"
 - An unsigned artefact should say so. Record `signature: null` rather than omitting the field, and let `eidasSealFor(null)` describe it.
 - A bare Ed25519 signature is at most a simple electronic seal. `eidasSealFor` returns `"none"` or `"simple"` and never claims an advanced or qualified seal or any legal presumption.
 - `buildSuppressionSummary` is meant to be included even when empty, so a clean result can be told apart from a bundle that did not record suppressions.
-- Keyless signing makes network calls to Fulcio and Rekor and throws on any failure. Treat it as best effort: log the error and carry on emitting the artefact.
 - `assertToolchainIntegrity` throws for a listed version. It does nothing for a missing tool or an unrecognisable version. An empty denylist turns the gate off.
 - The verifier refuses a public key that is embedded in the bundle itself, since anyone could have re-signed the bundle. Supply a trusted key, ideally with `--fingerprint`, or pass `--allow-embedded-key` to check integrity only. It prints its result and calls `process.exit(1)` on failure.
 - The OIDC fetcher is process-wide state.

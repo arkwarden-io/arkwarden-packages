@@ -133,12 +133,3 @@ export function eidasSealFor(
     eu_presumption: false,
   };
 }
-
-/**
- * Whether a level may claim the Art. 35(2) presumption. Only `"qualified"` may,
- * and today nothing produces that level — this exists so the invariant is
- * asserted in one place rather than re-derived when the QTSP work lands.
- */
-export function grantsEuPresumption(level: EidasSealLevel): boolean {
-  return level === "qualified";
-}

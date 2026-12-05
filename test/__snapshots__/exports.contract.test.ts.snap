@@ -3,7 +3,6 @@
 exports[`published export surface > @arkwarden/attest/eidas 1`] = `
 [
   "eidasSealFor",
-  "grantsEuPresumption",
 ]
 `;
 
@@ -15,9 +14,6 @@ exports[`published export surface > @arkwarden/attest/envelope 1`] = `
 
 exports[`published export surface > @arkwarden/attest/keyless 1`] = `
 [
-  "buildInTotoStatement",
-  "keylessBundlePath",
-  "keylessSignStatement",
   "keylessSigningEnabled",
   "keylessSigningPossible",
 ]
@@ -370,7 +366,6 @@ exports[`published export surface > @arkwarden/sandbox/glob 1`] = `
 [
   "globToRegex",
   "isPathAllowed",
-  "isPathDenied",
   "validateGlob",
 ]
 `;
@@ -384,15 +379,6 @@ exports[`published export surface > @arkwarden/sandbox/nativeFsDenies 1`] = `
   "harnessTmpdirWriteDenyClaude",
   "runnerHomeReadDenyClaude",
   "runnerHomeWriteDenyClaude",
-]
-`;
-
-exports[`published export surface > @arkwarden/sandbox/pathMatch 1`] = `
-[
-  "denyMatchesGlob",
-  "matchesAnyGlob",
-  "normalizeRelativePath",
-  "realpathDeepest",
 ]
 `;
 

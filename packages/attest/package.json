@@ -1,7 +1,7 @@
 {
   "name": "@arkwarden/attest",
   "version": "0.2.0",
-  "description": "Attestation primitives: detached Ed25519 signing, Sigstore keyless signing, toolchain integrity gating, and the offline verifier core.",
+  "description": "Attestation primitives: detached Ed25519 signing, Sigstore keyless opt-in gates, toolchain integrity gating, and the offline verifier core.",
   "license": "AGPL-3.0-or-later",
   "author": "Gabriel Ignat",
   "repository": {
@@ -107,9 +107,7 @@
     "build": "tsc -p tsconfig.build.json"
   },
   "dependencies": {
-    "@arkwarden/core": "workspace:^",
-    "@sigstore/bundle": "^5.0.0",
-    "@sigstore/sign": "^5.1.0"
+    "@arkwarden/core": "workspace:^"
   },
   "engines": {
     "node": ">=24"

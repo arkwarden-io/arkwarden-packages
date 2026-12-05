@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { globToRegex, isPathAllowed, isPathDenied, validateGlob } from "./glob.ts";
+import { globToRegex, isPathAllowed, validateGlob } from "./glob.ts";
 
 describe("globToRegex", () => {
   it("matches **/*.tf at any depth", () => {
@@ -91,7 +91,6 @@ describe("isPathAllowed", () => {
       expect(isPathAllowed("modules/net/vpc.tf", globs)).toBe(true);
       expect(isPathAllowed("prod.tfvars", globs)).toBe(true);
       expect(isPathAllowed("prod/main.tf", globs)).toBe(false);
-      expect(isPathDenied("MODULES/net/vpc.tf", globs)).toBe(true);
     }
   });
 });
@@ -126,7 +125,6 @@ describe("`..` segments and case", () => {
     expect(isPathAllowed("/../x", ["x"])).toBe(false);
     expect(isPathAllowed("/../x", ["**/x"])).toBe(false);
     expect(isPathAllowed("/../x", ["**"])).toBe(false);
-    expect(isPathDenied("/../x", ["**"])).toBe(false);
     // `a//../b` is `b`: the empty segment is dropped, `..` removes `a`
     expect(isPathAllowed("a//../b", ["b"])).toBe(true);
     expect(isPathAllowed("a//../b", ["a/b"])).toBe(false);
@@ -135,7 +133,6 @@ describe("`..` segments and case", () => {
     expect(isPathAllowed("../x", ["**"])).toBe(false);
     expect(isPathAllowed("a/../../x", ["**/x"])).toBe(false);
     expect(isPathAllowed("..\\x", ["**"])).toBe(false);
-    expect(isPathDenied("../prod/main.tf", ["**"])).toBe(false);
   });
 
   it("collapses empty segments and keeps an absolute path absolute", () => {
@@ -147,14 +144,6 @@ describe("`..` segments and case", () => {
   it("keeps a leading `..` so an escape matches no repo-relative glob", () => {
     expect(isPathAllowed("../prod/main.tf", ["prod/**"])).toBe(false);
     expect(isPathAllowed("a/../../prod/main.tf", ["prod/**"])).toBe(false);
-  });
-
-  it("isPathDenied matches a case variant that isPathAllowed does not", () => {
-    expect(isPathAllowed("PROD/main.tf", ["prod/**"])).toBe(false);
-    expect(isPathDenied("PROD/main.tf", ["prod/**"])).toBe(true);
-    expect(isPathDenied("Prod/Evil\n.tf", ["prod/**"])).toBe(true);
-    expect(isPathDenied("staging/main.tf", ["prod/**"])).toBe(false);
-    expect(isPathDenied("main.tf", [])).toBe(false);
   });
 });
 

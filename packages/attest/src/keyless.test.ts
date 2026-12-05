@@ -1,71 +1,15 @@
-import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
-import {
-  buildInTotoStatement,
-  keylessBundlePath,
-  keylessSigningEnabled,
-  keylessSigningPossible,
-} from "./keyless.ts";
+import { keylessSigningEnabled, keylessSigningPossible } from "./keyless.ts";
 import { setOidcTokenFetcher } from "./keylessOidc.ts";
 
-// The live Fulcio/Rekor sign path (keylessSignStatement) needs an OIDC identity
-// + network, so it's exercised in CI, not here. These cover the pure,
-// deterministic surface: the in-toto statement, the enablement gates, and the
-// sibling-path naming.
+// These cover the enablement gates.
 
 // Both of these were branded constants in the action; they are the caller's
 // values now.
 const KEYLESS_SIGNING_ENV = "ARKWARDEN_KEYLESS_SIGNING";
-const PREDICATE_TYPE = "https://arkwarden.io/attestations/evidence/v1";
 
 afterEach(() => {
   setOidcTokenFetcher(undefined);
-});
-
-describe("buildInTotoStatement", () => {
-  it("attests the artifact by its sha256 digest with the subject name", () => {
-    const bytes = '{"schema":"arkwarden-evidence/v0.2"}\n';
-    const stmt = buildInTotoStatement({
-      subjectName: "arkwarden-evidence.json",
-      artifactBytes: bytes,
-      predicate: { posture: "pass" },
-      predicateType: PREDICATE_TYPE,
-    });
-    const expected = createHash("sha256").update(Buffer.from(bytes, "utf8")).digest("hex");
-    expect(stmt._type).toBe("https://in-toto.io/Statement/v1");
-    expect(stmt.subject).toEqual([
-      { name: "arkwarden-evidence.json", digest: { sha256: expected } },
-    ]);
-    expect(stmt.predicateType).toBe(PREDICATE_TYPE);
-    expect(stmt.predicate).toEqual({ posture: "pass" });
-  });
-
-  it("hashes string and Buffer inputs identically", () => {
-    const s = "hello";
-    const fromString = buildInTotoStatement({
-      subjectName: "x",
-      artifactBytes: s,
-      predicate: {},
-      predicateType: PREDICATE_TYPE,
-    });
-    const fromBuffer = buildInTotoStatement({
-      subjectName: "x",
-      artifactBytes: Buffer.from(s, "utf8"),
-      predicate: {},
-      predicateType: PREDICATE_TYPE,
-    });
-    expect(fromString.subject[0]?.digest.sha256).toBe(fromBuffer.subject[0]?.digest.sha256);
-  });
-
-  it("carries whatever predicateType the caller names — the package picks none", () => {
-    const stmt = buildInTotoStatement({
-      subjectName: "x",
-      artifactBytes: "y",
-      predicate: {},
-      predicateType: "https://cyclonedx.org/bom",
-    });
-    expect(stmt.predicateType).toBe("https://cyclonedx.org/bom");
-  });
 });
 
 describe("keylessSigningEnabled", () => {
@@ -104,13 +48,5 @@ describe("keylessSigningPossible", () => {
     expect(keylessSigningPossible({} as NodeJS.ProcessEnv, KEYLESS_SIGNING_ENV)).toBe(false);
     // both → possible
     expect(keylessSigningPossible(enabled, KEYLESS_SIGNING_ENV)).toBe(true);
-  });
-});
-
-describe("keylessBundlePath", () => {
-  it("names the sibling Sigstore bundle", () => {
-    expect(keylessBundlePath("compliance/arkwarden-evidence.json")).toBe(
-      "compliance/arkwarden-evidence.json.sigstore.json",
-    );
   });
 });

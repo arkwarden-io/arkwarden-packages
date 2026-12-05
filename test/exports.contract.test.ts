@@ -23,6 +23,9 @@ const INTERNAL_MODULES: Record<string, Record<string, string>> = {
   models: {
     monotonicQuota: "the accumulator costQuota and tokenQuota are built on; not a public surface",
   },
+  sandbox: {
+    pathMatch: "shared by glob, pathSafety and the embedded write gate; no consumer imports it",
+  },
 };
 
 function sourceModules(pkg: string): string[] {

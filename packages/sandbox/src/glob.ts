@@ -14,7 +14,7 @@
  * too, in `pathMatch.ts`, and is embedded the same way.
  */
 
-import { denyMatchesGlob, matchesAnyGlob, normalizeRelativePath } from "./pathMatch.ts";
+import { matchesAnyGlob, normalizeRelativePath } from "./pathMatch.ts";
 
 /**
  * Compile a glob to an anchored RegExp. Supports `**` (any path segments,
@@ -189,19 +189,6 @@ export function isPathAllowed(path: string, globs: string[]): boolean {
   const normalized = normalizeRelativePath(path);
   if (normalized === null) return false;
   return matchesAnyGlob(normalized, globs, compileGlob);
-}
-
-/**
- * Deny-list membership: `isPathAllowed`, and also case-insensitively. macOS and Windows
- * resolve `PROD/main.tf` and `prod/main.tf` to the same file, so a case variant must not
- * slip past a protected-paths list. The write gate embeds the same `denyMatchesGlob` for its
- * own lists. Use this for every deny list, and `isPathAllowed` for allow lists, where
- * failing closed on a case difference is an inconvenience rather than a hole.
- */
-export function isPathDenied(path: string, globs: string[]): boolean {
-  const normalized = normalizeRelativePath(path);
-  if (normalized === null) return false;
-  return denyMatchesGlob(normalized, globs, compileGlob);
 }
 
 /**

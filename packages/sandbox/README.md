@@ -21,7 +21,6 @@ There is no root import. Import each module by its subpath, for example `@arkwar
 | `@arkwarden/sandbox/activity` | The default idle-timeout constants used by `spawn`. |
 | `@arkwarden/sandbox/exitHandler` | Registration of handlers that run on `SIGINT` and `SIGTERM`. |
 | `@arkwarden/sandbox/glob` | A small glob compiler and allow-list and deny-list checks for relative paths. |
-| `@arkwarden/sandbox/pathMatch` | Path normalisation, deny-list matching and symlink resolution that sit around the glob compiler. |
 | `@arkwarden/sandbox/pathSafety` | `resolveWithinCwd`, which confines a user-supplied path to a workspace. |
 | `@arkwarden/sandbox/writePolicy` | The record a write-gate script reads and an atomic publisher for it. |
 | `@arkwarden/sandbox/writeGateSource` | Dependency-free source text of the helpers a standalone write-gate script embeds. |
@@ -57,7 +56,7 @@ try {
 Confine paths from an untrusted source to a workspace and check them against globs:
 
 ```ts
-import { isPathAllowed, isPathDenied } from "@arkwarden/sandbox/glob";
+import { isPathAllowed } from "@arkwarden/sandbox/glob";
 import { resolveWithinCwd } from "@arkwarden/sandbox/pathSafety";
 import { $ } from "@arkwarden/sandbox/shell";
 
@@ -65,7 +64,6 @@ const workspace = "/work/project";
 
 const file = resolveWithinCwd(workspace, "modules/app/main.tf"); // throws if it escapes
 console.log(isPathAllowed("modules/app/main.tf", ["modules/**", "*.tf"])); // true
-console.log(isPathDenied("PROD/main.tf", ["prod/**"])); // true, deny lists ignore case
 
 const head = $("git", ["rev-parse", "HEAD"], { cwd: workspace });
 console.log(file, head);
@@ -101,14 +99,9 @@ console.log(file, head);
 `glob`
 
 - `globToRegex(glob)` compiles `**`, `*` and `?` to an anchored `RegExp`.
-- `isPathAllowed(path, globs)` is case-sensitive and `isPathDenied(path, globs)` is case-insensitive.
+- `isPathAllowed(path, globs)` is case-sensitive.
 - `validateGlob(glob)` returns an error message or `null`.
 
-`pathMatch`
-
-- `normalizeRelativePath(path)` folds `.`, `..` and separators, and returns `null` for a path that escapes its root.
-- `matchesAnyGlob` and `denyMatchesGlob` match against a list using a glob compiler you pass in.
-- `realpathDeepest(target, ops)` resolves symlinks for the part of a path that exists.
 
 `pathSafety`
 
@@ -140,7 +133,7 @@ console.log(file, head);
 - `$` removes secret-bearing variables from the child environment unless you pass `env: "inherit"`. What it echoes to the host log has secrets masked and any line that starts with `::` or `##vso[` given a leading zero-width space, so output from a checkout cannot act as a CI runner command. It blocks the event loop while it runs, so use `$async` for anything that can take long. On a timeout or an output overflow it throws instead of returning truncated output.
 - `gitExec` ignores `~/.gitconfig` and system configuration, which can otherwise run programs or rewrite remotes. The repository's own `.git/config` is still read, but the keys that run a program (`core.fsmonitor`, `core.hooksPath`, `core.sshCommand`, `credential.helper`, `core.askPass`, `core.pager`) are pinned on the command line, and `core.gitProxy`, which git reads from the first place that sets it so a flag cannot override it, is switched off through an empty `GIT_PROXY_COMMAND` (which is in `GIT_CONFIG_ISOLATION_ENV`); the `git://` transport is refused. A config or hook an agent planted does not run in the host. Programs named by `filter.<name>`, `diff.<name>`, `merge.<name>` or `diff.external` are not neutralised: deny agent writes to `.git/config` and `.gitattributes`.
 - `resolveWithinCwd` follows symlinks and refuses any path that leaves the workspace, including a symlink that points outside it. This fails closed on purpose.
-- `globToRegex` is deliberately a small subset (`**`, `*`, `?`) that avoids pathological backtracking, and the matching helpers in `pathMatch` are written as self-contained functions so that `writeGateSource` can embed their source in scripts that run without module resolution.
+- `globToRegex` is deliberately a small subset (`**`, `*`, `?`) that avoids pathological backtracking, and the matching helpers in `pathMatch.ts` are written as self-contained functions so that `writeGateSource` can embed their source in scripts that run without module resolution.
 - `publishWritePolicy` is best effort: a failure is logged as a warning and not thrown. Keep an independent check that fails closed.
 - Logging goes through `@arkwarden/core/logger`. Call `setLogger` first if you want to see it.
 
