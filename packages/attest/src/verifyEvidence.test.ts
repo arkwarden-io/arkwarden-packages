@@ -14,7 +14,7 @@ let exitSpy: ReturnType<typeof vi.spyOn>;
 const cli = {
   prog: "arkwarden",
   command: "verify-evidence",
-  productName: "Arkwarden",
+  productName: "ArkWarden",
   exampleArtifact: "compliance/arkwarden-evidence.json",
 };
 
@@ -167,7 +167,7 @@ describe("runVerifyEvidenceCli", () => {
     await runVerifyEvidenceCli({
       args: ["--help"],
       prog: "verify-evidence",
-      productName: "Arkwarden",
+      productName: "ArkWarden",
       exampleArtifact: "compliance/arkwarden-evidence.json",
     });
     const out = logSpy.mock.calls.map((c: unknown[]) => c.join(" ")).join("\n");

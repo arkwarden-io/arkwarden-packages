@@ -104,8 +104,8 @@ variable in tests.
 
 Every package in this repository is licensed under **AGPL-3.0-or-later**, with the full text in
 each package's own `LICENSE`: `attest`, `ci`, `core`, `crosswalk`, `models`, `policy-spec`,
-`report-contract` and `sandbox`. They are the packages that the Arkwarden Refactor GitHub Action and the
-Arkwarden MCP server depend on, and an AGPL package's own dependencies must be AGPL too, so the
+`report-contract` and `sandbox`. They are the packages that the ArkWarden Refactor GitHub Action and the
+ArkWarden MCP server depend on, and an AGPL package's own dependencies must be AGPL too, so the
 dependency chain is covered end to end.
 
 The tarballs contain compiled first-party code only (`dist/`, `README.md`, `LICENSE`); no third-party

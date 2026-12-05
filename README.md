@@ -1,6 +1,6 @@
 # arkwarden-packages
 
-The shared TypeScript packages behind Arkwarden, published to npm under the `@arkwarden` scope. They cover process supervision, secret handling, CI helpers, evidence signing, model catalogues, and the shared vocabulary for compliance reports and policy rules. The Arkwarden Refactor GitHub Action is built on them, and you can use them in your own tooling.
+The shared TypeScript packages behind ArkWarden, published to npm under the `@arkwarden` scope. They cover process supervision, secret handling, CI helpers, evidence signing, model catalogues, and the shared vocabulary for compliance reports and policy rules. The ArkWarden Refactor GitHub Action is built on them, and you can use them in your own tooling.
 
 ## Packages
 
