@@ -12,13 +12,21 @@ release.
    patch; the SCOPE should be the package name) and keeps one grouped release
    PR open. Merging it cuts one tag per released package
    (`<pkg>-vX.Y.Z`) and the GitHub Releases.
-2. **publish** — one matrix job per released package: build the whole
-   workspace, `pnpm pack` (which rewrites `workspace:^` to the concrete
-   published version and applies `publishConfig.exports`), then
-   `npm publish <tarball> --provenance --access public` to `registry.npmjs.org`,
-   authenticated by npm trusted publishing (OIDC, `id-token: write`). A version
-   npm already has is skipped.
-3. **dispatch-catalog-drift** — when the release includes `packages/models`,
+2. **build** — one job for the whole release: `pnpm install --frozen-lockfile
+   --ignore-scripts`, `pnpm build`, then `pnpm pack` per released package (which rewrites
+   `workspace:^` to the concrete published version and applies `publishConfig.exports`).
+   It holds no `id-token`, no `npm` environment and no `NPM_TOKEN`, so nothing it runs
+   (the dependency tree, `tsc`) can mint an npm OIDC token. It uploads the tarballs and a
+   checksum file, and passes the checksum file's digest on as a job output.
+3. **publish** — one matrix job per released package, in the `npm` environment with
+   `id-token: write`. It runs nothing from the repository or its dependencies (no install,
+   no build): it downloads the tarballs, checks them against the digest, checks that the
+   tarball's name and version are the ones the released commit declares for that path,
+   then `npm publish <tarball> --provenance --access public --ignore-scripts` to
+   `registry.npmjs.org`, authenticated by npm trusted publishing (OIDC). A version npm
+   already has is skipped. `test/workflows.contract.test.ts` fails if a job holding
+   `id-token: write` gains an install, build or script step.
+4. **dispatch-catalog-drift** — when the release includes `packages/models`,
    triggers the Action repo's "Catalog drift" workflow so the model catalog gets
    its live-alias validation immediately.
 
