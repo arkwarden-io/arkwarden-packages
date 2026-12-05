@@ -270,6 +270,40 @@ describe("readWritePolicy", () => {
   });
 });
 
+/**
+ * The gate carries its own copy of the deny matcher and the path normaliser, because it is a
+ * standalone script. These rows pin its verdicts directly, with the expected answer written
+ * out: a `prod/**` deny must not read `prodx/`, a deny list ignores case, several globs are
+ * tried in turn, and `./prod` and `modules/../prod` are the same directory as `prod`.
+ */
+describe("refuseWrite — protected-paths verdicts on a fixed table", () => {
+  const rows: Array<[path: string, globs: string[], denied: boolean]> = [
+    ["prod/main.tf", ["prod/**"], true],
+    ["PROD/main.tf", ["prod/**"], true],
+    ["Prod/Sub/Main.tf", ["prod/**"], true],
+    ["modules/net/vpc.tf", ["prod/**"], false],
+    ["modules/../prod/main.tf", ["prod/**"], true],
+    ["modules/net/../../prod/main.tf", ["prod/**"], true],
+    ["./prod/main.tf", ["prod/**"], true],
+    ["a/b/c.tf", ["**/*.tf"], true],
+    ["a/b/c.json", ["**/*.tf"], false],
+    ["main.tf", ["prod/**", "**/*.tfvars"], false],
+    ["env/dev.tfvars", ["prod/**", "**/*.TFVARS"], true],
+    [".terraform/modules/x/main.tf", [".terraform/**"], true],
+    ["prodx/main.tf", ["prod/**"], false],
+    ["prod", ["prod/**"], false],
+  ];
+
+  it.each(rows)("%s against %j is denied: %s", (path, globs, denied) => {
+    const refusal = gate.refuseWrite(
+      { mode: "fix", root: repo, allowed: ["**"], protected: globs, vendored: [] },
+      path,
+      repo,
+    );
+    expect(refusal?.includes("protected-paths guardrail") === true).toBe(denied);
+  });
+});
+
 describe("repoRelativePath — a `..` after a symlink", () => {
   // resolve() folds `dirlink/..` away by name, but an OS open applies the `..` to the
   // directory `dirlink` points at: `dirlink/../x.tf` is a different file from `x.tf`.
