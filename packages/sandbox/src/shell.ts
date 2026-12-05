@@ -113,6 +113,25 @@ type Outcome = {
   errorMessage: string | undefined;
 };
 
+/**
+ * A line a CI runner would run as a command: GitHub Actions' `::name::` (after optional
+ * leading whitespace) and Azure Pipelines' `##vso[` and `##[`. The runner reads the step's
+ * output streams for them, so text from a checkout that reaches the log at the start of a
+ * line could forge an annotation, add a mask, stop command processing or set an output.
+ * `\r` ends a line for the runner as `\n` does, and `^` with `m` knows both.
+ */
+const RUNNER_COMMAND_AT_LINE_START = /^([ \t]*)(?=::|##vso\[|##\[)/gim;
+
+/** `text` with a zero-width space in front of any line start that a runner would read as a command. */
+function neutraliseRunnerCommands(text: string): string {
+  return text.replace(RUNNER_COMMAND_AT_LINE_START, "$1\u200b");
+}
+
+/** what the child printed, as it goes to the host's own log: secrets masked, runner commands defused. */
+function echoable(text: string): string {
+  return neutraliseRunnerCommands(redactSecrets(text));
+}
+
 /** echo what the child printed, then return its trimmed stdout or throw how it failed. */
 function settle(
   cmd: string,
@@ -133,14 +152,14 @@ function settle(
     const canWriteToStdout = process.stdout.isTTY === true;
     if (stdout) {
       if (canWriteToStdout) {
-        process.stdout.write(redactSecrets(stdout));
+        process.stdout.write(echoable(stdout));
       } else {
         // stdout is a pipe (MCP context) - write to stderr instead
-        process.stderr.write(redactSecrets(stdout));
+        process.stderr.write(echoable(stdout));
       }
     }
     if (stderr) {
-      process.stderr.write(redactSecrets(stderr));
+      process.stderr.write(echoable(stderr));
     }
   }
 

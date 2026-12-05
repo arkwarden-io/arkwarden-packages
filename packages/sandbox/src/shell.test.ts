@@ -74,6 +74,48 @@ describe("$ masks secrets in what it writes and throws", () => {
   });
 });
 
+describe("$ and $async do not let a child's output act as a workflow command", () => {
+  const script = [
+    "process.stdout.write('::add-mask::probe\\n');",
+    "process.stdout.write('  ::stop-commands::tok\\n');",
+    "process.stdout.write('ok ::kept in the middle\\n');",
+    "process.stdout.write('##vso[task.setvariable variable=x]y\\r');",
+    "process.stdout.write('::set-output name=a::b\\n');",
+    "process.stderr.write('::error::forged\\n');",
+  ].join("");
+
+  function startsACommand(written: string): string[] {
+    // a runner reads a line (any of \n, \r, \r\n ends one), trims leading whitespace, and
+    // takes a leading `::` or `##vso[` as a command
+    return written.split(/\r\n|\r|\n/).filter((line) => /^\s*(?:::|##vso\[|##\[)/.test(line));
+  }
+
+  it("$ breaks up a leading :: or ##vso[ and keeps the text readable", () => {
+    const write = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    try {
+      $(process.execPath, ["-e", script], { env: windowsBase });
+      const written = write.mock.calls.map((c) => String(c[0])).join("");
+      expect(startsACommand(written)).toEqual([]);
+      expect(written).toContain("add-mask::probe");
+      expect(written).toContain("ok ::kept in the middle");
+    } finally {
+      write.mockRestore();
+    }
+  });
+
+  it("$async does the same", async () => {
+    const write = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    try {
+      await $async(process.execPath, ["-e", script], { env: windowsBase });
+      const written = write.mock.calls.map((c) => String(c[0])).join("");
+      expect(startsACommand(written)).toEqual([]);
+      expect(written).toContain("forged");
+    } finally {
+      write.mockRestore();
+    }
+  });
+});
+
 describe("$ subprocess primitive", () => {
   it("returns trimmed stdout on success", () => {
     expect(node("console.log('  hello  ')")).toBe("hello");
