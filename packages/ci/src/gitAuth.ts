@@ -16,10 +16,15 @@ import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, readlinkSync, realpathSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { errorMessage } from "@arkwarden/core/errors";
-import { log } from "@arkwarden/core/logger";
+import { log, neutraliseRunnerCommands } from "@arkwarden/core/logger";
 import { redactSecrets } from "@arkwarden/core/redact";
 import { filterEnv } from "@arkwarden/core/secrets";
-import { $, GIT_CONFIG_ISOLATION_ENV, gitRepositoryRoot } from "@arkwarden/sandbox/shell";
+import {
+  $,
+  GIT_CONFIG_ISOLATION_ENV,
+  GIT_PROGRAM_PINS,
+  gitRepositoryRoot,
+} from "@arkwarden/sandbox/shell";
 import { spawn } from "@arkwarden/sandbox/subprocess";
 import { defaultGitHost, type GitAuthServer } from "./gitAuthServer.ts";
 
@@ -371,14 +376,11 @@ export async function $git(
   // .git/config (e.g. via the MCP `git config` tool in restricted mode), which
   // is why hook neutralization belongs here and not only at setup.
   const fullArgs = [
-    "-c",
-    "core.fsmonitor=false",
-    "-c",
-    "credential.helper=",
-    "-c",
-    "protocol.file.allow=never",
-    "-c",
-    "core.sshCommand=ssh",
+    // the shared list of keys that make git run a program (fsmonitor, credential helper,
+    // ssh command, signing programs, editors, alternate refs, protocol.ext/file/git), so
+    // this call, which holds the askpass script, is pinned as hard as `gitExec`. The
+    // child env switches `core.gitProxy` off (see `GIT_CONFIG_ISOLATION_ENV`).
+    ...GIT_PROGRAM_PINS,
     // the credential only ever travels over verified TLS. A local config line that
     // turns verification off would let anything on the path read it. git prefers a key
     // scoped to a URL over the plain one wherever each was set, so the host-scoped key is
@@ -442,8 +444,9 @@ export async function $git(
           ? `${stderr}\n--- stdout ---\n${stdout}`
           : stderr || stdout || "(no output)";
       // git echoes the remote URL in its diagnostics, and a URL can carry a password
-      const message = redactSecrets(
-        `git ${subcommand} failed (exit ${result.exitCode}): ${detail}`,
+      // and the child's own output: a line of it that starts `::` is a runner command
+      const message = neutraliseRunnerCommands(
+        redactSecrets(`git ${subcommand} failed (exit ${result.exitCode}): ${detail}`),
       );
       log.info(message);
       throw new Error(message);

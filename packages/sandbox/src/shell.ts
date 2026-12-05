@@ -2,6 +2,7 @@ import { type ChildProcess, spawn as nodeSpawn, spawnSync } from "node:child_pro
 import { existsSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { neutraliseRunnerCommands } from "@arkwarden/core/logger";
 import { redactSecrets } from "@arkwarden/core/redact";
 import { type EnvMode, resolveEnv } from "@arkwarden/core/secrets";
 import { trackChild, untrackChild } from "./subprocess.ts";
@@ -113,25 +114,6 @@ type Outcome = {
   errorMessage: string | undefined;
 };
 
-/**
- * What a CI runner would run as a command. GitHub Actions' `::name::` and Azure Pipelines'
- * `##[` count at the start of a line, after any leading whitespace: the runner trims Unicode
- * whitespace (a no-break space, an em space, a BOM), not only space and tab. Azure's `##vso[`
- * is read anywhere in a line. The runner reads the step's output streams for them, so text
- * from a checkout that reaches the log could forge an annotation, add a mask, stop command
- * processing or set an output. `\r`, `\u2028` and `\u2029` end a line for the runner as `\n`
- * does, and `^` with `m` knows them all.
- */
-const RUNNER_COMMAND_AT_LINE_START = /^(\s*)(?=::|##\[)/gmu;
-const RUNNER_COMMAND_ANYWHERE = /(##)(?=vso\[)/giu;
-
-/** `text` with a zero-width space inside anything a runner would read as a command. */
-function neutraliseRunnerCommands(text: string): string {
-  return text
-    .replace(RUNNER_COMMAND_AT_LINE_START, "$1\u200b")
-    .replace(RUNNER_COMMAND_ANYWHERE, "$1\u200b");
-}
-
 /** what the child printed, as it goes to the host's own log: secrets masked, runner commands defused. */
 function echoable(text: string): string {
   return neutraliseRunnerCommands(redactSecrets(text));
@@ -190,13 +172,11 @@ function settle(
     }
 
     if (code === "ETIMEDOUT") {
-      throw new Error(
-        redactSecrets(`Command timed out after ${timeout}ms: ${cmd} ${args.join(" ")}`),
-      );
+      throw new Error(echoable(`Command timed out after ${timeout}ms: ${cmd} ${args.join(" ")}`));
     }
     if (code === "ENOBUFS") {
       throw new Error(
-        redactSecrets(
+        echoable(
           `Command output exceeded the ${options?.maxBuffer ?? DEFAULT_MAX_BUFFER}-byte cap: ${cmd} ${args.join(" ")} — narrow the invocation (e.g. path-limit the diff)`,
         ),
       );
@@ -210,10 +190,9 @@ function settle(
       .map((s) => s?.trim())
       .filter(Boolean)
       .join("\n");
+    // the message is what a caller logs, and it holds the child's own output
     throw new Error(
-      redactSecrets(
-        `Command failed with exit code ${errorResult.status}: ${detail || "Unknown error"}`,
-      ),
+      echoable(`Command failed with exit code ${errorResult.status}: ${detail || "Unknown error"}`),
     );
   }
 
@@ -346,9 +325,10 @@ export function $async(cmd: string, args: string[], options?: ShellOptions): Pro
  * (`url.<base>.insteadOf`, `http.proxy`, `http.sslVerify`, `include.path`), and whatever
  * can write one of them as the same user has made the call do its bidding.
  * `GIT_CONFIG_GLOBAL` replaces BOTH the home and the XDG file, `GIT_CONFIG_NOSYSTEM`
- * drops the system one, and the other two block configuration injected through the
- * environment (the `KEY_n`/`VALUE_n` form and the legacy quoted list). The repository's
- * own `.git/config` is still read: pass `-c` overrides, as `gitExec` does for
+ * drops the system one, and the next two block configuration injected through the
+ * environment (the `KEY_n`/`VALUE_n` form and the legacy quoted list). `GIT_PROXY_COMMAND`
+ * empty stops `core.gitProxy` from any file running a program for a `git://` remote. The
+ * repository's own `.git/config` is still read: pass `-c` overrides, as `gitExec` does for
  * `safe.directory`, for anything that must not come from there.
  */
 export const GIT_CONFIG_ISOLATION_ENV: Readonly<Record<string, string>> = Object.freeze({
@@ -356,6 +336,10 @@ export const GIT_CONFIG_ISOLATION_ENV: Readonly<Record<string, string>> = Object
   GIT_CONFIG_NOSYSTEM: "1",
   GIT_CONFIG_COUNT: "0",
   GIT_CONFIG_PARAMETERS: "",
+  // `core.gitProxy` can not be pinned with `-c`: git keeps the FIRST value it reads and
+  // the repository's own config is read before the command line, so a planted one wins.
+  // The environment variable is read first, and an empty one skips the config key.
+  GIT_PROXY_COMMAND: "",
 });
 
 /**
@@ -446,7 +430,11 @@ function sharedDirectories(): Set<string> {
  * wins over anything in the repository's `.git/config`. A workspace an agent can write to
  * can hold `core.fsmonitor`, a hook (`core.hooksPath` or `.git/hooks`), `core.sshCommand`, a
  * `credential.helper`, a signing program (`gpg.program` with `commit.gpgSign`) or an editor, and the next host-side `git status`, `commit` or `fetch` would run
- * it with the host's authority, outside the agent's sandbox.
+ * it with the host's authority, outside the agent's sandbox. Every key here is
+ * single-valued, where the last value wins; `core.gitProxy` is multi-valued and the first
+ * wins, so it is handled by the environment instead (see `GIT_CONFIG_ISOLATION_ENV`).
+ * This list leaves out `core.hooksPath`, which a caller that opts into hooks must keep
+ * out; `gitExec` adds it.
  *
  * Not covered: programs named by a user-chosen section (`filter.<name>.*`,
  * `diff.<name>.command|textconv`, `merge.<name>.driver`) and `diff.external`, which can not
@@ -454,12 +442,14 @@ function sharedDirectories(): Set<string> {
  * `diff`, `add` or `merge` in a workspace the agent can write to must still deny the writes
  * to `.git/config` and `.gitattributes`.
  */
-const GIT_PINNED_CONFIG: readonly string[] = Object.freeze(
+export const GIT_PROGRAM_PINS: readonly string[] = Object.freeze(
   [
     "core.fsmonitor=false",
-    `core.hooksPath=${process.platform === "win32" ? "NUL" : "/dev/null"}`,
     "core.sshCommand=ssh",
-    "core.gitProxy=",
+    // `core.gitProxy` is not here: a `-c` value loses to the repository's own, so it is
+    // switched off with `GIT_PROXY_COMMAND` in `GIT_CONFIG_ISOLATION_ENV`, and the
+    // unauthenticated `git://` transport it serves is refused outright.
+    "protocol.git.allow=never",
     "credential.helper=",
     "core.askPass=",
     "core.pager=cat",
@@ -481,6 +471,13 @@ const GIT_PINNED_CONFIG: readonly string[] = Object.freeze(
     "core.alternateRefsCommand=",
   ].flatMap((setting) => ["-c", setting]),
 );
+
+/** `GIT_PROGRAM_PINS` and the hooks directory, for a call that never runs a hook. */
+const GIT_PINNED_CONFIG: readonly string[] = Object.freeze([
+  "-c",
+  `core.hooksPath=${process.platform === "win32" ? "NUL" : "/dev/null"}`,
+  ...GIT_PROGRAM_PINS,
+]);
 
 interface GitExecOptions extends Omit<ShellOptions, "env"> {
   /** extra environment, merged over the restricted base and the isolation set. */

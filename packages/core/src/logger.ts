@@ -60,6 +60,33 @@ export function quoteForLog(value: unknown, maxLength = 200): string {
   );
 }
 
+/** U+001C to U+001F, built from code points so the source holds no raw control characters. */
+const SEPARATORS = String.fromCharCode(0x1c, 0x1d, 0x1e, 0x1f);
+
+/**
+ * What a CI runner would run as a command. GitHub Actions' `::name::` and Azure Pipelines'
+ * `##[` count at the start of a line, after any leading whitespace: the runner trims with
+ * .NET's `Char.IsWhiteSpace`, which is wider than JS `\s` in one way that matters here, the
+ * next-line character U+0085 and the separators U+001C to U+001F (JS adds U+FEFF, which the
+ * runner keeps, so it is harmless to include). Azure's `##vso[` is read anywhere in a line.
+ * The runner reads the step's output streams for them, so text from a checkout that reaches
+ * the log could forge an annotation, add a mask, stop command processing or set an output.
+ * `\r`, `\u2028` and `\u2029` end a line for the runner as `\n` does, and `^` with `m`
+ * knows them all.
+ */
+const RUNNER_COMMAND_AT_LINE_START = new RegExp(`^([\\s\\u0085${SEPARATORS}]*)(?=::|##\\[)`, "gmu");
+const RUNNER_COMMAND_ANYWHERE = /(##)(?=vso\[)/giu;
+
+/**
+ * `text` with a zero-width space inside anything a runner would read as a command, so it
+ * stays readable but is no longer one. Applying it twice changes nothing more.
+ */
+export function neutraliseRunnerCommands(text: string): string {
+  return text
+    .replace(RUNNER_COMMAND_AT_LINE_START, "$1\u200b")
+    .replace(RUNNER_COMMAND_ANYWHERE, "$1\u200b");
+}
+
 /**
  * The fallback logger: stderr for `warning`/`error`, silence for everything
  * else. See the module note on why stdout is never touched by default.
@@ -68,8 +95,9 @@ export const silentLogger: Logger = {
   info: () => {},
   success: () => {},
   debug: () => {},
-  warning: (...args) => process.stderr.write(`warning: ${format(args)}\n`),
-  error: (...args) => process.stderr.write(`error: ${format(args)}\n`),
+  warning: (...args) =>
+    process.stderr.write(`warning: ${neutraliseRunnerCommands(format(args))}\n`),
+  error: (...args) => process.stderr.write(`error: ${neutraliseRunnerCommands(format(args))}\n`),
 };
 
 let current: Logger = silentLogger;
@@ -84,14 +112,26 @@ export function setLogger(logger: Logger | undefined): void {
 }
 
 /**
+ * Text the packages log is routinely made of something from outside: a subprocess's
+ * stderr, a checked-out file's name, an error message that quotes either. Whatever logger
+ * the host installed prints its lines raw, so a line that starts `::` would be a workflow
+ * command to the runner. Strings are therefore defused here, once, rather than at each of
+ * the call sites that could forget; an `Error` or other value is the host logger's to
+ * format, as before. A host that wants to write a command does so through its own logger.
+ */
+function defused(args: unknown[]): unknown[] {
+  return args.map((arg) => (typeof arg === "string" ? neutraliseRunnerCommands(arg) : arg));
+}
+
+/**
  * The façade every package logs through. Each call resolves the current logger
  * at call time, so a host that installs its logger after a module has already
  * been imported still captures that module's output.
  */
 export const log: Logger = {
-  info: (...args) => current.info(...args),
-  warning: (...args) => current.warning(...args),
-  error: (...args) => current.error(...args),
-  success: (...args) => current.success(...args),
-  debug: (...args) => current.debug(...args),
+  info: (...args) => current.info(...defused(args)),
+  warning: (...args) => current.warning(...defused(args)),
+  error: (...args) => current.error(...defused(args)),
+  success: (...args) => current.success(...defused(args)),
+  debug: (...args) => current.debug(...defused(args)),
 };

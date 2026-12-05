@@ -86,16 +86,18 @@ describe("$ and $async do not let a child's output act as a workflow command", (
     "process.stdout.write('\\u00a0::add-mask::nbsp\\n');",
     "process.stdout.write('\\u2003::error::emspace\\n');",
     "process.stdout.write('\\ufeff::error::bom\\n');",
+    "process.stdout.write('\\u0085::add-mask::nel\\n');",
   ].join("");
 
   function startsACommand(written: string): string[] {
     // a runner reads a line (any of \n, \r, \r\n ends one), trims leading whitespace, and
     // takes a leading `::` or `##vso[` as a command
-    // Azure DevOps reads `##vso[` anywhere in a line, and the GitHub runner trims any Unicode
-    // whitespace before a leading `::`
+    // Azure DevOps reads `##vso[` anywhere in a line, and the GitHub runner trims with .NET's
+    // `Char.IsWhiteSpace` before a leading `::`: that is U+0085 as well as the Unicode spaces
+    // JS `\s` knows (core's logger tests cover U+001C to U+001F)
     return written
       .split(/\r\n|\r|\n|\u2028|\u2029/)
-      .filter((line) => /^\s*(?:::|##\[)/u.test(line) || /##vso\[/i.test(line));
+      .filter((line) => /^[\s\u0085]*(?:::|##\[)/u.test(line) || /##vso\[/i.test(line));
   }
 
   it("$ breaks up a leading :: or ##vso[ and keeps the text readable", () => {
@@ -120,6 +122,34 @@ describe("$ and $async do not let a child's output act as a workflow command", (
       expect(written).toContain("forged");
     } finally {
       write.mockRestore();
+    }
+  });
+
+  it("the checker itself sees a command behind U+0085, so the tests above can fail", () => {
+    expect(startsACommand("\u0085::add-mask::x")).toHaveLength(1);
+  });
+
+  const failing = [
+    "process.stderr.write('\\t::add-mask::from-stderr\\n');",
+    "process.stdout.write('\\u0085::stop-commands::from-stdout\\n');",
+    "process.exit(3);",
+  ].join("");
+
+  it("$ and $async throw errors whose text cannot start a command either", async () => {
+    const quiet = { env: windowsBase, log: false };
+    let sync = "";
+    try {
+      $(process.execPath, ["-e", failing], quiet);
+    } catch (e) {
+      sync = (e as Error).message;
+    }
+    const asynchronous = await $async(process.execPath, ["-e", failing], quiet).catch(
+      (e: Error) => e.message,
+    );
+    for (const message of [sync, asynchronous]) {
+      expect(message).toContain("exit code 3");
+      expect(message).toContain("add-mask::from-stderr");
+      expect(startsACommand(message)).toEqual([]);
     }
   });
 });
@@ -434,6 +464,7 @@ describe("gitExecAsync", () => {
 describe("gitExec", () => {
   it("isolates git from the user and system config", () => {
     expect(GIT_CONFIG_ISOLATION_ENV).toMatchObject({
+      GIT_PROXY_COMMAND: "",
       GIT_CONFIG_NOSYSTEM: "1",
       GIT_CONFIG_COUNT: "0",
       GIT_CONFIG_PARAMETERS: "",
@@ -551,9 +582,38 @@ describe("gitExec", () => {
         "sequence.editor": "true",
         "core.alternateRefsCommand": "",
         "protocol.file.allow": "never",
+        "protocol.git.allow": "never",
       };
       for (const [key, value] of Object.entries(pinned)) {
         expect(gitExec(["config", "--get", key], opts), key).toBe(value);
+      }
+    });
+
+    it("does not run a core.gitProxy the repository planted, which a -c flag cannot beat", () => {
+      // its own marker: the repository's other planted programs would touch `marker` too
+      const proxied = `${marker}-proxy`;
+      const proxy = join(repo, "proxy.sh");
+      writeFileSync(proxy, `#!/bin/sh\ntouch '${proxied}'\n`, { mode: 0o755 });
+      const bare = { cwd: repo, timeout: 20_000 };
+      spawnSync("git", ["config", "core.gitProxy", proxy], bare);
+      spawnSync("git", ["remote", "add", "far", "git://example.invalid/x"], bare);
+      try {
+        // control: git keeps the first value it reads, so a flag does not stop the planted one
+        spawnSync("git", ["-c", "core.gitProxy=", "fetch", "far"], bare);
+        expect(existsSync(proxied)).toBe(true);
+        rmSync(proxied, { force: true });
+
+        // `git://` is refused outright
+        expect(() => gitExec(["fetch", "far"], { log: false, cwd: repo })).toThrowError(
+          /not allowed/,
+        );
+        expect(existsSync(proxied)).toBe(false);
+        // and with that allowed again, the empty variable alone keeps the proxy from running
+        const env = { ...process.env, ...GIT_CONFIG_ISOLATION_ENV };
+        spawnSync("git", ["-c", "protocol.git.allow=always", "fetch", "far"], { ...bare, env });
+        expect(existsSync(proxied)).toBe(false);
+      } finally {
+        rmSync(proxied, { force: true });
       }
     });
 
