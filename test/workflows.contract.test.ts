@@ -1,42 +1,168 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { parse } from "yaml";
 
 // A job that holds `id-token: write` can mint an OIDC token for the whole job, and npm's
 // trusted publisher accepts it for any `@arkwarden/*` package it is configured for. Any
 // process in that job can do the exchange, so the job must not run code it did not need
 // to: no dependency install, no build, no repository scripts. Those belong in a job
 // without the capability that hands a reviewed tarball over.
+//
+// The workflow is read as YAML, not as text, so the spelling of the permission (quoted,
+// `write-all`, set for the whole workflow) cannot hide it. A job that holds the capability
+// is then allowed a short list of actions and commands, and anything else fails: a form of
+// "run the project's code" nobody thought of is refused rather than missed.
 
 const workflowsDir = new URL("../.github/workflows/", import.meta.url);
 
-type Job = { name: string; body: string; steps: string[] };
+type Step = {
+  name?: string;
+  uses?: string | undefined;
+  run?: string;
+  shell?: string;
+  with?: Record<string, unknown>;
+};
+type Job = {
+  name: string;
+  permissions: unknown;
+  uses?: string | undefined;
+  environment?: unknown;
+  needs?: string | string[] | undefined;
+  steps: Step[];
+};
 
-/** Split a workflow's `jobs:` section into its jobs, and each job into its steps. */
 function jobsOf(source: string): Job[] {
-  const afterJobs = source.split(/^jobs:\s*$/m)[1] ?? "";
-  const parts = afterJobs.split(/^ {2}([A-Za-z0-9_-]+):\s*$/m);
-  const jobs: Job[] = [];
-  for (let i = 1; i < parts.length; i += 2) {
-    const body = parts[i + 1] ?? "";
-    const steps = (body.split(/^ {4}steps:\s*$/m)[1] ?? "").split(/^ {6}- /m).slice(1);
-    jobs.push({ name: parts[i] ?? "", body, steps });
-  }
-  return jobs;
+  const doc = parse(source) as { permissions?: unknown; jobs?: Record<string, Partial<Job>> };
+  return Object.entries(doc.jobs ?? {}).map(([name, job]) => ({
+    name,
+    // a job's own `permissions` replaces the workflow's, it does not add to it
+    permissions: job.permissions !== undefined ? job.permissions : doc.permissions,
+    uses: job.uses,
+    environment: job.environment,
+    needs: job.needs,
+    steps: job.steps ?? [],
+  }));
 }
 
-/** Drop comment lines, so a sentence that names `pnpm build` is not read as a command. */
-function withoutComments(text: string): string {
-  return text
+/** `write-all`, or a map that grants `id-token: write` (however the value is quoted). */
+function grantsOidc(permissions: unknown): boolean {
+  if (permissions === "write-all") return true;
+  if (typeof permissions !== "object" || permissions === null) return false;
+  return String((permissions as Record<string, unknown>)["id-token"]).toLowerCase() === "write";
+}
+
+const holdsOidc = (job: Job) => grantsOidc(job.permissions);
+
+/** What a job that holds the publish capability may use; everything else is refused. */
+const ALLOWED_ACTIONS = /^actions\/(checkout|setup-node|download-artifact)@/;
+const ALLOWED_COMMANDS = new Set([
+  "set",
+  "echo",
+  "true",
+  "cd",
+  "exit",
+  "cut",
+  "tar",
+  "sha256sum",
+  "basename",
+  "[",
+  "[[",
+  "node",
+  "npm",
+]);
+/** `node` runs an inline program only; `npm` reads and publishes only. */
+const ALLOWED_NODE_FIRST = new Set(["-e", "-p", "--version", "-v"]);
+const ALLOWED_NPM_FIRST = new Set(["view", "publish", "--version", "-v"]);
+const SHELL_KEYWORDS = new Set([
+  "if",
+  "then",
+  "else",
+  "elif",
+  "fi",
+  "do",
+  "done",
+  "!",
+  "for",
+  "while",
+]);
+/** A module an inline `node` program may load: a built-in, or JSON data. */
+const ALLOWED_MODULE = /^(?:node:)?(?:fs|path|crypto|os)$|\.json$/;
+
+/** Drop comment lines and join line continuations. */
+function scriptText(run: string): string {
+  return run
     .split("\n")
     .filter((line) => !/^\s*#/.test(line))
-    .join("\n");
+    .join("\n")
+    .replace(/\\\n/g, " ");
 }
 
-const holdsOidc = (job: Job) => /^ {6}id-token:\s*write\b/m.test(withoutComments(job.body));
+/**
+ * The program each simple command in a shell script starts with, with its first argument.
+ * Quoted text is data and dropped; a command substitution is a script of its own.
+ */
+function commandsIn(run: string): { program: string; first: string }[] {
+  let text = scriptText(run)
+    .replace(/'[^']*'/g, "''")
+    .replace(/\$\{[^}]*\}/g, "X")
+    // a call in an inline program (`require("x").name`) is not a subshell
+    .replace(/(?<=\w)\([^()]*\)/g, "");
+  const scripts: string[] = [];
+  const substitution = /\$\(([^()]*)\)|`([^`]*)`/;
+  for (let match = substitution.exec(text); match; match = substitution.exec(text)) {
+    scripts.push(match[1] ?? match[2] ?? "");
+    text = text.replace(substitution, "X");
+  }
+  scripts.push(text.replace(/=\([^()]*\)/g, "=X"));
+  const out: { program: string; first: string }[] = [];
+  for (const script of scripts) {
+    for (const segment of script
+      .replace(/"(?:[^"\\]|\\.)*"/g, '""')
+      .split(/\n|;|&&|\|\||\||&|\(|\)|\{|\}/)) {
+      const words = segment.trim().split(/\s+/).filter(Boolean);
+      while (
+        words[0] !== undefined &&
+        (SHELL_KEYWORDS.has(words[0]) || /^[A-Za-z_]\w*=/.test(words[0]))
+      )
+        words.shift();
+      const [program, first = ""] = words;
+      if (program !== undefined) out.push({ program, first });
+    }
+  }
+  return out;
+}
 
-/** Runs repository or dependency code: an install, a build, a script, a package runner. */
-const RUNS_PROJECT_CODE =
-  /\b(pnpm|npm|yarn|bun)\s+(install|i|ci|add|run|exec|dlx|build|test|pack|rebuild)\b|\bnpx\b|\bnode\s+(?!-e\b|-p\b)\S/;
+/** The modules a script loads with `require(...)`, `import(...)` or `import ... from`. */
+function modulesIn(run: string): string[] {
+  const text = scriptText(run);
+  const specs = [
+    ...text.matchAll(/\b(?:require|import)\s*\(\s*(["'`])(.+?)\1/g),
+    ...text.matchAll(/\bimport\s+(?:[^;"'`]*?\bfrom\s+)?(["'`])(.+?)\1/g),
+  ];
+  return specs.map((m) => m[2] ?? "");
+}
+
+/** Why a step may not run in a job that holds the capability; empty when it may. */
+function refusals(step: Step): string[] {
+  const found: string[] = [];
+  if (step.uses !== undefined && !ALLOWED_ACTIONS.test(step.uses)) found.push(`uses ${step.uses}`);
+  if (step.with && "cache" in step.with) found.push("restores a cache");
+  if (step.shell !== undefined) found.push(`shell ${step.shell}`);
+  if (step.run === undefined) return found;
+  for (const { program, first } of commandsIn(step.run)) {
+    if (!ALLOWED_COMMANDS.has(program)) found.push(`runs ${program}`);
+    else if (program === "node" && !ALLOWED_NODE_FIRST.has(first)) found.push(`runs node ${first}`);
+    else if (program === "npm" && !ALLOWED_NPM_FIRST.has(first)) found.push(`runs npm ${first}`);
+  }
+  for (const spec of modulesIn(step.run))
+    if (!ALLOWED_MODULE.test(spec)) found.push(`loads ${spec}`);
+  return found;
+}
+
+function refusalsOf(job: Job): string[] {
+  const found = job.uses === undefined ? [] : [`calls the workflow ${job.uses}`];
+  return [...found, ...job.steps.flatMap(refusals)];
+}
 
 const workflows = readdirSync(fileURLToPath(workflowsDir))
   .filter((file) => file.endsWith(".yml"))
@@ -55,21 +181,73 @@ describe("workflow jobs that hold id-token: write", () => {
   });
 
   it.each(holders.map(({ file, job }) => [`${file}:${job.name}`, job] as const))(
-    "%s installs, builds and runs nothing from the repository or its dependencies",
+    "%s uses only the allowed actions and commands: nothing from the repository or its dependencies",
     (_label, job) => {
-      const offending = job.steps
-        .map(withoutComments)
-        .filter((step) => RUNS_PROJECT_CODE.test(step));
-      expect(offending).toEqual([]);
+      expect(refusalsOf(job)).toEqual([]);
     },
   );
+});
 
-  it.each(holders.map(({ file, job }) => [`${file}:${job.name}`, job] as const))(
-    "%s restores no cache",
-    (_label, job) => {
-      expect(withoutComments(job.body)).not.toMatch(/^\s*cache:/m);
-    },
-  );
+describe("the check for jobs that hold id-token: write", () => {
+  const job = (yaml: string): Job => {
+    const [first] = jobsOf(yaml);
+    if (!first) throw new Error("no job");
+    return first;
+  };
+  const withStep = (step: string, header = "permissions:\n  id-token: write\n") =>
+    job(`jobs:\n  j:\n    ${header.replace(/\n(?=.)/g, "\n    ")}    steps:\n      - ${step}\n`);
+
+  it.each([
+    ["permissions:\n      id-token: write\n"],
+    ['permissions:\n      id-token: "write"\n'],
+    ["permissions:\n      id-token: 'write'\n"],
+    ["permissions: write-all\n"],
+    ["permissions: {id-token: write}\n"],
+  ])("sees the capability in a job spelled %j", (header) => {
+    expect(holdsOidc(job(`jobs:\n  j:\n    ${header}    steps: []\n`))).toBe(true);
+  });
+
+  it("sees the capability a job inherits from the workflow, and not one it narrows away", () => {
+    const inherited = "permissions:\n  id-token: write\njobs:\n  j:\n    steps: []\n";
+    expect(holdsOidc(job(inherited))).toBe(true);
+    const narrowed = `${inherited.replace("steps: []", "permissions: {}\n    steps: []")}`;
+    expect(holdsOidc(job(narrowed))).toBe(false);
+  });
+
+  it.each([
+    "run: ./scripts/x.sh",
+    "run: bash x.sh",
+    "run: make build",
+    "run: pnpm -r build",
+    "run: pnpm --filter x build",
+    "run: pnpm --silent run build",
+    "run: npm --prefix p run build",
+    "run: npm install",
+    "run: npx tsc",
+    "run: echo ok && pnpm build",
+    "run: |\n          set -e\n          x=$(./gen.sh)",
+    "run: node -e \"require('./x')\"",
+    "run: node -e \"import('./x.js')\"",
+    "run: node scripts/x.ts",
+    "run: node ./x.js",
+    "run: 'FOO=1 make'",
+    "uses: ./.github/actions/build",
+    "uses: docker://alpine",
+    "uses: actions/cache@v4",
+    "uses: someone/else@v1",
+    "uses: actions/setup-node@v7\n        with:\n          cache: pnpm",
+  ])("refuses the step %j", (step) => {
+    expect(refusalsOf(withStep(step)).length).toBeGreaterThan(0);
+  });
+
+  it.each([
+    "uses: actions/checkout@v7",
+    "run: sha256sum --check --strict SHA256SUMS",
+    "run: node -p \"require('./x/package.json').name\"",
+    'run: |\n          set -euo pipefail\n          v="$(npm --version)"\n          npm publish pack/x.tgz --provenance',
+  ])("allows the step %j", (step) => {
+    expect(refusalsOf(withStep(step))).toEqual([]);
+  });
 });
 
 describe("release.yml", () => {
@@ -77,22 +255,31 @@ describe("release.yml", () => {
   const jobs = new Map((release?.jobs ?? []).map((job) => [job.name, job]));
   const publish = jobs.get("publish");
   const build = jobs.get("build");
+  const scripts = (job: Job | undefined) =>
+    (job?.steps ?? []).map((step) => scriptText(step.run ?? "")).join("\n");
 
   it("builds the tarballs in a job that holds neither id-token nor the npm environment", () => {
     expect(build).toBeDefined();
-    const body = withoutComments(build?.body ?? "");
-    expect(body).not.toMatch(/id-token:/);
-    expect(body).not.toMatch(/^ {4}environment:/m);
-    expect(body).toMatch(/pnpm install --frozen-lockfile --ignore-scripts/);
+    expect(build ? holdsOidc(build) : true).toBe(false);
+    expect(build?.environment).toBeUndefined();
+    expect(scripts(build)).toMatch(/pnpm install --frozen-lockfile --ignore-scripts/);
   });
 
   it("publishes only a tarball it was handed, with install scripts off", () => {
     expect(publish).toBeDefined();
-    const body = withoutComments(publish?.body ?? "");
-    expect(body).toMatch(/needs:\s*\[[^\]]*\bbuild\b/);
-    expect(body).toMatch(/npm publish\b[^\n]*--ignore-scripts/);
-    expect(body).toMatch(/download-artifact@/);
-    expect(body).toMatch(/sha256sum --check/);
+    const needs = [publish?.needs ?? []].flat();
+    expect(needs).toContain("build");
+    expect(scripts(publish)).toMatch(/npm publish\b[^\n]*--ignore-scripts/);
+    expect(
+      (publish?.steps ?? []).some((step) => /^actions\/download-artifact@/.test(step.uses ?? "")),
+    ).toBe(true);
+    expect(scripts(publish)).toMatch(/sha256sum --check/);
+  });
+
+  it("checks the tarball's file list against the released commit's manifest before publishing", () => {
+    const text = scripts(publish);
+    expect(text).toMatch(/tar -tzf "\$tarball"/);
+    expect(text.indexOf("tar -tzf")).toBeLessThan(text.indexOf("npm publish"));
   });
 });
 
