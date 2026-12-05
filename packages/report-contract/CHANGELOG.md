@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.2.1](https://github.com/arkwarden-io/arkwarden-packages/compare/report-contract-v0.2.0...report-contract-v0.2.1) (2026-12-05)
+
+
+### Features
+
+* **brand:** write the product name as ArkWarden in all text ([#17](https://github.com/arkwarden-io/arkwarden-packages/issues/17)) ([7119916](https://github.com/arkwarden-io/arkwarden-packages/commit/711991602bd4a16f2b5ee3f7bc936556ae182fca7041494b1ba1d099d380e62c))
+
+
+### Refactoring
+
+* remove unused attest, sandbox and report-contract exports ([#18](https://github.com/arkwarden-io/arkwarden-packages/issues/18)) ([607bb67](https://github.com/arkwarden-io/arkwarden-packages/commit/607bb6786e3bb4d4fea8670c8231ce0be96ab251f0c76cbe0ad0477b62cf32e5))
+
+
+### Documentation
+
+* rewrite the package READMEs ([#8](https://github.com/arkwarden-io/arkwarden-packages/issues/8)) ([7c0431b](https://github.com/arkwarden-io/arkwarden-packages/commit/7c0431bc6bc9d338df08daf3764fd4d92b0c7512f6ca768053d839cf4b52e7f1))
+
 ## [0.2.0](https://github.com/arkwarden-io/arkwarden-packages/compare/report-contract-v0.1.0...report-contract-v0.2.0) (2026-12-04)
 
 

@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.2.1](https://github.com/arkwarden-io/arkwarden-packages/compare/policy-spec-v0.2.0...policy-spec-v0.2.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* **policy-spec:** cap matches cost per evaluation and escape manifest text in log lines ([#13](https://github.com/arkwarden-io/arkwarden-packages/issues/13)) ([5d4df98](https://github.com/arkwarden-io/arkwarden-packages/commit/5d4df98305fac6fc42e863f137df5be16386f232efeb0b9b0a26cf3413fea515))
+
+
+### Documentation
+
+* rewrite the package READMEs ([#8](https://github.com/arkwarden-io/arkwarden-packages/issues/8)) ([7c0431b](https://github.com/arkwarden-io/arkwarden-packages/commit/7c0431bc6bc9d338df08daf3764fd4d92b0c7512f6ca768053d839cf4b52e7f1))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @arkwarden/crosswalk bumped to 0.2.1
+    * @arkwarden/report-contract bumped to 0.2.1
+
 ## [0.2.0](https://github.com/arkwarden-io/arkwarden-packages/compare/policy-spec-v0.1.0...policy-spec-v0.2.0) (2026-12-04)
 
 

@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.1](https://github.com/arkwarden-io/arkwarden-packages/compare/models-v0.2.0...models-v0.2.1) (2026-12-05)
+
+
+### Features
+
+* **brand:** write the product name as ArkWarden in all text ([#17](https://github.com/arkwarden-io/arkwarden-packages/issues/17)) ([7119916](https://github.com/arkwarden-io/arkwarden-packages/commit/711991602bd4a16f2b5ee3f7bc936556ae182fca7041494b1ba1d099d380e62c))
+
+
+### Documentation
+
+* rewrite the package READMEs ([#8](https://github.com/arkwarden-io/arkwarden-packages/issues/8)) ([7c0431b](https://github.com/arkwarden-io/arkwarden-packages/commit/7c0431bc6bc9d338df08daf3764fd4d92b0c7512f6ca768053d839cf4b52e7f1))
+
 ## [0.2.0](https://github.com/arkwarden-io/arkwarden-packages/compare/models-v0.1.0...models-v0.2.0) (2026-12-04)
 
 
