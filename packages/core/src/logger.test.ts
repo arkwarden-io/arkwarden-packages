@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { log, setLogger, silentLogger } from "./logger.ts";
+import { log, quoteForLog, setLogger, silentLogger } from "./logger.ts";
 
 afterEach(() => {
   setLogger(undefined);
@@ -107,5 +107,22 @@ describe("silentLogger formatting never throws", () => {
     expect(() => silentLogger.warning(() => 1)).not.toThrow();
     expect(stderr.mock.calls[1]?.[0]).toContain("10");
     stderr.mockRestore();
+  });
+});
+
+describe("quoteForLog", () => {
+  it("keeps a value on one line and quotes it", () => {
+    expect(quoteForLog("pnpm@11.1.1")).toBe('"pnpm@11.1.1"');
+    const hostile = "a\n::add-mask::x\r\n::warning::y\u2028::z\u0085\u0000";
+    const out = quoteForLog(hostile);
+    expect(out).not.toMatch(/[\r\n\u2028\u2029\u0085]/);
+    expect(out.includes("\u0000")).toBe(false);
+    expect(out).toContain("::add-mask::x");
+    expect(JSON.parse(out.replace(/\\u0085/g, "\u0085"))).toBe(hostile);
+  });
+
+  it("cuts a long value and accepts a non-string", () => {
+    expect(quoteForLog("a".repeat(500), 10)).toBe(`"${"a".repeat(10)}…"`);
+    expect(quoteForLog({ a: 1 })).toBe('"[object Object]"');
   });
 });

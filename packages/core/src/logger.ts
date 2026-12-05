@@ -44,6 +44,23 @@ function format(args: unknown[]): string {
 }
 
 /**
+ * A value from outside the host (a checked-out manifest, a subprocess's stderr) made safe to
+ * put inside one log line. It is returned as a quoted JSON string, so CR, LF and every other
+ * control character become escapes: a value cannot start a new line, and a line that begins
+ * `::` is how GitHub Actions reads a workflow command (`::add-mask::`, `::set-output`,
+ * `::stop-commands::`). Unicode line separators are escaped too, and the result is cut at
+ * `maxLength` characters so one value cannot flood the log.
+ */
+export function quoteForLog(value: unknown, maxLength = 200): string {
+  const text = String(value);
+  const clipped = text.length > maxLength ? `${text.slice(0, maxLength)}…` : text;
+  return JSON.stringify(clipped).replace(
+    /[\u007f-\u009f\u2028\u2029]/g,
+    (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+}
+
+/**
  * The fallback logger: stderr for `warning`/`error`, silence for everything
  * else. See the module note on why stdout is never touched by default.
  */
