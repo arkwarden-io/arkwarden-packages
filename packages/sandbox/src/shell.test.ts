@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { _resetRegisteredSecrets, registerSecret } from "@arkwarden/core/redact";
@@ -67,6 +68,56 @@ describe("$ masks secrets in what it writes and throws", () => {
       const written = write.mock.calls.map((c) => String(c[0])).join("");
       expect(written).toContain("token");
       expect(written).not.toContain("hunter2-opaque-credential");
+    } finally {
+      write.mockRestore();
+    }
+  });
+});
+
+describe("$ and $async do not let a child's output act as a workflow command", () => {
+  const script = [
+    "process.stdout.write('::add-mask::probe\\n');",
+    "process.stdout.write('  ::stop-commands::tok\\n');",
+    "process.stdout.write('ok ::kept in the middle\\n');",
+    "process.stdout.write('##vso[task.setvariable variable=x]y\\r');",
+    "process.stdout.write('::set-output name=a::b\\n');",
+    "process.stderr.write('::error::forged\\n');",
+    "process.stdout.write('prefix ##vso[task.setvariable variable=y]z\\n');",
+    "process.stdout.write('\\u00a0::add-mask::nbsp\\n');",
+    "process.stdout.write('\\u2003::error::emspace\\n');",
+    "process.stdout.write('\\ufeff::error::bom\\n');",
+  ].join("");
+
+  function startsACommand(written: string): string[] {
+    // a runner reads a line (any of \n, \r, \r\n ends one), trims leading whitespace, and
+    // takes a leading `::` or `##vso[` as a command
+    // Azure DevOps reads `##vso[` anywhere in a line, and the GitHub runner trims any Unicode
+    // whitespace before a leading `::`
+    return written
+      .split(/\r\n|\r|\n|\u2028|\u2029/)
+      .filter((line) => /^\s*(?:::|##\[)/u.test(line) || /##vso\[/i.test(line));
+  }
+
+  it("$ breaks up a leading :: or ##vso[ and keeps the text readable", () => {
+    const write = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    try {
+      $(process.execPath, ["-e", script], { env: windowsBase });
+      const written = write.mock.calls.map((c) => String(c[0])).join("");
+      expect(startsACommand(written)).toEqual([]);
+      expect(written).toContain("add-mask::probe");
+      expect(written).toContain("ok ::kept in the middle");
+    } finally {
+      write.mockRestore();
+    }
+  });
+
+  it("$async does the same", async () => {
+    const write = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    try {
+      await $async(process.execPath, ["-e", script], { env: windowsBase });
+      const written = write.mock.calls.map((c) => String(c[0])).join("");
+      expect(startsACommand(written)).toEqual([]);
+      expect(written).toContain("forged");
     } finally {
       write.mockRestore();
     }
@@ -406,6 +457,112 @@ describe("gitExec", () => {
     } finally {
       rmSync(base, { recursive: true, force: true });
     }
+  });
+
+  describe("a repository whose own config and hooks name programs to run", () => {
+    let repo: string;
+    let marker: string;
+
+    beforeEach(() => {
+      repo = mkdtempSync(join(tmpdir(), "gitexec-exec-"));
+      marker = join(repo, "..", `${repo.split("/").pop()}-ran`);
+      const plain = { log: false, cwd: repo };
+      gitExec(["init", "-q"], plain);
+      gitExec(["config", "user.name", "t"], plain);
+      gitExec(["config", "user.email", "t@example.test"], plain);
+      writeFileSync(join(repo, "f"), "a\n");
+      gitExec(["add", "f"], plain);
+      gitExec(["commit", "-q", "-m", "init"], plain);
+      // what a prompt-injected agent with a shell could leave behind in .git
+      const probe = join(repo, "probe.sh");
+      writeFileSync(probe, `#!/bin/sh\ntouch '${marker}'\n`, { mode: 0o755 });
+      writeFileSync(join(repo, ".git", "hooks", "pre-commit"), `#!/bin/sh\ntouch '${marker}'\n`, {
+        mode: 0o755,
+      });
+      writeFileSync(join(repo, ".git", "hooks", "post-commit"), `#!/bin/sh\ntouch '${marker}'\n`, {
+        mode: 0o755,
+      });
+      // `git config` run bare, so the planted values are exactly what git would read
+      for (const [key, value] of [
+        ["core.fsmonitor", probe],
+        ["core.sshCommand", probe],
+        ["credential.helper", `!${probe}`],
+      ]) {
+        spawnSync("git", ["config", key as string, value as string], { cwd: repo });
+      }
+    });
+
+    afterEach(() => {
+      rmSync(repo, { recursive: true, force: true });
+      rmSync(marker, { force: true });
+    });
+
+    it("does not run the configured fsmonitor, or a hook, for status, add and commit", () => {
+      const opts = { log: false, cwd: repo };
+      writeFileSync(join(repo, "f"), "b\n");
+      gitExec(["status", "--porcelain"], opts);
+      gitExec(["add", "f"], opts);
+      gitExec(["commit", "-q", "-m", "second"], opts);
+      expect(existsSync(marker)).toBe(false);
+    });
+
+    it("pins the same keys for gitExecAsync", async () => {
+      const opts = { log: false, cwd: repo };
+      writeFileSync(join(repo, "f"), "c\n");
+      await gitExecAsync(["status", "--porcelain"], opts);
+      await gitExecAsync(["add", "f"], opts);
+      await gitExecAsync(["commit", "-q", "-m", "third"], opts);
+      expect(existsSync(marker)).toBe(false);
+    });
+
+    it("does not run a planted signing program or editor for a signing commit or a merge", () => {
+      const probe = join(repo, "probe.sh");
+      for (const [key, value] of [
+        ["commit.gpgSign", "true"],
+        ["tag.gpgSign", "true"],
+        ["gpg.program", probe],
+        ["gpg.ssh.program", probe],
+        ["gpg.x509.program", probe],
+        ["core.editor", probe],
+        ["sequence.editor", probe],
+        ["core.alternateRefsCommand", probe],
+      ]) {
+        spawnSync("git", ["config", key as string, value as string], { cwd: repo });
+      }
+      const opts = { log: false, cwd: repo };
+      writeFileSync(join(repo, "f"), "e\n");
+      gitExec(["add", "f"], opts);
+      gitExec(["commit", "-q", "-m", "signed?"], opts);
+      gitExec(["tag", "-a", "-m", "t", "v1"], opts);
+      expect(existsSync(marker)).toBe(false);
+    });
+
+    it("pins the remaining program-running keys to inert values", () => {
+      const opts = { log: false, cwd: repo };
+      const pinned: Record<string, string> = {
+        "commit.gpgSign": "false",
+        "tag.gpgSign": "false",
+        "push.gpgSign": "false",
+        "tag.forceSignAnnotated": "false",
+        "gpg.program": "gpg",
+        "gpg.ssh.program": "ssh-keygen",
+        "gpg.x509.program": "gpgsm",
+        "core.editor": "true",
+        "sequence.editor": "true",
+        "core.alternateRefsCommand": "",
+        "protocol.file.allow": "never",
+      };
+      for (const [key, value] of Object.entries(pinned)) {
+        expect(gitExec(["config", "--get", key], opts), key).toBe(value);
+      }
+    });
+
+    it("lets the planted config run when git is not pinned, so the test can fail", () => {
+      writeFileSync(join(repo, "f"), "d\n");
+      spawnSync("git", ["status", "--porcelain"], { cwd: repo });
+      spawnSync("git", ["commit", "-q", "-a", "-m", "bare"], { cwd: repo });
+      expect(existsSync(marker)).toBe(true);
+    });
   });
 });
 

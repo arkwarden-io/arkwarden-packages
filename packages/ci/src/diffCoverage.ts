@@ -213,6 +213,8 @@ function extractReadTarget(params: { input: unknown }): ReadTarget | null {
   if (!inputRecord) return null;
 
   const direct = extractReadTargetFromRecord({ record: inputRecord });
+  // an ambiguous outer call does not fall through to a nested object that reads cleanly
+  if (direct === "ambiguous") return null;
   if (direct) return direct;
 
   const nestedCandidates = [inputRecord.args, inputRecord.params, inputRecord.input];
@@ -220,38 +222,63 @@ function extractReadTarget(params: { input: unknown }): ReadTarget | null {
     const nestedRecord = asRecord(candidate);
     if (!nestedRecord) continue;
     const nested = extractReadTargetFromRecord({ record: nestedRecord });
+    if (nested === "ambiguous") return null;
     if (nested) return nested;
   }
 
   return null;
 }
 
+/**
+ * The path and range a read call names, `null` when it names no path, or `"ambiguous"` when it
+ * names them in a way the real tool could read differently from this tracker.
+ *
+ * The tracker accepts several spellings of each argument because the hosts' read tools
+ * differ, but it does not know which one the executed tool honours. Given `{ file_path:
+ * "/other", path: <diff>, start_line: 1, end_line: 999999, limit: 1 }`, a tool could read
+ * one line of `/other` while a fixed precedence here records the whole diff as read, which
+ * is the approval this report exists to stop. So a call that names two different values for
+ * one argument, or a line range together with `offset`/`limit`, is not counted.
+ */
 function extractReadTargetFromRecord(params: {
   record: Record<string, unknown>;
-}): ReadTarget | null {
+}): ReadTarget | "ambiguous" | null {
   const record = params.record;
-  const pathValue =
-    readString({ value: record.path }) ??
-    readString({ value: record.file_path }) ??
-    readString({ value: record.filePath }) ??
-    readString({ value: record.filepath }) ??
-    readString({ value: record.file }) ??
-    readString({ value: record.target_file });
+  const path = single(
+    ["path", "file_path", "filePath", "filepath", "file", "target_file"].map((key) =>
+      readString({ value: record[key] }),
+    ),
+  );
+  if (path.conflict) return "ambiguous";
+  if (!path.value) return null;
 
-  if (!pathValue) return null;
+  const offset = single([readNumber({ value: record.offset })]);
+  const limit = single([readNumber({ value: record.limit })]);
+  const startLine = single(
+    ["start_line", "startLine", "line_start"].map((key) => readNumber({ value: record[key] })),
+  );
+  const endLine = single(
+    ["end_line", "endLine", "line_end"].map((key) => readNumber({ value: record[key] })),
+  );
+  if (startLine.conflict || endLine.conflict) return "ambiguous";
+  const hasLineRange = startLine.value !== undefined || endLine.value !== undefined;
+  const hasWindow = offset.value !== undefined || limit.value !== undefined;
+  if (hasLineRange && hasWindow) return "ambiguous";
 
-  const offset = readNumber({ value: record.offset });
-  const limit = readNumber({ value: record.limit });
-  const startLine =
-    readNumber({ value: record.start_line }) ??
-    readNumber({ value: record.startLine }) ??
-    readNumber({ value: record.line_start });
-  const endLine =
-    readNumber({ value: record.end_line }) ??
-    readNumber({ value: record.endLine }) ??
-    readNumber({ value: record.line_end });
+  return {
+    path: path.value,
+    offset: offset.value,
+    limit: limit.value,
+    startLine: startLine.value,
+    endLine: endLine.value,
+  };
+}
 
-  return { path: pathValue, offset, limit, startLine, endLine };
+/** the one value among the spellings of an argument, and whether two of them disagree. */
+function single<T>(values: (T | undefined)[]): { value: T | undefined; conflict: boolean } {
+  const present = values.filter((value): value is T => value !== undefined);
+  const first = present[0];
+  return { value: first, conflict: present.some((value) => value !== first) };
 }
 
 function resolveReadRange(params: {

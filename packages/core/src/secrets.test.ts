@@ -282,6 +282,41 @@ describe("secret names the first list missed", () => {
   });
 });
 
+describe("credential names without a `_` before the secret word", () => {
+  const NAMES = [
+    "AWS_BEARER_TOKEN_BEDROCK",
+    "SYSTEM_ACCESSTOKEN",
+    "SOME_AUTHTOKEN",
+    "VENDOR_APITOKEN",
+    "SERVICE_TOKENS",
+    "SERVICE_KEYS",
+    "SERVICE_SECRETS",
+    "SERVICE_PASSWORDS",
+    "INPUT_ACCESS-TOKEN",
+  ];
+
+  it("flags them by name", () => {
+    for (const name of NAMES) expect(isSensitiveEnvName(name), name).toBe(true);
+  });
+
+  it("keeps them out of filterEnv and the inherit mode", () => {
+    for (const name of NAMES) process.env[name] = "dummy-value-123456";
+    const filtered = filterEnv();
+    const inherited = resolveEnv("inherit");
+    for (const name of NAMES) {
+      expect(filtered[name], name).toBeUndefined();
+      expect(inherited[name], name).toBeUndefined();
+    }
+    for (const name of NAMES) delete process.env[name];
+  });
+
+  it("does not sweep up names that merely end in similar letters", () => {
+    for (const name of ["TOKENIZER", "MONKEYS", "KEYBOARD", "TURKEYS", "CI_RUN_KEY_ID"]) {
+      expect(isSensitiveEnvName(name), name).toBe(false);
+    }
+  });
+});
+
 describe("the runner's command files are not passed to children", () => {
   const FILES = [
     "GITHUB_ENV",

@@ -53,6 +53,14 @@ const SENSITIVE_PATTERNS = [
   /_SAS$/i,
   /_COOKIE$/i,
   /_SESSION$/i,
+  // Plural spellings of the first families (`API_TOKENS`, `SIGNING_KEYS`).
+  /_TOKENS$/i,
+  /_KEYS$/i,
+  /_SECRETS$/i,
+  /_PASSWORDS$/i,
+  // Compound words with no `_` before the secret word: Azure DevOps' job token
+  // `SYSTEM_ACCESSTOKEN`, `*_AUTHTOKEN`, `*_APITOKEN`.
+  /(?:ACCESS|AUTH|API)TOKEN$/i,
 ];
 
 // secret-bearing names the suffix patterns miss, because the credential sits in
@@ -61,7 +69,14 @@ const SENSITIVE_PATTERNS = [
 //   mints OIDC tokens, so the pair is treated as one credential.
 // - TF_TOKEN_<host> is Terraform's per-host registry credential.
 // - GIT_CONFIG_VALUE_<n> can carry an http.<host>.extraheader Basic auth value.
-const SENSITIVE_ENV_PREFIXES = ["ACTIONS_ID_TOKEN_REQUEST_", "TF_TOKEN_", "GIT_CONFIG_VALUE_"];
+// - AWS_BEARER_TOKEN_<service> is an AWS API key (`AWS_BEARER_TOKEN_BEDROCK`); the service
+//   name comes last, so the `_TOKEN` suffix never matches.
+const SENSITIVE_ENV_PREFIXES = [
+  "ACTIONS_ID_TOKEN_REQUEST_",
+  "TF_TOKEN_",
+  "GIT_CONFIG_VALUE_",
+  "AWS_BEARER_TOKEN_",
+];
 
 // Bare, un-suffixed names that ARE the credential. The suffix patterns above all
 // require a `_` separator, so a single-word var carrying a password slipped

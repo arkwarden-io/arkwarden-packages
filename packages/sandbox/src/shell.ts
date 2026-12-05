@@ -113,6 +113,30 @@ type Outcome = {
   errorMessage: string | undefined;
 };
 
+/**
+ * What a CI runner would run as a command. GitHub Actions' `::name::` and Azure Pipelines'
+ * `##[` count at the start of a line, after any leading whitespace: the runner trims Unicode
+ * whitespace (a no-break space, an em space, a BOM), not only space and tab. Azure's `##vso[`
+ * is read anywhere in a line. The runner reads the step's output streams for them, so text
+ * from a checkout that reaches the log could forge an annotation, add a mask, stop command
+ * processing or set an output. `\r`, `\u2028` and `\u2029` end a line for the runner as `\n`
+ * does, and `^` with `m` knows them all.
+ */
+const RUNNER_COMMAND_AT_LINE_START = /^(\s*)(?=::|##\[)/gmu;
+const RUNNER_COMMAND_ANYWHERE = /(##)(?=vso\[)/giu;
+
+/** `text` with a zero-width space inside anything a runner would read as a command. */
+function neutraliseRunnerCommands(text: string): string {
+  return text
+    .replace(RUNNER_COMMAND_AT_LINE_START, "$1\u200b")
+    .replace(RUNNER_COMMAND_ANYWHERE, "$1\u200b");
+}
+
+/** what the child printed, as it goes to the host's own log: secrets masked, runner commands defused. */
+function echoable(text: string): string {
+  return neutraliseRunnerCommands(redactSecrets(text));
+}
+
 /** echo what the child printed, then return its trimmed stdout or throw how it failed. */
 function settle(
   cmd: string,
@@ -133,14 +157,14 @@ function settle(
     const canWriteToStdout = process.stdout.isTTY === true;
     if (stdout) {
       if (canWriteToStdout) {
-        process.stdout.write(redactSecrets(stdout));
+        process.stdout.write(echoable(stdout));
       } else {
         // stdout is a pipe (MCP context) - write to stderr instead
-        process.stderr.write(redactSecrets(stdout));
+        process.stderr.write(echoable(stdout));
       }
     }
     if (stderr) {
-      process.stderr.write(redactSecrets(stderr));
+      process.stderr.write(echoable(stderr));
     }
   }
 
@@ -417,6 +441,47 @@ function sharedDirectories(): Set<string> {
   return shared;
 }
 
+/**
+ * Repository-config keys that make git run a program, pinned on the command line, which
+ * wins over anything in the repository's `.git/config`. A workspace an agent can write to
+ * can hold `core.fsmonitor`, a hook (`core.hooksPath` or `.git/hooks`), `core.sshCommand`, a
+ * `credential.helper`, a signing program (`gpg.program` with `commit.gpgSign`) or an editor, and the next host-side `git status`, `commit` or `fetch` would run
+ * it with the host's authority, outside the agent's sandbox.
+ *
+ * Not covered: programs named by a user-chosen section (`filter.<name>.*`,
+ * `diff.<name>.command|textconv`, `merge.<name>.driver`) and `diff.external`, which can not
+ * be neutralised without knowing the name or breaking the command, so a caller that runs
+ * `diff`, `add` or `merge` in a workspace the agent can write to must still deny the writes
+ * to `.git/config` and `.gitattributes`.
+ */
+const GIT_PINNED_CONFIG: readonly string[] = Object.freeze(
+  [
+    "core.fsmonitor=false",
+    `core.hooksPath=${process.platform === "win32" ? "NUL" : "/dev/null"}`,
+    "core.sshCommand=ssh",
+    "core.gitProxy=",
+    "credential.helper=",
+    "core.askPass=",
+    "core.pager=cat",
+    "protocol.ext.allow=never",
+    // a local `file` remote runs the `uploadpack`/`receivepack` named in the repository's config
+    "protocol.file.allow=never",
+    // signing runs `gpg.program`, `gpg.ssh.program` or `gpg.x509.program`; turn signing off
+    // and point each at the stock tool, so a planted value is not the program that runs
+    "commit.gpgSign=false",
+    "tag.gpgSign=false",
+    "push.gpgSign=false",
+    "tag.forceSignAnnotated=false",
+    "gpg.program=gpg",
+    "gpg.ssh.program=ssh-keygen",
+    "gpg.x509.program=gpgsm",
+    // editors git starts for a message or a rebase todo list, and the command that lists alternate refs
+    "core.editor=true",
+    "sequence.editor=true",
+    "core.alternateRefsCommand=",
+  ].flatMap((setting) => ["-c", setting]),
+);
+
 interface GitExecOptions extends Omit<ShellOptions, "env"> {
   /** extra environment, merged over the restricted base and the isolation set. */
   env?: Record<string, string>;
@@ -426,6 +491,10 @@ interface GitExecOptions extends Omit<ShellOptions, "env"> {
 
 /**
  * Run git through `$` with the user and system configuration switched off.
+ *
+ * Repository-local keys that run a program (fsmonitor, hooks, ssh command, credential
+ * helper) are pinned too, so a `.git/config` or hook planted by the agent is not run by the
+ * host; see `GIT_PINNED_CONFIG` for what stays out of reach.
  *
  * Use this instead of `$("git", ...)`: that form lets `~/.gitconfig` run a program or
  * rewrite a remote. `actions/checkout` records `safe.directory` in the global file, which
@@ -453,7 +522,7 @@ function gitInvocation(
   const cwd = options.cwd ?? process.cwd();
   return [
     gitPath ?? "git",
-    ["-c", `safe.directory=${gitRepositoryRoot(cwd)}`, ...args],
+    [...GIT_PINNED_CONFIG, "-c", `safe.directory=${gitRepositoryRoot(cwd)}`, ...args],
     { ...rest, cwd, env: { ...GIT_CONFIG_ISOLATION_ENV, ...env } },
   ];
 }

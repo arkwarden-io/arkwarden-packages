@@ -359,6 +359,22 @@ describe("askpass script host check", () => {
     }
   });
 
+  it("refuses a prompt whose username holds a fragment or query delimiter that hides the real host", async () => {
+    // the URL parser ends the authority at `#` or `?` and reads host github.com, while an
+    // old git that prints the username unescaped is really talking to evil.test
+    const script = await scriptFor("github.com");
+    for (const prompt of [
+      "Password for 'https://github.com#x@evil.test': ",
+      "Password for 'https://github.com?x@evil.test': ",
+      "Username for 'https://github.com#x@evil.test': ",
+      "Password for 'https://x#@github.com@evil.test': ",
+    ]) {
+      const result = await ask(script, prompt);
+      expect(result.status, prompt).toBe(1);
+      expect(result.stdout, prompt).not.toContain("ghs_test_token");
+    }
+  });
+
   it("reads the host the way a URL does: the default port and the case do not matter", async () => {
     const script = await scriptFor("GitHub.com");
     for (const prompt of [
