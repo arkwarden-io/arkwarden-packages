@@ -1,0 +1,22 @@
+# Code owners for the @arkwarden/* packages. Owners are requested for review
+# automatically on any PR that touches matching paths, and (with branch
+# protection) their approval can be required before merge.
+#
+# Owner is the maintainer's personal handle. Replace @IgnatG below if
+# ownership ever moves to an org team.
+
+# Default owners for everything in the repo.
+*                         @IgnatG
+
+# Security-sensitive surfaces: the sandbox boundary, secret handling, git
+# authentication, signing, and everything that publishes.
+/packages/sandbox/        @IgnatG
+/packages/attest/         @IgnatG
+/packages/ci/src/gitAuth*.ts @IgnatG
+/packages/core/src/redact.ts @IgnatG
+/packages/core/src/secrets.ts @IgnatG
+/packages/core/src/normalizeEnv.ts @IgnatG
+/.github/workflows/       @IgnatG
+/.github/zizmor.yml       @IgnatG
+/release-please-config.json @IgnatG
+/pnpm-workspace.yaml      @IgnatG
