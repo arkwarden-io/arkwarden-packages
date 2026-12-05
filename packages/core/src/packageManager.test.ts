@@ -127,6 +127,39 @@ describe("resolvePackageManagerSpec", () => {
     expect(warningMock).toHaveBeenCalledWith(expect.stringContaining("unknown packageManager"));
   });
 
+  it("never lets a manifest string start a new log line", async () => {
+    // `::` at the start of a line is a GitHub Actions workflow command, and a JSON "\n" in a
+    // checked-out package.json decodes to a real newline
+    const forged = "x@1\n::add-mask::secret\r::warning::forged";
+    installLogger();
+    for (const pkg of [
+      { packageManager: forged },
+      { devEngines: { packageManager: { name: forged, version: "1.0.0" } } },
+      {
+        devEngines: { packageManager: { name: "pnpm", version: `^1\n::stop-commands::` } },
+        packageManager: "pnpm@1.0.0",
+      },
+    ]) {
+      warningMock.mockClear();
+      mockPackageJson(pkg);
+      await resolvePackageManagerSpec("/repo");
+      expect(warningMock).toHaveBeenCalled();
+      for (const [message] of warningMock.mock.calls) {
+        expect(String(message)).not.toMatch(/[\r\n]/);
+      }
+    }
+  });
+
+  it("escapes a parse error that echoes the manifest text", async () => {
+    installLogger();
+    existsSyncMock.mockReturnValue(true);
+    // V8 quotes the source in its message, line breaks and all
+    readFileMock.mockResolvedValue('{\n"a": nope\n::add-mask::x\n}');
+    await resolvePackageManagerSpec("/repo");
+    expect(warningMock).toHaveBeenCalledTimes(1);
+    expect(String(warningMock.mock.calls[0]?.[0])).not.toMatch(/[\r\n]/);
+  });
+
   it("rejects a packageManager value without a name", async () => {
     mockPackageJson({ packageManager: "@11.0.0" });
     await expect(resolvePackageManagerSpec("/repo")).resolves.toBeNull();
@@ -383,6 +416,16 @@ describe("ensurePackageManager", () => {
     await expect(ensure()).resolves.toBe(false);
     expect(process.env.PATH).toBe("/usr/bin");
     expect(warningMock).toHaveBeenCalledWith(expect.stringContaining("(missing)"));
+  });
+
+  it("escapes the integrity suffix and corepack output when a prepare fails", async () => {
+    // a pinned hash skips the "already on PATH" probe, so the first call is `corepack enable`
+    spawnMock
+      .mockResolvedValueOnce(spawnResult()) // enable ok
+      .mockResolvedValueOnce(spawnResult({ exitCode: 1, stderr: "bad\n::add-mask::y\n" })); // prepare fails
+    await ensure(spec({ integrity: "sha512.abc\n::stop-commands::" }));
+    expect(warningMock).toHaveBeenCalledTimes(1);
+    expect(String(warningMock.mock.calls[0]?.[0])).not.toMatch(/[\r\n]/);
   });
 
   it("gives corepack the proxy and CA settings of the host", async () => {

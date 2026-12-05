@@ -128,9 +128,13 @@ const RETRYABLE_STATUSES = new Set([429, 502, 503, 504]);
 // Spawned CLIs and fetch wrappers throw message-only errors with no `.status`, so the text is all
 // there is to go on.
 const RETRYABLE_STATUS_CODE = "(?:429|502|503|504)";
+// The message is whatever the failing operation produced, so a quantifier here must not be
+// unbounded: `HTTP\w*` and a lazy digit class overlap on digits, and over a long digit run that is
+// quadratic in one synchronous regex execution. A real "HTTP/1.1 503" has a gap of a few characters.
+const MESSAGE_GAP = 16;
 const RETRYABLE_MESSAGE = new RegExp(
   [
-    `\\b(?:HTTP\\w*|status(?: code)?)[\\s:=/.\\d]*?\\b${RETRYABLE_STATUS_CODE}\\b`,
+    `\\b(?:HTTP\\w{0,${MESSAGE_GAP}}|status(?: code)?)[\\s:=/.\\d]{0,${MESSAGE_GAP}}?\\b${RETRYABLE_STATUS_CODE}\\b`,
     `\\b(?:error|code)\\b[\\s:=]{0,3}\\(?${RETRYABLE_STATUS_CODE}\\b`,
     `\\(${RETRYABLE_STATUS_CODE}\\)`,
     `\\b(?:got|gets|returned|returns|received|responded with|response was)\\s+(?:an?\\s+)?${RETRYABLE_STATUS_CODE}\\b`,

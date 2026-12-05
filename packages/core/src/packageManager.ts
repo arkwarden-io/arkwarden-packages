@@ -3,7 +3,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import { delimiter, join } from "node:path";
 import semver from "semver";
 import { errorMessage } from "./errors.ts";
-import { log } from "./logger.ts";
+import { log, quoteForLog } from "./logger.ts";
 
 /**
  * The subprocess seam.
@@ -75,7 +75,7 @@ function parsePackageManagerField(value: string): PackageManagerSpec | null {
   const name = withoutHash.slice(0, at);
   const version = withoutHash.slice(at + 1);
   if (!isSupported(name)) {
-    log.warning(`» unknown packageManager in package.json: ${value}`);
+    log.warning(`» unknown packageManager in package.json: ${quoteForLog(value)}`);
     return null;
   }
   return {
@@ -92,7 +92,9 @@ function parseDevEnginesField(
 ): PackageManagerSpec | null {
   if (!field.name || !field.version) return null;
   if (!isSupported(field.name)) {
-    log.warning(`» unknown devEngines.packageManager.name in package.json: ${field.name}`);
+    log.warning(
+      `» unknown devEngines.packageManager.name in package.json: ${quoteForLog(field.name)}`,
+    );
     return null;
   }
   const version = field.version.trim();
@@ -120,7 +122,7 @@ export async function resolvePackageManagerSpec(cwd: string): Promise<PackageMan
     pkg = JSON.parse(await readFile(pkgPath, "utf-8")) as PackageJson;
   } catch (err) {
     log.warning(
-      `» failed to parse package.json for package manager resolution: ${errorMessage(err)}`,
+      `» failed to parse package.json for package manager resolution: ${quoteForLog(errorMessage(err))}`,
     );
     return null;
   }
@@ -158,7 +160,7 @@ export async function resolvePackageManagerSpec(cwd: string): Promise<PackageMan
 
   if (pmSpec.concrete) {
     log.warning(
-      `» packageManager (${pmSpec.version}) does not satisfy devEngines range (${devSpec.version}); using devEngines`,
+      `» packageManager (${pmSpec.version}) does not satisfy devEngines range (${quoteForLog(devSpec.version)}); using devEngines`,
     );
   }
   return devSpec;
@@ -210,6 +212,11 @@ async function runCorepack(run: ProcessRunner, args: string[]): Promise<Corepack
     onStderr: (chunk) => log.debug(chunk.trimEnd()),
   });
   return { exitCode: result.exitCode, stderr: result.stderr };
+}
+
+function stderrForLog(stderr: string): string {
+  const text = stderr.trim();
+  return text ? quoteForLog(text) : "(empty)";
 }
 
 async function currentVersion(
@@ -270,7 +277,7 @@ export async function ensurePackageManager(params: EnsurePackageManagerParams): 
 
   if (!spec.concrete) {
     log.warning(
-      `» ${spec.name} ${spec.source} version is a range (${spec.version}); corepack requires a concrete pin. leaving PATH unchanged.`,
+      `» ${spec.name} ${spec.source} version is a range (${quoteForLog(spec.version)}); corepack requires a concrete pin. leaving PATH unchanged.`,
     );
     return false;
   }
@@ -296,7 +303,7 @@ export async function ensurePackageManager(params: EnsurePackageManagerParams): 
   ]);
   if (enable.exitCode !== 0) {
     log.warning(
-      `» corepack enable failed (exit ${enable.exitCode}); leaving ${spec.name} from PATH. stderr: ${enable.stderr.trim() || "(empty)"}`,
+      `» corepack enable failed (exit ${enable.exitCode}); leaving ${spec.name} from PATH. stderr: ${stderrForLog(enable.stderr)}`,
     );
     return false;
   }
@@ -305,7 +312,7 @@ export async function ensurePackageManager(params: EnsurePackageManagerParams): 
   const prepare = await runCorepack(run, ["prepare", target, "--activate"]);
   if (prepare.exitCode !== 0) {
     log.warning(
-      `» corepack prepare ${target} failed (exit ${prepare.exitCode}); leaving ${spec.name} from PATH. stderr: ${prepare.stderr.trim() || "(empty)"}`,
+      `» corepack prepare ${quoteForLog(target)} failed (exit ${prepare.exitCode}); leaving ${spec.name} from PATH. stderr: ${stderrForLog(prepare.stderr)}`,
     );
     return false;
   }

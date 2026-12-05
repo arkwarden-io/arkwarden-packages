@@ -417,4 +417,25 @@ describe("default retry predicate on message text", () => {
       expect(await run(message), message).toBe(1);
     }
   });
+
+  it("classifies a message with a long digit run after HTTP in linear time", async () => {
+    // `HTTP\w*` and the lazy digit class used to overlap on every digit, so a message of
+    // `HTTP` plus n digits cost about n^2/2 steps in one synchronous regex run
+    const fn = vi.fn().mockRejectedValue(new Error(`HTTP${"1".repeat(40_000)}`));
+    const started = performance.now();
+    await expect(retry(fn, { maxAttempts: 2 })).rejects.toThrow("HTTP");
+    expect(performance.now() - started).toBeLessThan(250);
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+
+  it("still reads a status code after an HTTP version or a long separator run", async () => {
+    for (const message of [
+      "HTTP/1.1 503 Service",
+      `status:${" ".repeat(10)}429`,
+      "HTTPError: 502",
+    ]) {
+      const fn = vi.fn().mockRejectedValueOnce(new Error(message)).mockResolvedValue("ok");
+      await expect(retry(fn, { maxAttempts: 2 }), message).resolves.toBe("ok");
+    }
+  });
 });

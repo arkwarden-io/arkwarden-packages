@@ -143,6 +143,7 @@ exports[`published export surface > @arkwarden/core/errors 1`] = `
 exports[`published export surface > @arkwarden/core/logger 1`] = `
 [
   "log",
+  "quoteForLog",
   "setLogger",
   "silentLogger",
 ]
