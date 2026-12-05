@@ -75,7 +75,7 @@ console.log(authoredRuleId(rule.id), verdict.violates, verdict.reason);
 - `nestValue(path, leaf)` builds the nested object a dotted path implies.
 - `rejectUnsafePattern(pattern)` returns the reason a `matches` pattern is refused, or `null`.
 - `authoredRuleId(id)` returns the fully qualified identifier, such as `policy:bucket-encrypted`. `AUTHORED_RULE_PREFIX` is the prefix.
-- `MAX_MATCH_SUBJECT` is the longest value a `matches` rule is run against (4096 characters).
+- `MAX_MATCH_SUBJECT` is the longest value a `matches` rule is run against (4096 characters). A longer value is not tested and counts as violating, because the emitted policy matches the whole string.
 
 `operators`
 
@@ -89,7 +89,7 @@ console.log(authoredRuleId(rule.id), verdict.violates, verdict.reason);
 - `selfTestSpec` passes only if every fixture behaves as expected and the rule can deny something. A rule that agrees with every fixture by never firing does not pass.
 - `validateSpec` requires a `source_requirement`, so each rule carries the sentence it came from, and a `theme` from `@arkwarden/crosswalk/themes`.
 - Comparison operators are type-guarded. A string is never ordered against a number.
-- `matches` patterns are screened before use. Patterns that are too long, that use syntax RE2 reads differently from JavaScript, or that nest quantifiers inside repeated groups are refused. Evaluation has a time budget. A pattern that exceeds it counts as a violation. `matches` rules must supply `example_compliant` and `example_violating`.
+- `matches` patterns are screened before use. Patterns that are too long, that use syntax RE2 reads differently from JavaScript, or that nest quantifiers inside repeated groups are refused. Evaluation has a time budget: 100 ms per value and 500 ms across all the values one rule resolves in a single `evaluateSpec` call. A value that exceeds it, and any value left once the allowance is spent, counts as a violation. Nothing is remembered between calls, so a slow value does not make the pattern fail for other values. `matches` rules must supply `example_compliant` and `example_violating`.
 - The `spec` module uses `node:vm` to evaluate patterns, so import `operators` instead where only the list is needed in a browser.
 - Rules apply to one resource's planned values at a time. There are no cross-resource conditions.
 

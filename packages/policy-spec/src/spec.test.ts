@@ -348,10 +348,11 @@ describe("ReDoS refusal on `matches`", () => {
         expect(valueSatisfies(spec, subject)).toBe(false);
         expect(performance.now() - started).toBeLessThan(300);
 
-        // the pattern is remembered: the next value costs nothing
+        // the stall belongs to that value, not to the pattern: a later value is judged on its
+        // own (each is held to the same per-value limit, so a second one cannot run on for long)
         const again = performance.now();
         expect(valueSatisfies(spec, subject)).toBe(false);
-        expect(performance.now() - again).toBeLessThan(20);
+        expect(performance.now() - again).toBeLessThan(300);
 
         // the self-test says why, rather than reporting a silent pass
         const verdict = evaluateSpec(spec, nestValue(spec.attribute, subject));
@@ -404,9 +405,59 @@ describe("ReDoS refusal on `matches`", () => {
       }
     });
 
-    it("evaluates a pattern only against the first MAX_MATCH_SUBJECT characters", () => {
+    it("does not call a value compliant on the strength of a compliant prefix", () => {
       const spec: PolicyRuleSpec = { ...base, operator: "matches", value: "^a+$" };
-      expect(valueSatisfies(spec, `${"a".repeat(MAX_MATCH_SUBJECT)}!`)).toBe(true);
+      expect(valueSatisfies(spec, "a".repeat(MAX_MATCH_SUBJECT))).toBe(true);
+      expect(valueSatisfies(spec, `${"a".repeat(MAX_MATCH_SUBJECT)}!`)).toBe(false);
+      // too long to test, so it fails closed even when the whole value would match
+      expect(valueSatisfies(spec, "a".repeat(MAX_MATCH_SUBJECT + 1))).toBe(false);
+      const verdict = evaluateSpec(
+        spec,
+        nestValue(spec.attribute, "a".repeat(MAX_MATCH_SUBJECT + 1)),
+      );
+      expect(verdict.violates).toBe(true);
+      expect(verdict.reason).toContain(`longer than ${MAX_MATCH_SUBJECT} characters`);
+      expect(verdict.reason.length).toBeLessThan(400);
+    });
+
+    it("catches a wildcard hidden behind a long compliant prefix", () => {
+      const spec: PolicyRuleSpec = { ...base, operator: "matches", value: "^[^*]*$" };
+      const policy = `${"a".repeat(MAX_MATCH_SUBJECT)}*`;
+      expect(evaluateSpec(spec, nestValue(spec.attribute, policy)).violates).toBe(true);
+    });
+
+    it("refuses an author example too long to test", () => {
+      const spec: PolicyRuleSpec = {
+        ...base,
+        operator: "matches",
+        value: "^a+$",
+        example_compliant: "a",
+        example_violating: "a".repeat(MAX_MATCH_SUBJECT + 1),
+      };
+      expect(validateSpec(spec).join("\n")).toContain("longer than");
+    });
+
+    it("does not let one slow value make the pattern violating for every other value", () => {
+      const spec: PolicyRuleSpec = { ...base, operator: "matches", value: "^.*.*.*.*x$" };
+      expect(valueSatisfies(spec, "a".repeat(MAX_MATCH_SUBJECT))).toBe(false); // too slow
+      expect(valueSatisfies(spec, "x")).toBe(true);
+      expect(evaluateSpec(spec, nestValue(spec.attribute, "x")).violates).toBe(false);
+    });
+
+    it("bounds the time one rule spends over a long list of slow values", () => {
+      const spec: PolicyRuleSpec = {
+        ...base,
+        attribute: "rules.algo",
+        operator: "matches",
+        value: "^.*.*.*.*x$",
+      };
+      const rules = Array.from({ length: 100 }, () => ({ algo: "a".repeat(MAX_MATCH_SUBJECT) }));
+      const started = performance.now();
+      const verdict = evaluateSpec(spec, { rules });
+      // 100 values at the 100 ms per-value limit would be 10 s
+      expect(performance.now() - started).toBeLessThan(1500);
+      expect(verdict.violates).toBe(true);
+      expect(verdict.reason).toContain("too slow to evaluate");
     });
   });
 
@@ -498,12 +549,12 @@ describe("ReDoS refusal on `matches`", () => {
     expect(valueSatisfies(spec, "aaaa")).toBe(false);
   });
 
-  it("caps the subject a matches rule is run against", () => {
+  it("caps the subject a matches rule is run against, and fails closed past the cap", () => {
     const spec: PolicyRuleSpec = { ...base, operator: "matches", value: "^a+$" };
     expect(valueSatisfies(spec, "a".repeat(MAX_MATCH_SUBJECT))).toBe(true);
-    // Past the cap the tail is not seen, so a trailing mismatch cannot be caught.
-    // Recorded deliberately: the cap bounds fuel, it does not make matching total.
-    expect(valueSatisfies(spec, `${"a".repeat(MAX_MATCH_SUBJECT)}!`)).toBe(true);
+    // Past the cap the value is not tested, and an untested value is not a compliant one: the
+    // emitted policy matches the whole string and would flag a trailing mismatch.
+    expect(valueSatisfies(spec, `${"a".repeat(MAX_MATCH_SUBJECT)}!`)).toBe(false);
   });
 });
 

@@ -447,6 +447,28 @@ export function rejectUnsafePattern(pattern: string): string | null {
  * "an attack", and it is loose enough that a loaded CI worker does not trip it.
  */
 const MATCH_BUDGET_MS = 100;
+/**
+ * Longest ONE evaluation (one rule over every value it resolves) may spend in `matches` tests.
+ * The per-value limit alone does not bound a rule over a long list: a pattern that stays just
+ * under it on each element adds up to as much CPU as the list is long. Once the allowance is
+ * spent the remaining values are not tested and count as violating.
+ */
+const EVALUATION_BUDGET_MS = 500;
+
+/** What one evaluation has left, and what stopped its `matches` tests. */
+interface MatchBudget {
+  remainingMs: number;
+  /** a test was interrupted at {@link MATCH_BUDGET_MS}, or skipped because the allowance was spent */
+  slow: boolean;
+  /** the allowance for the whole evaluation ran out */
+  exhausted: boolean;
+  /** a value longer than {@link MAX_MATCH_SUBJECT} was refused */
+  tooLong: boolean;
+}
+
+function newMatchBudget(): MatchBudget {
+  return { remainingMs: EVALUATION_BUDGET_MS, slow: false, exhausted: false, tooLong: false };
+}
 // One context for every evaluation. Creating one costs about as much as a few thousand tests,
 // and the script only reads two globals that are reset after each call. Made on the first
 // evaluation, not at import, so loading this module has no side effect.
@@ -465,12 +487,12 @@ function sandboxForMatching(): { context: MatchSandbox; script: Script } {
 }
 
 /** Run `re.test(subject)` under the budget: the answer, or "slow" when V8 had to interrupt it. */
-function testWithinBudget(re: RegExp, subject: string): boolean | "slow" {
+function testWithinBudget(re: RegExp, subject: string, timeoutMs: number): boolean | "slow" {
   const { context, script } = sandboxForMatching();
   context.re = re;
   context.subject = subject;
   try {
-    return script.runInContext(context, { timeout: MATCH_BUDGET_MS }) as boolean;
+    return script.runInContext(context, { timeout: timeoutMs }) as boolean;
   } catch {
     // the timeout, or anything else that stops the test from finishing (a stack overflow from
     // deep backtracking): the pattern cannot be evaluated here, which is the same refusal
@@ -481,26 +503,41 @@ function testWithinBudget(re: RegExp, subject: string): boolean | "slow" {
   }
 }
 
-/** Patterns that exceeded the budget, so a rule with one costs a single timeout, not one per value. */
-const slowPatterns = new Set<string>();
-
-/** Whether `pattern` matches `value`; false for an unsafe pattern; "slow" past the budget. */
-function matchWithinBudget(pattern: string, value: string): boolean | "slow" {
-  if (slowPatterns.has(pattern)) return "slow";
+/**
+ * Whether `pattern` matches `value`. False for an unsafe pattern, and for a value past
+ * {@link MAX_MATCH_SUBJECT} or one the budget ran out on, which are reported on `budget`: the
+ * emitted policy matches the WHOLE value, so a verdict computed on a prefix would call a value
+ * compliant that the policy flags. Nothing is remembered between calls — whether a pattern is
+ * slow depends on the value, so a value that stalls one test must not condemn the pattern, or
+ * the other values and tenants that share it.
+ */
+function matchWithinBudget(pattern: string, value: string, budget: MatchBudget): boolean {
   const re = compiledPattern(pattern);
   if (!re) return false;
+  if (value.length > MAX_MATCH_SUBJECT) {
+    budget.tooLong = true;
+    return false;
+  }
+  if (budget.remainingMs <= 0) {
+    budget.slow = budget.exhausted = true;
+    return false;
+  }
+  const started = performance.now();
   const outcome = testWithinBudget(
     re,
-    value.length > MAX_MATCH_SUBJECT ? value.slice(0, MAX_MATCH_SUBJECT) : value,
+    value,
+    Math.min(MATCH_BUDGET_MS, Math.ceil(budget.remainingMs)),
   );
+  budget.remainingMs -= performance.now() - started;
   if (outcome === "slow") {
-    if (slowPatterns.size >= MAX_CACHED_PATTERNS) slowPatterns.clear();
-    slowPatterns.add(pattern);
+    budget.slow = true;
+    return false;
   }
   return outcome;
 }
 
-const SLOW_PATTERN_MESSAGE = `operator 'matches' pattern is too slow to evaluate (over ${MATCH_BUDGET_MS} ms on one value) — simplify it: avoid repeats that overlap, such as \`.*.*\`, and anchor it with ^`;
+const SLOW_PATTERN_MESSAGE = `operator 'matches' pattern is too slow to evaluate (over ${MATCH_BUDGET_MS} ms on one value, or ${EVALUATION_BUDGET_MS} ms across a rule's values) — simplify it: avoid repeats that overlap, such as \`.*.*\`, and anchor it with ^`;
+const TOO_LONG_MESSAGE = `operator 'matches' cannot be checked against a value longer than ${MAX_MATCH_SUBJECT} characters, so it counts as violating`;
 
 /** Compiled `matches` patterns, keyed by source — `valueSatisfies` runs once per
  *  resolved value and recompiling for each was pure waste. */
@@ -584,12 +621,15 @@ export function validateSpec(spec: PolicyRuleSpec): string[] {
       else {
         const unsafe = rejectUnsafePattern(v);
         if (unsafe) errs.push(unsafe);
-        else if (
-          [spec.example_compliant, spec.example_violating].some(
-            (example) => typeof example === "string" && matchWithinBudget(v, example) === "slow",
-          )
-        )
-          errs.push(SLOW_PATTERN_MESSAGE);
+        else {
+          // one budget for both examples: a slow pattern costs one timeout per save, not two
+          const budget = newMatchBudget();
+          for (const example of [spec.example_compliant, spec.example_violating]) {
+            if (typeof example === "string" && !budget.slow) matchWithinBudget(v, example, budget);
+          }
+          if (budget.slow) errs.push(SLOW_PATTERN_MESSAGE);
+          if (budget.tooLong) errs.push(TOO_LONG_MESSAGE);
+        }
       }
       // No fixture value can be derived from an arbitrary pattern, so the author
       // supplies both sides — otherwise the vacuity check would be guesswork.
@@ -655,6 +695,10 @@ export function resolvePath(
  *  Rego's comparison operators order ACROSS types (`"5" >= 1` is true unguarded)
  *  and the emitted policy mirrors this function. */
 export function valueSatisfies(spec: PolicyRuleSpec, value: unknown): boolean {
+  return satisfiesWithin(spec, value, newMatchBudget());
+}
+
+function satisfiesWithin(spec: PolicyRuleSpec, value: unknown, budget: MatchBudget): boolean {
   const v = spec.value;
   switch (spec.operator) {
     case "equals":
@@ -677,11 +721,12 @@ export function valueSatisfies(spec: PolicyRuleSpec, value: unknown): boolean {
       return value === false;
     case "matches": {
       if (typeof value !== "string" || typeof v !== "string") return false;
-      // A pattern that failed the safety check, or ran out of its time budget, evaluates to
-      // "not satisfied", which for `matches` means VIOLATING — the rule fires and a human
-      // reads it. Treating it as satisfied would let an unsafe pattern pass everything,
-      // which is the vacuous rule this module refuses on principle.
-      return matchWithinBudget(v, value) === true;
+      // A pattern that failed the safety check, a value too long to test, or a test that ran
+      // out of its time budget evaluates to "not satisfied", which for `matches` means
+      // VIOLATING — the rule fires and a human reads it. Treating it as satisfied would let
+      // an unsafe pattern, or a compliant prefix, pass everything: the vacuous rule this
+      // module refuses on principle.
+      return matchWithinBudget(v, value, budget);
     }
     case "gte":
       return typeof value === "number" && typeof v === "number" && value >= v;
@@ -693,6 +738,11 @@ export function valueSatisfies(spec: PolicyRuleSpec, value: unknown): boolean {
         return Object.keys(value as object).length > 0;
       return false;
   }
+}
+
+/** A failing value goes into the reason as written, so a value of any length would otherwise be copied into it. */
+function clipForReason(text: string): string {
+  return text.length > 200 ? `${text.slice(0, 200)}…` : text;
 }
 
 type SpecVerdict = { violates: boolean; reason: string };
@@ -714,9 +764,10 @@ export function evaluateSpec(spec: PolicyRuleSpec, values: unknown): SpecVerdict
           reason: `${spec.attribute} is absent and when_absent=compliant`,
         };
   }
-  const bad = resolved.filter((v) => !valueSatisfies(spec, v));
-  if (bad.length > 0 && spec.operator === "matches" && slowPatterns.has(spec.value as string))
-    return { violates: true, reason: SLOW_PATTERN_MESSAGE };
+  const budget = newMatchBudget();
+  const bad = resolved.filter((v) => !satisfiesWithin(spec, v, budget));
+  if (bad.length > 0 && budget.slow) return { violates: true, reason: SLOW_PATTERN_MESSAGE };
+  if (bad.length > 0 && budget.tooLong) return { violates: true, reason: TOO_LONG_MESSAGE };
   if (bad.length === 0)
     return {
       violates: false,
@@ -725,7 +776,7 @@ export function evaluateSpec(spec: PolicyRuleSpec, values: unknown): SpecVerdict
   return {
     violates: true,
     reason: `${bad.length} of ${resolved.length} value(s) fail ${spec.operator}: ${bad
-      .map((v) => JSON.stringify(v))
+      .map((v) => clipForReason(JSON.stringify(v)))
       .join(", ")}`,
   };
 }
