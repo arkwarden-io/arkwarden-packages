@@ -108,6 +108,13 @@ each package's own `LICENSE`: `attest`, `ci`, `core`, `crosswalk`, `models`, `po
 Arkwarden MCP server depend on, and an AGPL package's own dependencies must be AGPL too, so the
 dependency chain is covered end to end.
 
+The tarballs contain compiled first-party code only (`dist/`, `README.md`, `LICENSE`); no third-party
+code is bundled or vendored, so there is no third-party notices file to ship. Runtime dependencies are
+declared in `dependencies` and npm installs them with their own licence texts. `pnpm check:third-party`
+keeps that true: it fails if a package starts bundling dependencies or a runtime dependency carries a
+licence that is neither permissive nor AGPL-compatible, and it lists the dependencies with their licences.
+A package that bundles dependencies later needs its own `THIRD_PARTY_NOTICES.md` in its tarball.
+
 Anything else in this repository — workspace tooling, and any package added later without its own
 `LICENSE` — is proprietary: all rights reserved, with no licence granted to third parties.
 

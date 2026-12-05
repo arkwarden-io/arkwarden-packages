@@ -13,6 +13,7 @@
   "scripts": {
     "build": "pnpm -r --filter \"./packages/**\" run build",
     "check:packages": "node scripts/check-packages.ts",
+    "check:third-party": "node scripts/check-third-party.ts",
     "clean": "pnpm -r --filter \"./packages/**\" exec rm -rf dist *.tsbuildinfo",
     "format": "biome format --write .",
     "knip": "knip",
