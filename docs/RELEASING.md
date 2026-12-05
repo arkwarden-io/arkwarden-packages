@@ -30,6 +30,27 @@ release.
    triggers the Action repo's "Catalog drift" workflow so the model catalog gets
    its live-alias validation immediately.
 
+## Settings the release depends on (GitHub and npm, not in the repository)
+
+The `github.ref == 'refs/heads/main'` condition in `release.yml` is part of the file a
+branch author can edit, and `workflow_dispatch` runs the copy of the workflow on the
+chosen ref. It is not an authorization boundary. These settings are:
+
+- **Environment `npm`** (Settings > Environments): deployment branches and tags limited to
+  **Selected branches** with the single rule `main`, and at least one required reviewer
+  who is not the person who triggered the run. The environment is also what the npm
+  trusted publishers require, so a run that cannot enter it cannot publish.
+- **Ruleset on `main`**: pull request required, **Require review from Code Owners**
+  on (`.github/CODEOWNERS` assigns the workflows, `pnpm-workspace.yaml`, the lockfile
+  and this file), force pushes and deletion blocked. Branches that can edit
+  `.github/workflows` without review would otherwise be able to dispatch an edited
+  `release.yml`; the environment's branch rule is what stops that run.
+- **npm trusted publisher**, per package: organization, repository, workflow filename and
+  environment only. It carries no branch or tag claim, so the environment above is the
+  only thing that restricts the ref.
+
+Check them after any change to the repository's or the environment's settings.
+
 ## Breaking changes: one footer per commit
 
 release-please keeps only the **last** `BREAKING CHANGE:` footer of a commit, and it

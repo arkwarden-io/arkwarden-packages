@@ -95,3 +95,23 @@ describe("release.yml", () => {
     expect(body).toMatch(/sha256sum --check/);
   });
 });
+
+describe("CODEOWNERS", () => {
+  const owners = readFileSync(new URL("../.github/CODEOWNERS", import.meta.url), "utf8")
+    .split("\n")
+    .filter((line) => line.trim() !== "" && !line.trim().startsWith("#"))
+    .map((line) => line.trim().split(/\s+/));
+
+  // The `ref == main` guard in release.yml lives in a file a branch author can edit, so the
+  // npm environment's branch policy is the real gate; a change to the workflow itself has to
+  // be reviewed by a person who can tell the two apart.
+  it.each([
+    "/.github/workflows/",
+    "/docs/RELEASING.md",
+    "/pnpm-workspace.yaml",
+    "/release-please-config.json",
+  ])("assigns an owner to %s", (path) => {
+    const entry = owners.find(([pattern]) => pattern === path);
+    expect(entry?.slice(1).length ?? 0).toBeGreaterThan(0);
+  });
+});

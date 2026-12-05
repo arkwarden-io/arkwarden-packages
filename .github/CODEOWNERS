@@ -1,0 +1,18 @@
+# Code owners for arkwarden-packages. Owners are requested for review on any PR that
+# touches a matching path, and with "Require review from Code Owners" on the main
+# branch ruleset their approval is needed before merge.
+#
+# Last match wins, so the specific entries below repeat the owner on purpose.
+
+*                              @IgnatG
+
+# The publish path. release.yml mints the npm OIDC token and its `ref == main` guard is
+# in a file a branch author can edit, so a change here must be reviewed by a person.
+/.github/workflows/            @IgnatG
+/.github/CODEOWNERS            @IgnatG
+/docs/RELEASING.md             @IgnatG
+# Decides which install scripts run and how young a dependency may be.
+/pnpm-workspace.yaml           @IgnatG
+/pnpm-lock.yaml                @IgnatG
+/release-please-config.json    @IgnatG
+/.release-please-manifest.json @IgnatG
