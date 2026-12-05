@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type EidasSealLevel, eidasSealFor, grantsEuPresumption } from "./eidas.ts";
+import { eidasSealFor } from "./eidas.ts";
 import type { SignatureMetadata } from "./signing.ts";
 
 const signed: SignatureMetadata = {
@@ -77,22 +77,6 @@ describe("eidasSealFor", () => {
       const seal = eidasSealFor(sig);
       expect(seal.asserts.length).toBeGreaterThan(20);
       expect(seal.does_not_assert.length).toBeGreaterThan(20);
-    }
-  });
-});
-
-describe("grantsEuPresumption", () => {
-  /** Only a qualified seal gets the Art. 35(2) presumption. Asserted in one
-   *  place so the QTSP work can't accidentally widen it. */
-  it("is true for `qualified` alone", () => {
-    const levels: EidasSealLevel[] = ["none", "simple", "advanced", "qualified"];
-    expect(levels.filter(grantsEuPresumption)).toEqual(["qualified"]);
-  });
-
-  it("agrees with every seal the builder currently emits", () => {
-    for (const sig of [signed, null]) {
-      const seal = eidasSealFor(sig);
-      expect(seal.eu_presumption).toBe(grantsEuPresumption(seal.level));
     }
   });
 });

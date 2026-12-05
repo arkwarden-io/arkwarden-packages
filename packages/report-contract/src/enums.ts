@@ -154,4 +154,3 @@ export type ConventionVerdict = (typeof CONVENTION_VERDICTS)[number];
  * informational only.
  */
 export const STANDARDS_BANDS = ["verified", "review-required", "advisory"] as const;
-export type StandardsBand = (typeof STANDARDS_BANDS)[number];

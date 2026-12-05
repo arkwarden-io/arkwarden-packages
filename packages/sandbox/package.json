@@ -35,11 +35,6 @@
         "import": "./dist/nativeFsDenies.js",
         "default": "./dist/nativeFsDenies.js"
       },
-      "./pathMatch": {
-        "types": "./dist/pathMatch.d.ts",
-        "import": "./dist/pathMatch.js",
-        "default": "./dist/pathMatch.js"
-      },
       "./pathSafety": {
         "types": "./dist/pathSafety.d.ts",
         "import": "./dist/pathSafety.js",
@@ -93,12 +88,6 @@
       "types": "./dist/nativeFsDenies.d.ts",
       "import": "./dist/nativeFsDenies.js",
       "default": "./dist/nativeFsDenies.js"
-    },
-    "./pathMatch": {
-      "@arkwarden/source": "./src/pathMatch.ts",
-      "types": "./dist/pathMatch.d.ts",
-      "import": "./dist/pathMatch.js",
-      "default": "./dist/pathMatch.js"
     },
     "./pathSafety": {
       "@arkwarden/source": "./src/pathSafety.ts",
