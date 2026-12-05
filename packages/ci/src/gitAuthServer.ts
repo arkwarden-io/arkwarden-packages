@@ -204,15 +204,16 @@ export async function startGitAuthServer(
     // it early and start a second, innocent-looking URL. The URL must then be exactly
     // https://[userinfo@]host[:port] with a plain host name (no path, which git only prints with useHttpPath, and no
     // "/" or "@" before the host that an old git, which does not percent-encode the username,
-    // would let a crafted username smuggle in, and no backslash, which the URL parser reads as
-    // a slash) and is parsed by the URL parser, which also
+    // would let a crafted username smuggle in, no backslash, which the URL parser reads as
+    // a slash, and no "#" or "?", which the URL parser reads as the end of the authority, so
+    // "github.com#x@evil.test" would parse as host github.com while git dials evil.test) and is parsed by the URL parser, which also
     // normalizes the port and the case.
     const content = [
       `#!/usr/bin/env node`,
       `var a=process.argv[2]||"";`,
       `var H=${JSON.stringify(host)};`,
       `var ok=false;`,
-      `var m=/^(?:Username|Password) for '(https:\\/\\/(?:[^@\\/\\\\\\s]*@)?[A-Za-z0-9.:\\[\\]-]+)': ?$/i.exec(a);`,
+      `var m=/^(?:Username|Password) for '(https:\\/\\/(?:[^@#?\\/\\\\\\s]*@)?[A-Za-z0-9.:\\[\\]-]+)': ?$/i.exec(a);`,
       `if(m){try{ok=new URL(m[1]).host===H}catch(e){}}`,
       `if(!ok){`,
       `process.stderr.write("askpass: refusing credentials for a prompt that is not https://"+H+"\\n");process.exit(1)}`,
