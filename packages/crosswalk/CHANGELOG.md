@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/arkwarden-io/arkwarden-packages/compare/crosswalk-v0.2.0...crosswalk-v0.2.1) (2026-12-05)
+
+
+### Documentation
+
+* rewrite the package READMEs ([#8](https://github.com/arkwarden-io/arkwarden-packages/issues/8)) ([7c0431b](https://github.com/arkwarden-io/arkwarden-packages/commit/7c0431bc6bc9d338df08daf3764fd4d92b0c7512f6ca768053d839cf4b52e7f1))
+
 ## [0.2.0](https://github.com/arkwarden-io/arkwarden-packages/compare/crosswalk-v0.1.0...crosswalk-v0.2.0) (2026-12-04)
 
 
