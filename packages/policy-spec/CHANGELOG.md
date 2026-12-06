@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.2](https://github.com/arkwarden-io/arkwarden-packages/compare/policy-spec-v0.2.1...policy-spec-v0.2.2) (2026-12-06)
+
+
+### Bug Fixes
+
+* linear runner-command neutralising, remembered slow matches, Dependabot docs ([#28](https://github.com/arkwarden-io/arkwarden-packages/issues/28)) ([a1c33b4](https://github.com/arkwarden-io/arkwarden-packages/commit/a1c33b496888b85e67b55ecaf5df05f6866e6e660e07c5e236da2d80072ab967))
+
 ## [0.2.1](https://github.com/arkwarden-io/arkwarden-packages/compare/policy-spec-v0.2.0...policy-spec-v0.2.1) (2026-12-05)
 
 

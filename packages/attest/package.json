@@ -1,6 +1,6 @@
 {
   "name": "@arkwarden/attest",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Attestation primitives: detached Ed25519 signing, Sigstore keyless opt-in gates, toolchain integrity gating, and the offline verifier core.",
   "license": "AGPL-3.0-or-later",
   "author": "Gabriel Ignat",
