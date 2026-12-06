@@ -1,0 +1,56 @@
+# Dependency updates for the workspace's npm dependencies and the workflows'
+# actions. Security updates are not held back by the cooldown.
+version: 2
+
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/London
+    open-pull-requests-limit: 10
+    # Conventional Commits, because `pr-title.yml` gates the PR TITLE and
+    # Dependabot's prefix becomes that title. `prefix` + `include: scope` yields
+    # `build(deps): ...` / `build(deps-dev): ...`, which lands in release-please's
+    # "Build & Dependencies" changelog section.
+    commit-message:
+      prefix: "build"
+      include: "scope"
+    # Supply-chain quarantine: a freshly published version is the window in which
+    # a compromised or hijacked release is still undetected. Majors wait longest
+    # because they get the least review attention per line changed. zizmor's
+    # `dependabot-cooldown` audit requires at least 7 days.
+    cooldown:
+      default-days: 7
+      semver-major-days: 30
+      semver-minor-days: 14
+      semver-patch-days: 7
+    groups:
+      # Minor/patch for everything else lands as one PR.
+      npm-minor-patch:
+        patterns: ["*"]
+        # typescript is pinned exactly and bumped by hand.
+        exclude-patterns:
+          - typescript
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/London
+    # `ci(deps): ...`, routed to the CI changelog section.
+    commit-message:
+      prefix: "ci"
+      include: "scope"
+    # Actions are pinned to SHAs, so a bump rewrites the pin, which is exactly the
+    # mechanism a hijacked action release would ride in on.
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns: ["*"]
