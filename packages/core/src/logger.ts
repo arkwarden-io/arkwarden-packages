@@ -72,9 +72,16 @@ const SEPARATORS = String.fromCharCode(0x1c, 0x1d, 0x1e, 0x1f);
  * The runner reads the step's output streams for them, so text from a checkout that reaches
  * the log could forge an annotation, add a mask, stop command processing or set an output.
  * `\r`, `\u2028` and `\u2029` end a line for the runner as `\n` does, and `^` with `m`
- * knows them all.
+ * knows them all. The leading run is therefore horizontal whitespace only: `\s` also matches
+ * those line breaks, so a run of blank lines was rescanned from every line start (quadratic
+ * on text a checkout controls). Each line is now scanned once.
  */
-const RUNNER_COMMAND_AT_LINE_START = new RegExp(`^([\\s\\u0085${SEPARATORS}]*)(?=::|##\\[)`, "gmu");
+const HORIZONTAL_SPACE =
+  "\\t\\v\\f \\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000\\ufeff\\u0085";
+const RUNNER_COMMAND_AT_LINE_START = new RegExp(
+  `^([${HORIZONTAL_SPACE}${SEPARATORS}]*)(?=::|##\\[)`,
+  "gmu",
+);
 const RUNNER_COMMAND_ANYWHERE = /(##)(?=vso\[)/giu;
 
 /**

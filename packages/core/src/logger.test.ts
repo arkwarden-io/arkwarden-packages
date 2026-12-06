@@ -179,6 +179,28 @@ describe("neutraliseRunnerCommands", () => {
     const once = neutraliseRunnerCommands("\u0085::stop-commands::t\n  ::error::e");
     expect(neutraliseRunnerCommands(once)).toBe(once);
   });
+
+  it.each([
+    ["LF", "\n"],
+    ["CR", "\r"],
+    ["CRLF", "\r\n"],
+    ["LS", " "],
+    ["PS", " "],
+  ])("defuses a command after indentation following a %s line break", (_name, eol) => {
+    const out = neutraliseRunnerCommands(`before${eol}  \t::error::e${eol}${eol} ##[warning]w`);
+    expect(out).toContain(`${eol}  \t​::error::e`);
+    expect(out).toContain(`${eol} ​##[warning]w`);
+  });
+
+  it("scans a long run of blank lines in linear time", () => {
+    for (const eol of ["\n", "\r\n", "\r", "\n \n\t"]) {
+      const started = performance.now();
+      // blank lines that never reach a command are what a backtracking scan rescans from each line start
+      const out = neutraliseRunnerCommands(`${eol.repeat(200_000)}x`);
+      expect(performance.now() - started).toBeLessThan(100);
+      expect(out.length).toBe(eol.length * 200_000 + 1);
+    }
+  });
 });
 
 describe("log defuses runner commands for whatever logger is installed", () => {
