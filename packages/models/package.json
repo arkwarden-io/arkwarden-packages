@@ -1,6 +1,6 @@
 {
   "name": "@arkwarden/models",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Model catalog (providers, aliases, slug and env-var resolution) plus client-side cost/token quotas and usage accounting.",
   "license": "AGPL-3.0-or-later",
   "author": "Gabriel Ignat",
