@@ -43,9 +43,12 @@ Never hand-edit `version` in a `package.json`, a `CHANGELOG.md`, or
 grouped release PR cuts the tags and `.github/workflows/release.yml` publishes each released
 package with the job's own `GITHUB_TOKEN`. No npm account is involved.
 
-Dependabot is off: there is no `.github/dependabot.yml`, and dependencies are bumped by hand,
-in one PR per batch. pnpm 11's 24h `minimumReleaseAge` in `pnpm-workspace.yaml` still applies to
-every install, so a freshly published version cannot be resolved until it has soaked for a day.
+Dependabot is on (`.github/dependabot.yml`, added in #23): every Monday it opens one grouped PR for
+npm minor and patch bumps and one for the pinned GitHub Actions, titled `build(deps): ...` and
+`ci(deps): ...` to satisfy `pr-title.yml`. A 7-day cooldown (14 for minors, 30 for majors) holds
+back fresh releases. Majors come as separate PRs; `typescript` is pinned exactly and bumped by hand. pnpm
+11's 24h `minimumReleaseAge` in `pnpm-workspace.yaml` also applies to every install, so a freshly
+published version cannot be resolved until it has soaked for a day.
 
 ## The guardrail boundary is security-critical
 
