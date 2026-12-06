@@ -444,6 +444,31 @@ describe("ReDoS refusal on `matches`", () => {
       expect(evaluateSpec(spec, nestValue(spec.attribute, "x")).violates).toBe(false);
     });
 
+    it("remembers a value that timed out, so repeating it costs no further timeout", () => {
+      const spec: PolicyRuleSpec = {
+        ...base,
+        attribute: "rules.algo",
+        operator: "matches",
+        value: "^.*.*.*.*x$",
+      };
+      const subject = "b".repeat(MAX_MATCH_SUBJECT);
+      const nested = { rules: [{ algo: subject }] };
+      const first = evaluateSpec(spec, nested);
+      expect(first.violates).toBe(true);
+      expect(first.reason).toContain("too slow to evaluate");
+
+      const started = performance.now();
+      for (let i = 0; i < 20; i++) {
+        const again = evaluateSpec(spec, nested);
+        expect(again.violates).toBe(true);
+        expect(again.reason).toContain("too slow to evaluate");
+      }
+      expect(performance.now() - started).toBeLessThan(50);
+
+      // only that value is remembered: a different one is still judged on its own
+      expect(valueSatisfies(spec, "x")).toBe(true);
+    });
+
     it("bounds the time one rule spends over a long list of slow values", () => {
       const spec: PolicyRuleSpec = {
         ...base,

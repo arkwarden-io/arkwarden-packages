@@ -507,7 +507,7 @@ function testWithinBudget(re: RegExp, subject: string, timeoutMs: number): boole
  * Whether `pattern` matches `value`. False for an unsafe pattern, and for a value past
  * {@link MAX_MATCH_SUBJECT} or one the budget ran out on, which are reported on `budget`: the
  * emitted policy matches the WHOLE value, so a verdict computed on a prefix would call a value
- * compliant that the policy flags. Nothing is remembered between calls — whether a pattern is
+ * compliant that the policy flags. Only a (pattern, value) pair that timed out is remembered — whether a pattern is
  * slow depends on the value, so a value that stalls one test must not condemn the pattern, or
  * the other values and tenants that share it.
  */
@@ -522,18 +522,40 @@ function matchWithinBudget(pattern: string, value: string, budget: MatchBudget):
     budget.slow = budget.exhausted = true;
     return false;
   }
-  const started = performance.now();
-  const outcome = testWithinBudget(
-    re,
-    value,
-    Math.min(MATCH_BUDGET_MS, Math.ceil(budget.remainingMs)),
-  );
-  budget.remainingMs -= performance.now() - started;
-  if (outcome === "slow") {
+  const memoKey = `${pattern}\u0000${value}`;
+  if (slowTests.has(memoKey)) {
     budget.slow = true;
     return false;
   }
+  const timeoutMs = Math.min(MATCH_BUDGET_MS, Math.ceil(budget.remainingMs));
+  const started = performance.now();
+  const outcome = testWithinBudget(re, value, timeoutMs);
+  budget.remainingMs -= performance.now() - started;
+  if (outcome === "slow") {
+    budget.slow = true;
+    // a test cut short by what was left of the evaluation's allowance says nothing about the
+    // value, so only one that used the whole per-value limit is remembered
+    if (timeoutMs === MATCH_BUDGET_MS) rememberSlow(memoKey);
+    return false;
+  }
   return outcome;
+}
+
+/**
+ * Pattern and value pairs that used the whole per-value limit, so a rule repeated over the same
+ * value (a list that repeats it, the next evaluation of the same manifest) costs one timeout and
+ * not one each. The pair is the key, never the pattern alone: slowness depends on the value, and
+ * a hostile value must not make the pattern violate for the values and tenants that share it.
+ */
+const slowTests = new Set<string>();
+const MAX_REMEMBERED_SLOW = 256;
+
+function rememberSlow(key: string): void {
+  if (slowTests.size >= MAX_REMEMBERED_SLOW) {
+    const oldest = slowTests.values().next().value;
+    if (oldest !== undefined) slowTests.delete(oldest);
+  }
+  slowTests.add(key);
 }
 
 const SLOW_PATTERN_MESSAGE = `operator 'matches' pattern is too slow to evaluate (over ${MATCH_BUDGET_MS} ms on one value, or ${EVALUATION_BUDGET_MS} ms across a rule's values) — simplify it: avoid repeats that overlap, such as \`.*.*\`, and anchor it with ^`;
