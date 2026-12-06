@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.2](https://github.com/arkwarden-io/arkwarden-packages/compare/models-v0.2.1...models-v0.2.2) (2026-12-06)
+
+
+### Features
+
+* **models:** resolve Claude Fable to 5.2 on Anthropic and OpenCode Zen ([#24](https://github.com/arkwarden-io/arkwarden-packages/issues/24)) ([e5c0455](https://github.com/arkwarden-io/arkwarden-packages/commit/e5c0455beff14a03c63f25fe0ce5669a4aa3dbe39603b0ea9652fc25c8ebfc8b))
+
 ## [0.2.1](https://github.com/arkwarden-io/arkwarden-packages/compare/models-v0.2.0...models-v0.2.1) (2026-12-05)
 
 
