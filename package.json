@@ -33,7 +33,7 @@
     "@arethetypeswrong/cli": "^0.18.5",
     "@biomejs/biome": "2.6.9",
     "@fast-check/vitest": "^0.5.0",
-    "@types/node": "^24.19.4",
+    "@types/node": "^26.6.6",
     "@vitest/coverage-v8": "^5.1.2",
     "fast-check": "^4.11.0",
     "knip": "^6.47.0",
