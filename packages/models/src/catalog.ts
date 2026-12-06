@@ -128,7 +128,7 @@ export const providers = {
       // other model — `opencode/claude-fable` below reaches it today.
       "claude-fable": {
         displayName: "Claude Fable",
-        resolve: "anthropic/claude-fable-5-1",
+        resolve: "anthropic/claude-fable-5-2",
         hidden: true,
         subagentModel: "claude-sonnet",
       },
@@ -316,7 +316,7 @@ export const providers = {
       // the Anthropic access grant `anthropic/claude-fable` still needs.
       "claude-fable": {
         displayName: "Claude Fable",
-        resolve: "opencode/claude-fable-5-1",
+        resolve: "opencode/claude-fable-5-2",
         subagentModel: "claude-sonnet",
       },
       // TEMPORARY fallback (`fallbackReviewBy` marks it so) — clear it ONLY when
