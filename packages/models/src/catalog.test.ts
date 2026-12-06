@@ -318,7 +318,7 @@ describe("resolveDisplayAlias", () => {
   it("serves an explicit Claude Fable request with Fable, never Opus", () => {
     // access-gated, not deprecated: hidden keeps it out of auto-select and the
     // pickers, and nothing may swap the model a run was asked for.
-    expect(resolveCliModel("anthropic/claude-fable")).toBe("anthropic/claude-fable-5-1");
+    expect(resolveCliModel("anthropic/claude-fable")).toBe("anthropic/claude-fable-5-2");
     const alias = resolveDisplayAlias("anthropic/claude-fable");
     expect(alias).toMatchObject({ slug: "anthropic/claude-fable", hidden: true });
     expect(alias?.fallback).toBeUndefined();
