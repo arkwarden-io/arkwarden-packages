@@ -1,6 +1,6 @@
 {
   "name": "@arkwarden/core",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Shared utilities: injectable logger, secret redaction, env filtering, retry, timers, time parsing.",
   "license": "AGPL-3.0-or-later",
   "author": "Gabriel Ignat",
