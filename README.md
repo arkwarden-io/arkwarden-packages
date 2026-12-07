@@ -58,3 +58,7 @@ Commits follow [Conventional Commits](https://www.conventionalcommits.org/), wit
 ## Licence
 
 Every package under `packages/` is licensed under the GNU Affero General Public License, version 3 or later (AGPL-3.0-or-later). Each package directory contains its own `LICENSE` file, and the [repository LICENSE](LICENSE) explains how the terms apply across the repository.
+
+## Trade marks
+
+ArkWarden™ is a trade mark of ArkWarden Ltd. Terraform is a trademark of HashiCorp, Inc. GitHub is a trademark of GitHub, Inc. Other names are trademarks of their owners. ArkWarden is not affiliated with, endorsed by or sponsored by any of them; their names are used only to say what the software works with.
