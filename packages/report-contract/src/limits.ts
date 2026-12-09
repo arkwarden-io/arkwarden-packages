@@ -79,6 +79,8 @@ export const WIRE_LIMITS = Object.freeze({
   ce_score_max: 100,
   run_external_id: 64,
   run_trigger: 64,
+  /** the AI model the run resolved. */
+  run_model: 128,
   /** the engine crosswalk revision stamped on the run. */
   crosswalk_version: 64,
   /** `run.pr_number` is 1 to this. */
@@ -140,6 +142,7 @@ export const WIRE_FIELD_LIMITS = Object.freeze({
   run: {
     external_run_id: "run_external_id",
     trigger: "run_trigger",
+    model: "run_model",
     engine_crosswalk_version: "crosswalk_version",
   },
   finding: {
