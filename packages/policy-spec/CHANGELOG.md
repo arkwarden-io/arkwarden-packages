@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.2.3](https://github.com/arkwarden-io/arkwarden-packages/compare/policy-spec-v0.2.2...policy-spec-v0.2.3) (2026-12-09)
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @arkwarden/report-contract bumped to 0.2.2
+
 ## [0.2.2](https://github.com/arkwarden-io/arkwarden-packages/compare/policy-spec-v0.2.1...policy-spec-v0.2.2) (2026-12-06)
 
 
