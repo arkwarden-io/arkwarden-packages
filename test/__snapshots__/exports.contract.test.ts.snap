@@ -63,6 +63,7 @@ exports[`published export surface > @arkwarden/ci/diffCoverage 1`] = `
   "createDiffCoverageState",
   "getDiffCoverageBreakdown",
   "parseDiffTocEntries",
+  "recordDiffReadFromToolResult",
   "recordDiffReadFromToolUse",
   "renderDiffCoverageBreakdown",
 ]
