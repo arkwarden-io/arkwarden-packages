@@ -7,6 +7,7 @@ import {
   DEFAULT_READ_LIMIT,
   getDiffCoverageBreakdown,
   parseDiffTocEntries,
+  recordDiffReadFromToolResult,
   recordDiffReadFromToolUse,
   renderDiffCoverageBreakdown,
 } from "./diffCoverage.ts";
@@ -533,5 +534,163 @@ describe("a read with no limit", () => {
     const state = createDiffCoverageState({ diffPath, totalLines: 30, toc });
     recordDiffReadFromToolUse({ state, toolName: "Read", input: { path: diffPath }, cwd: "/" });
     expect(getDiffCoverageBreakdown({ state }).unreadLines).toBe(0);
+  });
+});
+
+describe("shell reads credited from their output", () => {
+  const row = (n: number) =>
+    `| ${String(n).padStart(3)} | ${String(n).padStart(3)} |   | const value${n} = compute(${n});`;
+  const fileLines = Array.from({ length: 40 }, (_, i) => row(i + 1));
+  const content = ["## Files (1)", "- a.ts → lines 4-43", "", ...fileLines, ""].join("\n");
+  const total = countLines({ content });
+  const newState = () =>
+    createDiffCoverageState({ diffPath, totalLines: total, toc: "- a.ts → lines 4-43\n", content });
+  const read = (state: ReturnType<typeof newState>, command: string, output: string) =>
+    recordDiffReadFromToolResult({
+      state,
+      toolName: "shell",
+      input: { command },
+      output,
+      cwd: "/work",
+    });
+  const covered = (state: ReturnType<typeof newState>) =>
+    getDiffCoverageBreakdown({ state }).coveredRanges;
+  // diff line n of the file body is file line n + 3
+  const slice = (from: number, to: number) => fileLines.slice(from - 1, to).join("\n");
+
+  it("credits the lines a plain sed range printed", () => {
+    const state = newState();
+    expect(read(state, `sed -n '4,10p' ${diffPath}`, slice(1, 7))).toBe(true);
+    expect(covered(state)).toEqual([{ startLine: 4, endLine: 10 }]);
+  });
+
+  it("credits output whose line-number gutter was kept", () => {
+    const state = newState();
+    const gutter = slice(1, 5)
+      .split("\n")
+      .map((line, i) => `${String(i + 1).padStart(6)}\t${line}`)
+      .join("\n");
+    expect(read(state, `cat -n ${diffPath} | head -5`, gutter)).toBe(true);
+    expect(covered(state)).toEqual([{ startLine: 4, endLine: 8 }]);
+  });
+
+  it("credits grep -n style gutters", () => {
+    const state = newState();
+    const gutter = slice(1, 4)
+      .split("\n")
+      .map((line, i) => `${i + 4}:${line}`)
+      .join("\n");
+    expect(read(state, `grep -n '' ${diffPath}`, gutter)).toBe(true);
+    expect(covered(state)).toEqual([{ startLine: 4, endLine: 7 }]);
+  });
+
+  it("credits output with squeezed or trimmed whitespace", () => {
+    const state = newState();
+    const squeezed = slice(10, 15).replace(/ +/g, " ");
+    expect(read(state, `cat ${diffPath} | tr -s ' '`, squeezed)).toBe(true);
+    expect(covered(state)).toEqual([{ startLine: 13, endLine: 18 }]);
+
+    const trimmed = slice(20, 24)
+      .split("\n")
+      .map((line) => line.trim())
+      .join("\n");
+    expect(read(state, `sed -E 's/^ +//' ${diffPath}`, trimmed)).toBe(true);
+    expect(covered(state)).toEqual([
+      { startLine: 13, endLine: 18 },
+      { startLine: 23, endLine: 27 },
+    ]);
+  });
+
+  it("counts a diff named through a glob that matches it, not one that does not", () => {
+    const state = newState();
+    expect(read(state, `cat /tmp/pr-?.diff`, slice(1, 4))).toBe(true);
+    expect(read(state, `cat /tmp/pr-*.diff | tr -s ' '`, slice(11, 14))).toBe(true);
+    expect(read(state, `cat /tmp/{pr-1,other}.diff`, slice(21, 24))).toBe(true);
+    expect(read(state, `cat /tmp/other-*.diff`, slice(31, 34))).toBe(false);
+    expect(read(state, `cat /var/*/pr-1.diff`, slice(35, 38))).toBe(false);
+    expect(covered(state)).toEqual([
+      { startLine: 4, endLine: 7 },
+      { startLine: 14, endLine: 17 },
+      { startLine: 24, endLine: 27 },
+    ]);
+  });
+
+  it("counts a read of a cp copy of the diff, and credits repeated blocks wherever they sit", () => {
+    const repeated = Array.from(
+      { length: 4 },
+      () => "| 100 | 100 |   | return render(template, context);",
+    );
+    const lines = [
+      "## Files (1)",
+      "- a.ts → lines 4-15",
+      "",
+      ...repeated,
+      "| 1 | 1 | + | middle line one here",
+      ...repeated,
+      "",
+    ];
+    const text = lines.join("\n");
+    const state = createDiffCoverageState({
+      diffPath,
+      totalLines: countLines({ content: text }),
+      toc: "- a.ts → lines 4-15\n",
+      content: text,
+    });
+    expect(read(state, `cp ${diffPath} /work/copy.diff`, "")).toBe(false);
+    expect(state.aliasPaths).toEqual(["/work/copy.diff"]);
+    expect(read(state, "cat copy.diff", repeated.slice(0, 3).join("\n"))).toBe(true);
+    // the same text sits at lines 4-7 and 9-12; both copies were shown
+    expect(covered(state)).toEqual([
+      { startLine: 4, endLine: 7 },
+      { startLine: 9, endLine: 12 },
+    ]);
+  });
+
+  it("copies into a directory keep the file name", () => {
+    const state = newState();
+    read(state, `cp ${diffPath} /work/scratch/`, "");
+    expect(state.aliasPaths).toEqual(["/work/scratch/pr-1.diff"]);
+  });
+
+  it("ignores output that is not the diff, calls that do not name it, and generic runs", () => {
+    const state = newState();
+    expect(read(state, `cat ${diffPath}`, "nothing relevant\nat all\nhere")).toBe(false);
+    expect(read(state, "git diff", slice(1, 8))).toBe(false);
+    expect(read(state, `echo ${diffPath}`, "}\n}\n}")).toBe(false);
+    expect(
+      recordDiffReadFromToolResult({
+        state,
+        toolName: "Read",
+        input: { command: `cat ${diffPath}` },
+        output: slice(1, 8),
+        cwd: "/work",
+      }),
+    ).toBe(false);
+    expect(
+      recordDiffReadFromToolResult({
+        state: createDiffCoverageState({ diffPath, totalLines: total, toc }),
+        toolName: "shell",
+        input: { command: `cat ${diffPath}` },
+        output: slice(1, 8),
+        cwd: "/work",
+      }),
+    ).toBe(false);
+    expect(covered(state)).toEqual([]);
+  });
+
+  it("does not credit a line out of order or a run broken by other text", () => {
+    const state = newState();
+    const shuffled = [fileLines[4], fileLines[2], fileLines[9]].join("\n");
+    expect(read(state, `cat ${diffPath}`, shuffled)).toBe(false);
+    expect(covered(state)).toEqual([]);
+  });
+
+  it("accepts namespaced and Bash tool names and nested inputs", () => {
+    const state = newState();
+    const run = (toolName: string, input: unknown) =>
+      recordDiffReadFromToolResult({ state, toolName, input, output: slice(1, 4), cwd: "/work" });
+    expect(run("Bash", { command: `cat ${diffPath}` })).toBe(true);
+    expect(run("arkwarden__shell", { args: { cmd: `cat ${diffPath}` } })).toBe(true);
+    expect(run("bash", { command: 5 })).toBe(false);
   });
 });

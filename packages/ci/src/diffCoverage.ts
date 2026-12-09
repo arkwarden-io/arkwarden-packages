@@ -1,4 +1,4 @@
-import { isAbsolute, normalize, resolve } from "node:path";
+import { basename, isAbsolute, normalize, resolve } from "node:path";
 
 /** Lines a read returns when the call names no `limit`, for both agent read tools. */
 export const DEFAULT_READ_LIMIT = 2000;
@@ -41,6 +41,10 @@ export type DiffCoverageState = {
   coveredRanges: DiffLineRange[];
   coveragePreflightRan: boolean;
   lastBreakdown?: string | undefined;
+  /** the diff file's lines; with them, shell reads are credited from their output */
+  diffLines?: string[] | undefined;
+  /** absolute paths of `cp` copies of the diff file, read like the diff file itself */
+  aliasPaths?: string[] | undefined;
 };
 
 type ReadTarget = {
@@ -81,6 +85,8 @@ export function createDiffCoverageState(params: {
   diffPath: string;
   totalLines: number;
   toc: string;
+  /** the diff file's text; pass it to credit shell reads through `recordDiffReadFromToolResult` */
+  content?: string | undefined;
   previous?: DiffCoverageState | undefined;
 }): DiffCoverageState {
   return {
@@ -88,6 +94,7 @@ export function createDiffCoverageState(params: {
     totalLines: params.totalLines,
     tocEntries: parseDiffTocEntries({ toc: params.toc }),
     coveredRanges: [],
+    diffLines: params.content === undefined ? undefined : params.content.split("\n"),
     // carry forward across checkout_pr refreshes so the nudge stays "once per
     // review session". coveredRanges are intentionally not carried because
     // line numbers are tied to the previous diff's content.
@@ -432,4 +439,237 @@ function readNumber(params: { value: unknown }): number | undefined {
     if (Number.isFinite(parsed)) return parsed;
   }
   return undefined;
+}
+
+// -- shell reads, matched on what the call printed ------------------------------------------
+//
+// A shell read has no offset/limit to trust: the output is capped, filtered and reformatted
+// on the way back (`cat -n` gutters, `tr -s` or `sed -E` squeezing, `head`/`tail`), so the
+// call's own text is the only evidence of which lines the agent saw. A call counts when it
+// names the diff file (literally, through a glob that matches it, or through a `cp` copy of it)
+// and its output contains a run of lines that match consecutive lines of the diff once
+// whitespace and any line-number gutter are ignored.
+
+/** Fewest consecutive matching lines that count as a read, unless the output is shorter. */
+const MIN_MATCH_RUN = 3;
+/** A run shorter than this many non-space characters is too generic (`}`, `)`) to count. */
+const MIN_MATCH_CHARS = 8;
+/** Copies of the diff file tracked per review. */
+const MAX_ALIAS_PATHS = 20;
+
+type DiffLineIndex = {
+  /** non-blank diff lines in file order, by 1-based line number */
+  entries: { line: number; key: string }[];
+  /** squeezed line text to its positions in `entries` */
+  byKey: Map<string, number[]>;
+};
+
+const diffLineIndexes = new WeakMap<DiffCoverageState, DiffLineIndex>();
+
+/**
+ * Record the lines of the diff file that a shell call printed, from the call's own output.
+ * Returns true when it credited at least one line. Needs the diff content on the state (see
+ * `createDiffCoverageState`); without it, nothing is credited. A `cp` of the diff file is
+ * remembered so that a later read of the copy counts too.
+ */
+export function recordDiffReadFromToolResult(params: {
+  state: DiffCoverageState | undefined;
+  toolName: string;
+  input: unknown;
+  output: unknown;
+  cwd: string;
+}): boolean {
+  const state = params.state;
+  if (!state?.diffLines) return false;
+  if (!isShellTool(params.toolName)) return false;
+  const command = extractShellCommand({ input: params.input });
+  if (!command) return false;
+
+  const diffPaths = [normalize(state.diffPath), ...(state.aliasPaths ?? [])];
+  const stages = splitShellStages({ command });
+  noteCopiesOfDiff({ state, stages, diffPaths, cwd: params.cwd });
+
+  const named = stages.some((stage) =>
+    stage.some((token) => namesDiffFile({ token, diffPaths, cwd: params.cwd })),
+  );
+  if (!named || typeof params.output !== "string") return false;
+
+  const ranges = matchOutputToDiff({ state, output: params.output });
+  if (ranges.length === 0) return false;
+  for (const range of ranges) {
+    state.coveredRanges = mergeRanges({ ranges: state.coveredRanges, nextRange: range });
+  }
+  return true;
+}
+
+function isShellTool(toolName: string): boolean {
+  const lower = toolName.toLowerCase();
+  return /(^|[^a-z])(bash|shell)$/.test(lower);
+}
+
+function extractShellCommand(params: { input: unknown }): string | undefined {
+  const record = asRecord(params.input);
+  if (!record) return undefined;
+  const direct = readString({ value: record.command }) ?? readString({ value: record.cmd });
+  if (direct) return direct;
+  for (const candidate of [record.args, record.params, record.input]) {
+    const nested = asRecord(candidate);
+    const value = nested
+      ? (readString({ value: nested.command }) ?? readString({ value: nested.cmd }))
+      : undefined;
+    if (value) return value;
+  }
+  return undefined;
+}
+
+/** The words of each command in a pipeline or `&&`/`;` chain, quotes removed. */
+function splitShellStages(params: { command: string }): string[][] {
+  const stages: string[][] = [];
+  for (const part of params.command.split(/\|\|?|&&?|;|\n/)) {
+    const tokens = (part.match(/"[^"]*"|'[^']*'|[^\s<>()]+/g) ?? []).map((token) =>
+      token.replace(/^(["'])(.*)\1$/, "$2"),
+    );
+    if (tokens.length > 0) stages.push(tokens);
+  }
+  return stages;
+}
+
+function namesDiffFile(params: { token: string; diffPaths: string[]; cwd: string }): boolean {
+  const token = params.token;
+  if (token.startsWith("-") || token.includes("$") || token.includes("`")) return false;
+  const resolved = normalizePath({ path: token, cwd: params.cwd });
+  if (params.diffPaths.includes(resolved)) return true;
+  if (!/[*?[{]/.test(token)) return false;
+  const pattern = globToRegExp({ glob: resolved });
+  return params.diffPaths.some((path) => pattern.test(path));
+}
+
+function noteCopiesOfDiff(params: {
+  state: DiffCoverageState;
+  stages: string[][];
+  diffPaths: string[];
+  cwd: string;
+}): void {
+  for (const stage of params.stages) {
+    if (stage[0] !== "cp") continue;
+    const operands = stage.slice(1).filter((token) => !token.startsWith("-"));
+    if (operands.length !== 2) continue;
+    const [source, dest] = operands as [string, string];
+    if (!namesDiffFile({ token: source, diffPaths: params.diffPaths, cwd: params.cwd })) continue;
+    if (/[*?[{$`~]/.test(dest)) continue;
+    let target = normalizePath({ path: dest, cwd: params.cwd });
+    if (dest.endsWith("/")) target = normalize(`${target}/${basename(params.state.diffPath)}`);
+    const aliases = params.state.aliasPaths ?? [];
+    if (aliases.length >= MAX_ALIAS_PATHS || aliases.includes(target)) continue;
+    params.state.aliasPaths = [...aliases, target];
+  }
+}
+
+/** `*` and `?` stay within one path segment; `{a,b}` and `[...]` behave as in a shell. */
+function globToRegExp(params: { glob: string }): RegExp {
+  let source = "";
+  let braceDepth = 0;
+  const glob = params.glob;
+  for (let i = 0; i < glob.length; i++) {
+    const char = glob[i]!;
+    if (char === "*") {
+      while (glob[i + 1] === "*") i++;
+      source += "[^/]*";
+    } else if (char === "?") source += "[^/]";
+    else if (char === "[") {
+      const close = glob.indexOf("]", i + 2);
+      if (close === -1) source += "\\[";
+      else {
+        const body = glob
+          .slice(i + 1, close)
+          .replace(/^!/, "^")
+          .replace(/\\/g, "\\\\");
+        source += `[${body}]`;
+        i = close;
+      }
+    } else if (char === "{") {
+      braceDepth++;
+      source += "(?:";
+    } else if (char === "}" && braceDepth > 0) {
+      braceDepth--;
+      source += ")";
+    } else if (char === "," && braceDepth > 0) source += "|";
+    else source += char.replace(/[\\^$.|+()\]]/g, "\\$&");
+  }
+  source += ")".repeat(braceDepth);
+  return new RegExp(`^${source}$`);
+}
+
+/** Text with every run of whitespace gone: `tr -s`, `sed -E` trimming and indent changes agree. */
+function lineKey(line: string): string {
+  return line.replace(/\s+/g, "");
+}
+
+/** `cat -n`, `grep -n` and read-tool line-number prefixes; diff lines never start with a digit. */
+function stripGutter(line: string): string {
+  return line.replace(/^\s*\d+[:\t→ ]/, "");
+}
+
+function getDiffLineIndex(params: { state: DiffCoverageState }): DiffLineIndex {
+  const cached = diffLineIndexes.get(params.state);
+  if (cached) return cached;
+  const entries: DiffLineIndex["entries"] = [];
+  const byKey = new Map<string, number[]>();
+  for (const [index, line] of (params.state.diffLines ?? []).entries()) {
+    const key = lineKey(line);
+    if (key.length === 0) continue;
+    const position = entries.length;
+    entries.push({ line: index + 1, key });
+    const positions = byKey.get(key);
+    if (positions) positions.push(position);
+    else byKey.set(key, [position]);
+  }
+  const built = { entries, byKey };
+  diffLineIndexes.set(params.state, built);
+  return built;
+}
+
+/**
+ * Ranges of the diff whose lines appear, in order, in `output`. A run of identical text found
+ * in several places counts at each of them: the agent has seen that text.
+ */
+function matchOutputToDiff(params: { state: DiffCoverageState; output: string }): DiffLineRange[] {
+  const { entries, byKey } = getDiffLineIndex({ state: params.state });
+  const out: { raw: string; stripped: string }[] = [];
+  for (const line of params.output.split("\n")) {
+    const raw = lineKey(line);
+    if (raw.length === 0) continue;
+    out.push({ raw, stripped: lineKey(stripGutter(line)) });
+  }
+  const ranges: DiffLineRange[] = [];
+  const minRun = Math.min(MIN_MATCH_RUN, out.length);
+  let j = 0;
+  while (j < out.length) {
+    let longest = 0;
+    for (const field of ["raw", "stripped"] as const) {
+      const starts = byKey.get(out[j]![field]);
+      if (!starts) continue;
+      for (const start of starts) {
+        let length = 0;
+        let chars = 0;
+        while (
+          j + length < out.length &&
+          start + length < entries.length &&
+          (out[j + length]!.raw === entries[start + length]!.key ||
+            out[j + length]!.stripped === entries[start + length]!.key)
+        ) {
+          chars += entries[start + length]!.key.length;
+          length++;
+        }
+        if (length < minRun || chars < MIN_MATCH_CHARS) continue;
+        ranges.push({
+          startLine: entries[start]!.line,
+          endLine: entries[start + length - 1]!.line,
+        });
+        longest = Math.max(longest, length);
+      }
+    }
+    j += Math.max(1, longest);
+  }
+  return ranges;
 }
