@@ -1,6 +1,6 @@
 {
   "packages/attest": "0.2.2",
-  "packages/ci": "0.2.2",
+  "packages/ci": "0.2.3",
   "packages/core": "0.2.2",
   "packages/models": "0.2.2",
   "packages/report-contract": "0.2.1",

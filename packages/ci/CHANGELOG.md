@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.3](https://github.com/arkwarden-io/arkwarden-packages/compare/ci-v0.2.2...ci-v0.2.3) (2026-12-09)
+
+
+### Bug Fixes
+
+* **ci:** credit shell reads of the diff through globs, copies, kept gutters and squeezed whitespace ([#34](https://github.com/arkwarden-io/arkwarden-packages/issues/34)) ([29a0c68](https://github.com/arkwarden-io/arkwarden-packages/commit/29a0c689561d530b233ececc43522f195d6b9f2d347711d43479c3901f6cf665))
+
 ## [0.2.2](https://github.com/arkwarden-io/arkwarden-packages/compare/ci-v0.2.1...ci-v0.2.2) (2026-12-06)
 
 
