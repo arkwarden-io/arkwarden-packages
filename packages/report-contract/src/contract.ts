@@ -93,6 +93,7 @@ const WIRE_FIELDS = Object.freeze({
     "mode",
     "pr_number",
     "trigger",
+    "model",
     "status",
     "duration_ms",
     "engine_crosswalk_version",
