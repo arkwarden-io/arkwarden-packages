@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.2](https://github.com/arkwarden-io/arkwarden-packages/compare/report-contract-v0.2.1...report-contract-v0.2.2) (2026-12-09)
+
+
+### Features
+
+* **report-contract:** declare run.model, the AI model a run resolved ([#36](https://github.com/arkwarden-io/arkwarden-packages/issues/36)) ([66b2227](https://github.com/arkwarden-io/arkwarden-packages/commit/66b222775ddd8a92c323e27e52f4a8e1ccacd60440f8b869702ea7f1dc4f5af2))
+
 ## [0.2.1](https://github.com/arkwarden-io/arkwarden-packages/compare/report-contract-v0.2.0...report-contract-v0.2.1) (2026-12-05)
 
 
