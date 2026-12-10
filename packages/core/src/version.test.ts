@@ -7,6 +7,16 @@ describe("getDevDependencyVersion", () => {
     expect(getDevDependencyVersion(manifest, "typescript")).toBe("7.0.2");
   });
 
+  it("returns the canonical form of a version written with a prefix or padding", () => {
+    expect(getDevDependencyVersion({ devDependencies: { tsx: "v4.19.0" } }, "tsx")).toBe("4.19.0");
+    expect(getDevDependencyVersion({ devDependencies: { tsx: " 4.19.0 " } }, "tsx")).toBe("4.19.0");
+  });
+
+  it("rejects an entry that is not a string", () => {
+    const manifest = { devDependencies: { tsx: 5 } } as never;
+    expect(() => getDevDependencyVersion(manifest, "tsx")).toThrow(/must be a pinned version/);
+  });
+
   it("rejects a RANGE, not just a missing entry", () => {
     // the call sites provision a toolchain binary at this version; a range there
     // means "whatever the registry felt like today", which is the whole reason

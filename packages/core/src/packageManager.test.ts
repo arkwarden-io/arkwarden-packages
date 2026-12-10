@@ -78,6 +78,66 @@ describe("resolvePackageManagerSpec", () => {
     expect(warningMock).toHaveBeenCalledWith(expect.stringContaining("failed to parse"));
   });
 
+  it("returns null with a warning, never throws, for a package.json that is not an object", async () => {
+    for (const body of [null, 5, "pnpm", [], true]) {
+      warningMock.mockClear();
+      mockPackageJson(body);
+      await expect(resolvePackageManagerSpec("/repo"), JSON.stringify(body)).resolves.toBeNull();
+      expect(warningMock).toHaveBeenCalledWith(expect.stringContaining("not an object"));
+    }
+  });
+
+  it("returns null with a warning for a packageManager that is not a string", async () => {
+    for (const packageManager of [5, true, {}, ["pnpm@9.0.0"], null]) {
+      warningMock.mockClear();
+      mockPackageJson({ packageManager });
+      await expect(
+        resolvePackageManagerSpec("/repo"),
+        JSON.stringify(packageManager),
+      ).resolves.toBeNull();
+      if (packageManager !== null) {
+        expect(warningMock).toHaveBeenCalledWith(expect.stringContaining("not a string"));
+      }
+    }
+  });
+
+  it("returns null for a devEngines.packageManager whose name or version is not a string, and keeps a valid packageManager", async () => {
+    for (const field of [
+      { name: "pnpm", version: 9 },
+      { name: 7, version: "9.0.0" },
+      "pnpm",
+      5,
+      [],
+      { name: ["pnpm"], version: "9.0.0" },
+    ]) {
+      mockPackageJson({ devEngines: { packageManager: field } });
+      await expect(resolvePackageManagerSpec("/repo"), JSON.stringify(field)).resolves.toBeNull();
+      mockPackageJson({ devEngines: { packageManager: field }, packageManager: "pnpm@9.1.0" });
+      await expect(
+        resolvePackageManagerSpec("/repo"),
+        JSON.stringify(field),
+      ).resolves.toMatchObject({
+        name: "pnpm",
+        version: "9.1.0",
+      });
+    }
+    mockPackageJson({ devEngines: null });
+    await expect(resolvePackageManagerSpec("/repo")).resolves.toBeNull();
+  });
+
+  it("returns the canonical version for a `v`-prefixed or padded one", async () => {
+    mockPackageJson({ packageManager: "pnpm@v9.1.0" });
+    await expect(resolvePackageManagerSpec("/repo")).resolves.toMatchObject({
+      version: "9.1.0",
+      concrete: true,
+    });
+    mockPackageJson({ devEngines: { packageManager: { name: "pnpm", version: " v9.2.0 " } } });
+    await expect(resolvePackageManagerSpec("/repo")).resolves.toMatchObject({
+      version: "9.2.0",
+      concrete: true,
+    });
+  });
+
   it("describes a non-Error rejection instead of logging [object Object]", async () => {
     // Why this site now uses `errorMessage` rather than the inline
     // `err instanceof Error ? err.message : String(err)` it carried: `String()`
