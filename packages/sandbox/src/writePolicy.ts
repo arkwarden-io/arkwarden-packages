@@ -14,6 +14,7 @@
  * sharing a tmpdir must not fight over one name.
  */
 
+import { randomUUID } from "node:crypto";
 import { renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { errorMessage } from "@arkwarden/core/errors";
@@ -107,32 +108,63 @@ function warnOnUnsupportedGlobs(policy: WritePolicy): void {
  * Callers MUST therefore keep a fail-closed check downstream. This function
  * degrading to "no policy published" is only safe because something else still
  * refuses.
+ *
+ * One failure is not left to that: a restriction that could not be published while an earlier
+ * record is on disk. The earlier record may be the permissive "no mode" one, and leaving it in
+ * force would switch write-time enforcement off at exactly the moment a mode was chosen, which
+ * an agent that can pre-plant a path in a shared tmpdir could arrange. So the file is replaced
+ * with one the gates cannot parse, which they read as "refuse every write", until a later
+ * publish succeeds.
  */
 export function publishWritePolicy(params: PublishWritePolicyParams): void {
   // everything, including resolving the path, sits inside the try: this is
   // called from a hot path and must never be able to fail a run. A caller
   // without a usable tmpdir degrades to "no policy published", which the gates
   // read as "no restriction".
+  let restricts = false;
+  let target: string | undefined;
+  let staging: string | undefined;
   try {
     const policy = params.buildPolicy();
     if (policy) warnOnUnsupportedGlobs(policy);
-    const target = writePolicyPath(params.tmpdir, params.filename);
-    const staging = `${target}.${process.pid}.tmp`;
+    restricts = Boolean(policy);
+    target = writePolicyPath(params.tmpdir, params.filename);
+    // unguessable, so nothing can be planted at it ahead of time, and created exclusively
+    staging = `${target}.${process.pid}.${randomUUID()}.tmp`;
     // an absent `mode` is the "no restriction" signal the gates already handle,
     // so clearing is publishing a record with no mode rather than deleting the
     // file (which would race with a concurrent read).
-    // the staging name is predictable and the tmpdir can be the agent's, so clear whatever
-    // sits there (a link is removed, not followed) and create it exclusively
-    rmSync(staging, { force: true });
     writeFileSync(staging, JSON.stringify(policy ?? { mode: "" }), {
       encoding: "utf8",
       flag: "wx",
     });
     renameSync(staging, target);
   } catch (err) {
+    if (staging) rmSync(staging, { recursive: true, force: true });
+    if (restricts && target && refuseEveryWrite(target)) {
+      log.warning(
+        `could not publish the write policy — every native write is refused until one is published ` +
+          `(push-time guardrails still apply): ${errorMessage(err)}`,
+      );
+      return;
+    }
     log.warning(
       `could not publish the write policy — write-time path enforcement is disabled for this run ` +
         `(push-time guardrails still apply): ${errorMessage(err)}`,
     );
+  }
+}
+
+/**
+ * Replace the policy file with content the gates cannot parse, which they treat as an unusable
+ * policy and answer by refusing every write. Returns whether it is in place.
+ */
+function refuseEveryWrite(target: string): boolean {
+  try {
+    rmSync(target, { recursive: true, force: true });
+    writeFileSync(target, "unpublished", { encoding: "utf8", flag: "wx" });
+    return true;
+  } catch {
+    return false;
   }
 }

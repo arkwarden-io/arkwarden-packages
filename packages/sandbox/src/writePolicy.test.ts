@@ -1,4 +1,5 @@
 import {
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -79,6 +80,55 @@ describe("publishWritePolicy", () => {
     publishWritePolicy({ tmpdir: dir, filename: FILENAME, buildPolicy: () => policy });
     expect(readFileSync(victim, "utf8")).toBe("keep");
     expect(JSON.parse(readFileSync(writePolicyPath(dir, FILENAME), "utf8"))).toEqual(policy);
+  });
+
+  it("does not use a staging name anyone could plant ahead of time", () => {
+    publishWritePolicy({ tmpdir: dir, filename: FILENAME, buildPolicy: () => policy });
+    // a pid-named directory, as the old predictable name would have collided with
+    mkdirSync(`${writePolicyPath(dir, FILENAME)}.${process.pid}.tmp`);
+    publishWritePolicy({
+      tmpdir: dir,
+      filename: FILENAME,
+      buildPolicy: () => ({ ...policy, mode: "Fix" }),
+    });
+    expect(JSON.parse(readFileSync(writePolicyPath(dir, FILENAME), "utf8")).mode).toBe("Fix");
+  });
+
+  it("refuses every write, rather than leaving a permissive record in force, when a restriction cannot be published", () => {
+    // the earlier record is the permissive no-mode one
+    publishWritePolicy({ tmpdir: dir, filename: FILENAME, buildPolicy: () => null });
+    const target = writePolicyPath(dir, FILENAME);
+    expect(JSON.parse(readFileSync(target, "utf8"))).toEqual({ mode: "" });
+    // a policy that cannot be serialised fails the write after the build succeeded
+    const circular: Record<string, unknown> = {};
+    circular.self = circular;
+    publishWritePolicy({
+      tmpdir: dir,
+      filename: FILENAME,
+      buildPolicy: () => circular as unknown as WritePolicy,
+    });
+    expect(() => JSON.parse(readFileSync(target, "utf8"))).toThrow();
+    expect(warning).toHaveBeenCalledWith(
+      expect.stringContaining("every native write is refused until one is published"),
+    );
+    expect(readdirSync(dir)).toEqual([FILENAME]);
+    // and a later successful publish restores a usable policy
+    publishWritePolicy({ tmpdir: dir, filename: FILENAME, buildPolicy: () => policy });
+    expect(JSON.parse(readFileSync(target, "utf8"))).toEqual(policy);
+  });
+
+  it("does not turn a failed CLEAR into a refusal: the earlier, stricter record stays", () => {
+    publishWritePolicy({ tmpdir: dir, filename: FILENAME, buildPolicy: () => policy });
+    const target = writePolicyPath(dir, FILENAME);
+    rmSync(target);
+    mkdirSync(target); // a rename of a file onto a directory fails
+    expect(() =>
+      publishWritePolicy({ tmpdir: dir, filename: FILENAME, buildPolicy: () => null }),
+    ).not.toThrow();
+    expect(warning).toHaveBeenCalledWith(
+      expect.stringContaining("write-time path enforcement is disabled"),
+    );
+    expect(warning).not.toHaveBeenCalledWith(expect.stringContaining("every native write"));
   });
 
   // the load-bearing property of the thunk parameter: deriving the policy can
