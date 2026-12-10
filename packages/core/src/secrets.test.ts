@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   filterEnv,
   hasCredentialInValue,
+  isCredentialPointerName,
   isSensitiveEnvEntry,
   isSensitiveEnvName,
   resolveEnv,
@@ -401,5 +402,80 @@ describe("names and values the first two passes still missed", () => {
     ]) {
       expect(hasCredentialInValue(value), value).toBe(false);
     }
+  });
+});
+
+describe("variables that point at a credential or an ambient cloud identity", () => {
+  const POINTERS = [
+    "AWS_WEB_IDENTITY_TOKEN_FILE",
+    "AWS_ROLE_ARN",
+    "AWS_SHARED_CREDENTIALS_FILE",
+    "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI",
+    "AWS_CONTAINER_CREDENTIALS_FULL_URI",
+    "AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE",
+    "AZURE_FEDERATED_TOKEN_FILE",
+    "ARM_OIDC_TOKEN_FILE_PATH",
+    "ARM_CLIENT_CERTIFICATE_PATH",
+    "AZURE_CLIENT_CERTIFICATE_PATH",
+    "CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE",
+    "GOOGLE_GHA_CREDS_PATH",
+    "GCP_SA_KEY_JSON",
+    "VAULT_SECRET_ID",
+    "CI_JOB_JWT_V2",
+    "CI_JOB_JWT",
+    "DOCKER_CONFIG",
+    "NPM_CONFIG_USERCONFIG",
+    "KUBE_CONFIG_PATH",
+    "AZURE_CONFIG_DIR",
+    "CLOUDSDK_CONFIG",
+    "SOME_SERVICE_KEY_FILE",
+  ];
+
+  it("names every one of them", () => {
+    for (const name of POINTERS) {
+      expect(isCredentialPointerName(name), name).toBe(true);
+      expect(isCredentialPointerName(name.toLowerCase()), name.toLowerCase()).toBe(true);
+    }
+  });
+
+  it("does not sweep up toolchain variables that merely look similar", () => {
+    for (const name of [
+      "SSL_CERT_FILE",
+      "NODE_EXTRA_CA_CERTS",
+      "AWS_REGION",
+      "AWS_PROFILE",
+      "AWS_CONFIG_FILE",
+      "GOOGLE_CLOUD_PROJECT",
+      "GITHUB_WORKSPACE",
+      "RUNNER_TEMP",
+      "KUBECTL_VERSION",
+      "AZURE_SUBSCRIPTION_ID",
+      "NPM_CONFIG_CACHE",
+      "JWT_ISSUER_URL",
+    ]) {
+      expect(isCredentialPointerName(name), name).toBe(false);
+    }
+  });
+
+  it("keeps all of them out of the inherit mode and the restricted mode, and the allowlist opts one back in", () => {
+    for (const name of POINTERS) process.env[name] = "/run/secrets/x";
+    try {
+      const inherited = resolveEnv("inherit");
+      const restricted = resolveEnv("restricted");
+      for (const name of POINTERS) {
+        expect(inherited[name], `inherit ${name}`).toBeUndefined();
+        expect(restricted[name], `restricted ${name}`).toBeUndefined();
+      }
+      setEnvAllowlist("AWS_ROLE_ARN");
+      expect(resolveEnv("inherit").AWS_ROLE_ARN).toBe("/run/secrets/x");
+      expect(resolveEnv("inherit").AWS_WEB_IDENTITY_TOKEN_FILE).toBeUndefined();
+    } finally {
+      for (const name of POINTERS) delete process.env[name];
+    }
+  });
+
+  it("does not mask them as secret values: a path is not a secret, and masking it blanks it in every log", () => {
+    expect(isSensitiveEnvName("AWS_WEB_IDENTITY_TOKEN_FILE")).toBe(false);
+    expect(isSensitiveEnvName("GOOGLE_GHA_CREDS_PATH")).toBe(false);
   });
 });

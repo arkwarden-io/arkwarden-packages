@@ -150,6 +150,59 @@ export function isSensitiveEnvName(key: string): boolean {
   return SENSITIVE_PATTERNS.some((p) => p.test(name));
 }
 
+// --- credential pointers ---
+
+// Variables that are not secrets themselves but name one: a file holding a token or key, an
+// endpoint that mints credentials, or the identity a cloud SDK assumes without being given a
+// secret. Passed to a child they hand it the runner's cloud identity (an SDK given
+// `AWS_WEB_IDENTITY_TOKEN_FILE` plus `AWS_ROLE_ARN` needs no key), so a command that is only
+// meant to build or test inherits the ability to act as the runner. They are kept apart from
+// the patterns above on purpose: those also decide what is MASKED in logs, and masking a file
+// path would blank it everywhere it is printed. A value is never inspected, so a harmless path
+// in one of these names is dropped too; the allowlist opts it back in.
+const CREDENTIAL_POINTER_PATTERNS = [
+  // a file holding a token or key: AWS_WEB_IDENTITY_TOKEN_FILE, AZURE_FEDERATED_TOKEN_FILE,
+  // ARM_OIDC_TOKEN_FILE_PATH, AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE, *_KEY_FILE, *_KEYFILE
+  /_TOKEN_FILE(?:_PATH)?$/i,
+  /_KEY_?FILE$/i,
+  /_KEY_PATH$/i,
+  // a credentials file: AWS_SHARED_CREDENTIALS_FILE, GOOGLE_GHA_CREDS_PATH, *_CREDENTIALS_PATH,
+  // CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE
+  /_CREDENTIALS?_(?:FILE|PATH)$/i,
+  /_CREDS_(?:FILE|PATH)$/i,
+  /_CREDENTIAL_FILE_OVERRIDE$/i,
+  // a client certificate with its private key: ARM_CLIENT_CERTIFICATE_PATH
+  /_CERTIFICATE_PATH$/i,
+  // a serialised key or a job identity token written without a separator before the word
+  /_KEY_JSON$/i,
+  /_SECRET_ID$/i,
+  /_JWT(?:_V\d+)?$/i,
+];
+
+const CREDENTIAL_POINTER_PREFIXES = [
+  // AWS_CONTAINER_CREDENTIALS_RELATIVE_URI / _FULL_URI, AWS_CONTAINER_AUTHORIZATION_TOKEN
+  "AWS_CONTAINER_",
+];
+
+const CREDENTIAL_POINTER_NAMES = new Set([
+  // the role the web-identity token is exchanged for
+  "AWS_ROLE_ARN",
+  // a directory that holds a login: docker's config.json, npm's user config
+  "DOCKER_CONFIG",
+  "NPM_CONFIG_USERCONFIG",
+  "KUBE_CONFIG_PATH",
+  "AZURE_CONFIG_DIR",
+  "CLOUDSDK_CONFIG",
+]);
+
+/** Whether the variable's NAME points at a credential or an ambient cloud identity. */
+export function isCredentialPointerName(key: string): boolean {
+  const upper = key.replace(/-/g, "_").toUpperCase();
+  if (CREDENTIAL_POINTER_NAMES.has(upper)) return true;
+  if (CREDENTIAL_POINTER_PREFIXES.some((p) => upper.startsWith(p))) return true;
+  return CREDENTIAL_POINTER_PATTERNS.some((p) => p.test(upper));
+}
+
 // --- subprocess env filtering ---
 
 // prefixes whose vars are safe to pass through (runner metadata, toolchain).
@@ -294,7 +347,7 @@ export function filterEnv(): Record<string, string> {
   for (const [key, value] of Object.entries(process.env)) {
     if (value === undefined) continue;
     const userAllowed = _userAllowlist?.has(key) ?? false;
-    if (isSensitiveEnvEntry(key, value) && !userAllowed) continue;
+    if ((isSensitiveEnvEntry(key, value) || isCredentialPointerName(key)) && !userAllowed) continue;
     if (RUNNER_COMMAND_FILES.has(key) && !userAllowed) continue;
     if (isSafeEnvVar(key) || userAllowed) {
       filtered[key] = value;
@@ -319,7 +372,7 @@ function inheritEnv(): Record<string, string> {
   for (const [key, value] of Object.entries(process.env)) {
     if (value === undefined) continue;
     const userAllowed = _userAllowlist?.has(key) ?? false;
-    if (isSensitiveEnvEntry(key, value) && !userAllowed) continue;
+    if ((isSensitiveEnvEntry(key, value) || isCredentialPointerName(key)) && !userAllowed) continue;
     if (RUNNER_COMMAND_FILES.has(key) && !userAllowed) continue;
     inherited[key] = value;
   }
