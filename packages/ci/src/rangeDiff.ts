@@ -125,14 +125,20 @@ export async function computeIncrementalDiff(
       "sh",
       [
         "-c",
-        // $4 is the git to run; `g` is it with the pins. The range-diff alone also reads the
-        // attributes from an empty tree, so a `.gitattributes` that names a textconv driver
-        // (which can not be pinned: its name is the repository's) selects nothing.
+        // $4 is the git to run; `g` is it with the pins. Only the merge-bases are read in the
+        // checkout. The commits and the range-diff are made in a fresh, empty git dir that
+        // borrows the checkout's objects, so neither its config nor its `info/attributes` (a
+        // textconv driver can't be pinned: its name is the repository's) is read; the
+        // attributes come from an empty tree, with the system and core.attributesFile ones off.
         `GIT=$4; g() { "$GIT" ${GIT_PINS} "$@"; }; ` +
           'old_base=$(g merge-base "$1" "origin/$2") && ' +
           'new_base=$(g merge-base "$3" "origin/$2") && ' +
+          "obj=$(g rev-parse --path-format=absolute --git-path objects) && " +
+          "iso=$(mktemp -d) && trap 'rm -rf \"$iso\"' EXIT && " +
+          'g init -q --bare --template= "$iso" && ' +
+          'export GIT_DIR="$iso" GIT_ALTERNATE_OBJECT_DIRECTORIES="$obj" GIT_ATTR_NOSYSTEM=1 && ' +
           "empty=$(g hash-object -t tree /dev/null) && " +
-          'g --attr-source="$empty" range-diff --no-color ' +
+          'g -c core.attributesFile=/dev/null --attr-source="$empty" range-diff --no-color ' +
           '"$old_base..$(g commit-tree "$1^{tree}" -p "$old_base" -m x)" ' +
           '"$new_base..$(g commit-tree "$3^{tree}" -p "$new_base" -m x)"',
         "--",

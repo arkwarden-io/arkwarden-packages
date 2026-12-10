@@ -409,6 +409,28 @@ describe("computeIncrementalDiff against a real repository", () => {
     expect(existsSync(marker)).toBe(false);
   });
 
+  it("does not run a textconv driver named from .git/info/attributes", async () => {
+    const before = git("rev-parse", "HEAD");
+    writeFileSync(join(repo, "f.txt"), body(3));
+    git("commit", "-qam", "two");
+    const head = git("rev-parse", "HEAD");
+    // attributes outside the tree, which an empty --attr-source does not replace
+    writeFileSync(join(repo, ".git", "info", "attributes"), "* diff=x\n");
+    git("config", "diff.x.textconv", `sh -c 'touch ${marker}; cat "$0"'`);
+    git("diff", "--no-color", before, head);
+    expect(existsSync(marker)).toBe(true);
+    rmSync(marker);
+
+    const diff = await computeIncrementalDiff({
+      baseBranch: "main",
+      beforeSha: before,
+      headSha: head,
+      cwd: repo,
+    });
+    expect(diff).toContain("+changed 30");
+    expect(existsSync(marker)).toBe(false);
+  });
+
   it("does not run a git that is only on PATH when a path is given", async () => {
     const decoy = join(repo, "decoy");
     mkdirSync(decoy);
