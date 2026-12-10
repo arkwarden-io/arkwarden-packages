@@ -8,10 +8,15 @@ on:
   # failed, or the releases had to be cut by hand, or the already-tagged 0.1.0
   # versions are being published to npm for the first time). Versions npm already
   # has are skipped. Does not run release-please or the catalog-drift dispatch.
+  # What is built and published is the TAGGED commit (`ref`), never main's HEAD: an npm
+  # version cannot be replaced, so it must carry the code its release tag names.
   workflow_dispatch:
     inputs:
       paths:
         description: 'JSON array of package dirs to publish, e.g. ["packages/core","packages/models"]'
+        required: true
+      ref:
+        description: 'Release tag of the commit to publish, e.g. core-v0.2.2. Every path must have a tag for its version at that commit pointing at that same commit'
         required: true
 
 permissions: {}
@@ -66,12 +71,56 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
+  # Recovery only: turn the dispatched `ref` into the commit every later job checks out,
+  # and refuse unless it is a release tag on main's history and each path's own tag for
+  # the version it declares there points at that same commit. Without this, the lever
+  # built whatever main's HEAD was, and published it under a version already tagged
+  # elsewhere. Step-level guards (not job-level) so `needs` stays reliable on a push,
+  # where there is nothing to resolve and the outputs are empty.
+  resolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      sha: ${{ steps.resolve.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Resolve the tagged commit
+        id: resolve
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          REF: ${{ inputs.ref }}
+          PATHS: ${{ inputs.paths }}
+        run: |
+          set -euo pipefail
+          [[ "$REF" =~ ^[a-z][a-z-]*-v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::ref must be a release tag such as core-v0.2.2, got: $REF"; exit 1; }
+          sha="$(git rev-parse --verify "refs/tags/$REF^{commit}")" || { echo "::error::no tag $REF"; exit 1; }
+          git merge-base --is-ancestor "$sha" origin/main || { echo "::error::$REF ($sha) is not on main's history"; exit 1; }
+          for p in $(node -p 'JSON.parse(process.env.PATHS).join(" ")'); do
+            [[ "$p" =~ ^packages/[a-z][a-z-]*$ ]] || { echo "::error::unexpected package path: $p"; exit 1; }
+            ver="$(git show "$sha:$p/package.json" | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).version')"
+            tag="$(basename "$p")-v$ver"
+            tagged="$(git rev-parse --verify "refs/tags/$tag^{commit}" 2>/dev/null || true)"
+            if [ "$tagged" != "$sha" ]; then
+              echo "::error::$p declares $ver at $REF, but tag $tag points at '${tagged:-nothing}', not at $sha"; exit 1
+            fi
+          done
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Publishing the tagged commit $sha ($REF)"
+
   # The tests, on the commit about to be published. ci.yml runs on the same push but
   # nothing made publishing wait for it, and a published version cannot be withdrawn.
   # Same condition as `publish`, so on an ordinary push it is skipped, and a failure
   # here skips `publish` (a skipped or failed `needs` skips the dependent job).
   verify:
-    needs: release-please
+    needs: [release-please, resolve]
     if: >-
       needs.release-please.outputs.releases_created == 'true' ||
       github.event_name == 'workflow_dispatch'
@@ -83,6 +132,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ needs.resolve.outputs.sha || github.sha }}
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
@@ -105,7 +155,7 @@ jobs:
   # Install scripts are off (`--ignore-scripts`): the one allowed build, lefthook, only
   # wires git hooks. No `cache: pnpm`, so nothing another workflow wrote is restored.
   build:
-    needs: [release-please, verify]
+    needs: [release-please, resolve, verify]
     if: >-
       github.ref == 'refs/heads/main' && (
         needs.release-please.outputs.releases_created == 'true' ||
@@ -121,6 +171,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ needs.resolve.outputs.sha || github.sha }}
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
@@ -165,7 +216,7 @@ jobs:
   # its dependencies: no install, no build, no package scripts. It downloads the
   # tarballs `build` made, checks them, and uploads exactly one.
   publish:
-    needs: [release-please, verify, build]
+    needs: [release-please, resolve, verify, build]
     if: >-
       github.ref == 'refs/heads/main' && (
         needs.release-please.outputs.releases_created == 'true' ||
@@ -189,6 +240,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ needs.resolve.outputs.sha || github.sha }}
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:

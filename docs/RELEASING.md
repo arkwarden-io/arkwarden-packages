@@ -121,8 +121,15 @@ was interrupted, and publishes versions that were tagged before they reached npm
 
 ```sh
 gh workflow run release.yml --repo arkwarden-io/arkwarden-packages \
-  -f 'paths=["packages/core","packages/models"]'
+  -f 'paths=["packages/core","packages/models"]' -f ref=core-v0.2.2
 ```
+
+`ref` is a release tag, and what gets built and published is the commit it points at,
+never main's HEAD (an npm version cannot be replaced, so it must carry the code its tag
+names). The `resolve` job refuses the run unless that tag is on main's history and, for
+every path, the tag of the version it declares at that commit (for example `models-v0.2.2`
+for `packages/models`) points at the same commit. Packages from different releases need a
+dispatch each.
 
 A version npm already has is skipped, so re-running a partly published release is safe.
 **Quoting caveat**: dispatch from bash or the Actions tab. PowerShell 5.1 mangles the
