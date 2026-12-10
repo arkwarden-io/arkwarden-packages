@@ -32,32 +32,71 @@ const REDACTED = "***";
 // Literal secret values to scrub on sight — the sink-independent companion to
 // core.setSecret, seeded by mint/auth code that already registers with @actions/core.
 const registeredSecrets = new Set<string>();
+// values held only while a `withSecrets` scope is open, with how many scopes hold each
+const scopedSecrets = new Map<string, number>();
 // the same values, longest first, rebuilt lazily after a registration
 let orderedSecrets: string[] | null = null;
 
-/**
- * Register a literal secret value for sink-independent log redaction. Safe to call with
- * any string; values under 8 chars are ignored so we never scrub a common substring.
- * Complements `core.setSecret` (call both) — this one also masks on stderr/local sinks.
- */
-export function registerSecret(value: string | undefined | null): void {
-  if (typeof value !== "string") return;
-  if (value.length >= 8) registeredSecrets.add(value);
+/** The strings to scrub for one secret value: the value itself, and each line of a multi-line one. */
+function literalsOf(value: string): string[] {
+  const out: string[] = [];
+  if (value.length >= 8) out.push(value);
   // a multi-line secret (a PEM key, a kubeconfig) is logged a line at a time as often
   // as whole, and a line of it is just as live
   if (value.includes("\n")) {
     for (const line of value.split(/\r?\n/)) {
       const trimmed = line.trim();
-      if (trimmed.length >= 8) registeredSecrets.add(trimmed);
+      if (trimmed.length >= 8) out.push(trimmed);
     }
   }
+  return out;
+}
+
+/**
+ * Register a literal secret value for sink-independent log redaction. Safe to call with
+ * any string; values under 8 chars are ignored so we never scrub a common substring.
+ * Complements `core.setSecret` (call both) — this one also masks on stderr/local sinks.
+ *
+ * The registration lasts for the life of the process and cannot be withdrawn. A long-lived
+ * host that mints a credential per run or per tenant should use `withSecrets` instead, so
+ * the registry does not grow with every run and a later run does not consult an earlier
+ * one's secrets.
+ */
+export function registerSecret(value: string | undefined | null): void {
+  if (typeof value !== "string") return;
+  for (const literal of literalsOf(value)) registeredSecrets.add(literal);
   orderedSecrets = null;
+}
+
+/**
+ * Mask `values` for the duration of `fn` (awaited, if it returns a promise) and withdraw
+ * them afterwards, even when `fn` throws. A value also registered with `registerSecret`,
+ * or held by an overlapping scope, stays masked until that registration ends.
+ */
+export async function withSecrets<T>(
+  values: readonly (string | undefined | null)[],
+  fn: () => T | Promise<T>,
+): Promise<T> {
+  const held = values.flatMap((value) => (typeof value === "string" ? literalsOf(value) : []));
+  for (const literal of held) scopedSecrets.set(literal, (scopedSecrets.get(literal) ?? 0) + 1);
+  orderedSecrets = null;
+  try {
+    return await fn();
+  } finally {
+    for (const literal of held) {
+      const left = (scopedSecrets.get(literal) ?? 1) - 1;
+      if (left > 0) scopedSecrets.set(literal, left);
+      else scopedSecrets.delete(literal);
+    }
+    orderedSecrets = null;
+  }
 }
 
 /** Test-only: clear the literal registry between cases. Does NOT clear token
  *  prefixes — those are installed once at startup, not per-operation. */
 export function _resetRegisteredSecrets(): void {
   registeredSecrets.clear();
+  scopedSecrets.clear();
   orderedSecrets = null;
 }
 
@@ -445,7 +484,9 @@ export function redactSecrets(text: string): string {
 
   // longest first: when one registered value is a prefix of another, replacing the short
   // one first would leave the long one's tail in the output (`***12345678XYZ`)
-  orderedSecrets ??= [...registeredSecrets].sort((a, b) => b.length - a.length);
+  orderedSecrets ??= [...new Set([...registeredSecrets, ...scopedSecrets.keys()])].sort(
+    (a, b) => b.length - a.length,
+  );
   for (const secret of orderedSecrets) {
     if (out.includes(secret)) out = out.split(secret).join(REDACTED);
   }
