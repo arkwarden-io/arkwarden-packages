@@ -49,7 +49,7 @@ Two properties are load-bearing and easy to lose in a refactor:
    `ARKWARDEN_*` env var, or a product name. The parameters that replaced them are named in each
    module's docblock.
 5. **Published to the public npm registry** as `@arkwarden/*`, with provenance. All eight packages
-   are AGPL-3.0-or-later (see [Licensing](#licensing)), so the licence, not registry access, is what
+   are AGPL-3.0-only (see [Licensing](#licensing)), so the licence, not registry access, is what
    governs use.
 6. **Target the TypeScript version every consumer can compile.** Don't let a shared package adopt
    `tsgo`-only behaviour before every consumer can follow.
@@ -102,7 +102,7 @@ variable in tests.
 
 ## Licensing
 
-Every package in this repository is licensed under **AGPL-3.0-or-later**, with the full text in
+Every package in this repository is licensed under **AGPL-3.0-only**, with the full text in
 each package's own `LICENSE`: `attest`, `ci`, `core`, `crosswalk`, `models`, `policy-spec`,
 `report-contract` and `sandbox`. They are the packages that the ArkWarden Refactor GitHub Action and the
 ArkWarden MCP server depend on, and an AGPL package's own dependencies must be AGPL too, so the
