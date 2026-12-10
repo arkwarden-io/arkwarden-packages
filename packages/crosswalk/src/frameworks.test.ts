@@ -25,7 +25,17 @@ const fixtures = SIBLING_FIXTURES.filter(existsSync).map(
   (p) => [p, JSON.parse(readFileSync(p, "utf8")) as Fixture] as const,
 );
 
+/** Set by the CI job that checks every sibling out (see ADOPTION_SIBLINGS_REQUIRED in core's adoption guard): a missing fixture is then a failure, not a skip. */
+const siblingsRequired = ["1", "true"].includes(process.env.ADOPTION_SIBLINGS_REQUIRED ?? "");
+
 describe("registry vs the committed cross-repo fixture", () => {
+  it.runIf(siblingsRequired)("has every sibling fixture checked out", () => {
+    expect(
+      SIBLING_FIXTURES.filter((p) => !existsSync(p)),
+      "ADOPTION_SIBLINGS_REQUIRED is set but these fixtures are missing: fix the checkout step rather than unset the flag",
+    ).toEqual([]);
+  });
+
   // Skipped rather than failed when neither sibling is checked out — this package
   // builds standalone in its own CI. The count assertion below stops a combined
   // checkout from passing vacuously.

@@ -34,8 +34,8 @@ import { describe, expect, it } from "vitest";
  *   - CI opts out of that skip: set `ADOPTION_SIBLINGS_REQUIRED=1` (or `true`)
  *     in any job that checks the siblings out. Then a missing sibling FAILS the
  *     guard instead of skipping it, so a broken checkout step cannot turn the
- *     guard into permanent green. No workflow in this repo sets it today,
- *     because none checks the siblings out; set it in the one that does.
+ *     guard into permanent green. The `contracts` job in ci.yml sets it; the other
+ *     cross-repo contract tests (contentHash, crosswalk, policy-spec) honour it too.
  *   - Assert the scanner actually found files and actually found `@arkwarden`
  *     specifiers before believing any count of zero.
  *   - Fail on a STALE allowlist entry too, so an entry is pruned when adoption

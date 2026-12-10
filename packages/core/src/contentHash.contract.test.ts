@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { canonicalize, contentHash } from "./contentHash.ts";
 
@@ -34,8 +35,8 @@ describe("content-hash contract", () => {
   });
 
   it("matches the sibling repo's copy byte-for-byte", (ctx) => {
-    // Skips when ../arkwarden-mcp isn't checked out (isolated CI) — the same
-    // honest-limit pattern the workspace's other contract tests use.
+    // Skips when ../arkwarden-mcp isn't checked out (a standalone local run), but FAILS under
+    // ADOPTION_SIBLINGS_REQUIRED, which the CI job that checks the siblings out sets.
     const siblingUrl = new URL(
       "../../../../arkwarden-mcp/contracts/content-hash.json",
       import.meta.url,
@@ -43,7 +44,13 @@ describe("content-hash contract", () => {
     let sibling: string;
     try {
       sibling = readFileSync(siblingUrl, "utf8");
-    } catch {
+    } catch (err) {
+      if (["1", "true"].includes(process.env.ADOPTION_SIBLINGS_REQUIRED ?? "")) {
+        throw new Error(
+          `ADOPTION_SIBLINGS_REQUIRED is set but ${fileURLToPath(siblingUrl)} is missing: fix the checkout step rather than unset the flag`,
+          { cause: err },
+        );
+      }
       ctx.skip();
       return;
     }
