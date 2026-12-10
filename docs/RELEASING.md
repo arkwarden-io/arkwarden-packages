@@ -104,12 +104,12 @@ merging, not after: a published version cannot be unpublished, only superseded.
 |---|---|---|
 | `RELEASE_PLEASE_TOKEN` | release-please tagging | Normal releases work (falls back to `GITHUB_TOKEN`); retries after further pushes 403 |
 | `ACTION_REPO_DISPATCH_TOKEN` | catalog-drift cross-repo dispatch | The job warns and exits 0; the Action repo's daily schedule still covers drift |
-| `NPM_TOKEN` (optional) | first publish of a package only | OIDC trusted publishing is used |
 
 Publishing needs **no long-lived secret**: every publish authenticates through npm
-trusted publishing (OIDC). A one-time token was used for the first publish of each
-package, because a trusted publisher can only be added to a package that already exists
-on npm.
+trusted publishing (OIDC), and the workflow has no token path. A trusted publisher can only
+be added to a package that already exists on npm, so the first publish of a NEW package
+needs a one-time token: add a temporary step that exports it as `NODE_AUTH_TOKEN` in that
+change, and remove the step and the token again once the trusted publisher is configured.
 
 Trusted publisher settings, per package on npmjs.com: organization `arkwarden-io`,
 repository `arkwarden-packages`, workflow filename `release.yml`, environment `npm`.

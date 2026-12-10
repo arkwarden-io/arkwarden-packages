@@ -222,8 +222,8 @@ jobs:
         needs.release-please.outputs.releases_created == 'true' ||
         github.event_name == 'workflow_dispatch'
       )
-    # Protected environment: main only. NPM_TOKEN (first publish only) lives here,
-    # and the npm trusted publishers require this environment.
+    # Protected environment: main only. The npm trusted publishers require this
+    # environment, and publishing authenticates through OIDC alone: there is no token path.
     environment: npm
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -285,28 +285,10 @@ jobs:
           echo "${EXPECTED_SUMS_SHA256}  SHA256SUMS" | sha256sum --check --strict
           sha256sum --check --strict SHA256SUMS
 
-      # BOOTSTRAP ONLY. A trusted publisher can only be configured on a package that
-      # already exists, so the very first publish of each package needs a token. When the
-      # NPM_TOKEN secret is set it is used; when it is unset or empty NODE_AUTH_TOKEN is
-      # left alone and npm authenticates through OIDC. It has to be written conditionally:
-      # an EMPTY NODE_AUTH_TOKEN is still a value, and npm would use it instead of
-      # falling back to OIDC. Delete the secret once every package has a trusted publisher.
-      - name: Use NPM_TOKEN when it is set
-        env:
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: |
-          set -euo pipefail
-          if [ -n "$NPM_TOKEN" ]; then
-            echo "::add-mask::$NPM_TOKEN"
-            echo "NODE_AUTH_TOKEN=$NPM_TOKEN" >> "$GITHUB_ENV"
-            echo "Publishing with NPM_TOKEN (bootstrap)"
-          else
-            echo "NPM_TOKEN is not set: publishing through OIDC trusted publishing"
-          fi
-
-      # `npm`, not pnpm, holds the OIDC exchange. The tarball is published only when its
-      # name and version are the ones the released commit declares for this path, so a
-      # build that produced something else cannot publish it. Re-running a
+      # `npm`, not pnpm, holds the OIDC exchange. No token is read: a NODE_AUTH_TOKEN would
+      # override it and publish without the trusted-publisher binding. The tarball is
+      # published only when its name and version are the ones the released commit declares
+      # for this path, so a build that produced something else cannot publish it. Re-running a
       # PARTIALLY-published release (the workflow_dispatch lever) skips versions npm
       # already has, rather than failing the leg on a conflict.
       - name: Publish to npm (with provenance)
