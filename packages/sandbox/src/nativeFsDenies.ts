@@ -183,6 +183,15 @@ const RUNNER_HOME_WRITE_TARGETS = [
   ".npmrc",
   ".terraformrc",
   ".terraform.d/**",
+  // OpenTofu reads the same provider_installation / dev_overrides config from its own names
+  // (`.tofurc`, `tofu.rc`, `.tofu.d`, and the XDG directories), so denying only the Terraform
+  // names leaves the tofu step open: a dev_overrides block loads a provider binary with no
+  // version or checksum verification.
+  ".tofurc",
+  "tofu.rc",
+  ".tofu.d/**",
+  ".config/opentofu/**",
+  ".local/share/opentofu/**",
   ".zshenv",
   ".netrc",
   ".git-credentials",
@@ -212,9 +221,10 @@ const RUNNER_HOME_WRITE_TARGETS = [
 
 /** Claude `permissions.deny` (every write tool) keeping native file writes out of the
  * out-of-workspace persistence/credential targets above. The agent runs with
- * HOME pointed at a throwaway tmpdir, so the only way a poisoned native write
- * reaches a file a later step trusts is an absolute path under the real runner
- * $HOME — which these enumerate. Enumerated rather than deny-all on purpose:
+ * HOME pointed at a throwaway tmpdir, so the way a poisoned native write reaches a file
+ * a later step trusts is an absolute path under the real runner $HOME — which these
+ * enumerate — or under the runner's own work directory, which
+ * {@link runnerWorkDirWriteDenyClaude} covers. Enumerated rather than deny-all on purpose:
  * Claude's permission model has no allow carve-out under a broad deny (a
  * `Edit(/**)` deny would also block the in-repo fix), and `sandbox.filesystem`
  * governs only Bash — so "deny everything outside the repo" is not expressible
@@ -234,9 +244,18 @@ export function runnerHomeWriteDenyClaude(runnerHome: string | undefined): strin
  * (`.aws/config`, `.ssh/config`, `.ssh/known_hosts`) stay readable. */
 const RUNNER_HOME_READ_TARGETS = [
   ".ssh/id_*",
+  // AWS: the long-lived keys, plus the caches the CLI writes for SSO logins and assumed roles
+  // (a cached session token is as good as the keys)
   ".aws/credentials",
-  ".config/gcloud/application_default_credentials.json",
-  ".azure/accessTokens.json",
+  ".aws/sso/cache/**",
+  ".aws/cli/cache/**",
+  // gcloud: every file in the directory is either a credential store (the sqlite databases,
+  // the legacy per-account directories, the ADC file) or a config that is no use to the model.
+  // A directory rule, because the files vary with the SDK version and a per-file list ages.
+  ".config/gcloud/**",
+  // Azure CLI: the MSAL token cache and the service-principal secrets it writes today, the
+  // pre-2.30 token file, and the rest of the directory (profile, subscriptions) as one rule.
+  ".azure/**",
   ".docker/config.json",
   ".config/containers/auth.json",
   ".config/gh/hosts.yml",
@@ -246,6 +265,21 @@ const RUNNER_HOME_READ_TARGETS = [
   ".git-credentials",
   ".vault-token",
   ".terraform.d/credentials.tfrc.json",
+  ".tofu.d/credentials.tfrc.json",
+  // package-manager and database credential files, all of which also appear in the write list
+  ".pypirc",
+  ".yarnrc.yml",
+  ".yarnrc",
+  ".config/pnpm/rc",
+  ".config/pip/pip.conf",
+  ".cargo/credentials",
+  ".cargo/credentials.toml",
+  ".m2/settings.xml",
+  ".m2/settings-security.xml",
+  ".bunfig.toml",
+  ".pgpass",
+  ".gnupg/private-keys-v1.d/**",
+  ".gnupg/secring.gpg",
 ] as const;
 
 /** Claude `permissions.deny` (Read, Grep and Glob) keeping native reads away from the
@@ -258,4 +292,38 @@ export function runnerHomeReadDenyClaude(runnerHome: string | undefined): string
   return RUNNER_HOME_READ_TARGETS.flatMap((target) =>
     CLAUDE_READ_TOOLS.map((tool) => `${tool}(${home}/${target})`),
   );
+}
+
+/** Directory names the runner keeps beside `_temp` (the `_actions` checkouts of every action a
+ * workflow uses, and the `_tool` cache) that a later step executes from. */
+const RUNNER_WORK_DIR_TARGETS = ["_actions/**", "_tool/**"] as const;
+
+/** Names under `RUNNER_TEMP` that the runner reads back after a step: the file commands
+ * (`GITHUB_ENV`, `GITHUB_PATH`, `GITHUB_OUTPUT`, `GITHUB_STATE`, the step summary — each one
+ * can poison every later step), the workflow event payload and the container home. */
+const RUNNER_TEMP_TARGETS = [
+  "_runner_file_commands",
+  "_runner_file_commands/**",
+  "_github_workflow/**",
+  "_github_home/**",
+] as const;
+
+/** Claude `permissions.deny` (every write tool) for the runner's own working files, which sit
+ * outside the checkout and outside `$HOME` so {@link runnerHomeWriteDenyClaude} does not reach
+ * them. `runnerTemp` is the runner's `RUNNER_TEMP` (`.../_temp`): the file commands under it are
+ * how a step sets the environment, `PATH` and outputs of every step after it, and its sibling
+ * `_actions` and `_tool` directories hold the code those steps run. The siblings are derived
+ * from the parent of `runnerTemp` and only when it is named `_temp`, so an unusual layout
+ * yields the `runnerTemp` rules alone and never a guessed wider path. Returns [] when
+ * `runnerTemp` is unknown. */
+export function runnerWorkDirWriteDenyClaude(runnerTemp: string | undefined): string[] {
+  if (!runnerTemp) return [];
+  const temp = claudeAbsoluteDir(runnerTemp);
+  const targets = RUNNER_TEMP_TARGETS.map((target) => `${temp}/${target}`);
+  const slash = temp.lastIndexOf("/");
+  if (temp.slice(slash + 1) === "_temp" && slash > 0) {
+    const work = temp.slice(0, slash);
+    for (const target of RUNNER_WORK_DIR_TARGETS) targets.push(`${work}/${target}`);
+  }
+  return targets.flatMap((target) => CLAUDE_WRITE_TOOLS.map((tool) => `${tool}(${target})`));
 }
