@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   getModelEnvVars,
+  getModelManagedCredentials,
   getModelProvider,
+  getProviderDisplayName,
   isBedrockAnthropicId,
   isVertexAnthropicId,
   modelAliases,
@@ -53,6 +55,18 @@ describe("getModelEnvVars", () => {
 
   it("returns empty array for unknown provider", () => {
     expect(getModelEnvVars("unknown/model")).toEqual([]);
+  });
+
+  it("treats a provider or model named like an Object.prototype key as unknown, not as a crash", () => {
+    for (const key of ["constructor", "__proto__", "toString", "hasOwnProperty", "valueOf"]) {
+      expect(getModelEnvVars(`${key}/x`), `${key}/x`).toEqual([]);
+      expect(getModelManagedCredentials(`${key}/x`), `${key}/x`).toEqual([]);
+      expect(getProviderDisplayName(`${key}/x`), `${key}/x`).toBeUndefined();
+      // a real provider, an inherited model name: the provider's default env vars
+      expect(getModelEnvVars(`anthropic/${key}`), `anthropic/${key}`).toEqual(
+        getModelEnvVars("anthropic/claude-opus"),
+      );
+    }
   });
 
   it("returns empty env vars for free opencode models", () => {

@@ -697,19 +697,27 @@ export function getModelProvider(slug: string): string {
   return parseModel(slug).provider;
 }
 
+/** The provider's own entry, never one inherited from `Object.prototype` (`constructor/x`, `__proto__/x`). */
+function ownProvider(name: string): ProviderConfig | undefined {
+  return Object.hasOwn(providers, name)
+    ? (providers as Record<string, ProviderConfig>)[name]
+    : undefined;
+}
+
 export function getProviderDisplayName(slug: string): string | undefined {
-  const parsed = parseModel(slug);
-  return (providers as Record<string, ProviderConfig>)[parsed.provider]?.displayName;
+  return ownProvider(parseModel(slug).provider)?.displayName;
 }
 
 export function getModelEnvVars(slug: string): string[] {
   const parsed = parseModel(slug);
-  const providerConfig = (providers as Record<string, ProviderConfig>)[parsed.provider];
+  const providerConfig = ownProvider(parsed.provider);
   if (!providerConfig) {
     return [];
   }
 
-  const modelConfig = providerConfig.models[parsed.model];
+  const modelConfig = Object.hasOwn(providerConfig.models, parsed.model)
+    ? providerConfig.models[parsed.model]
+    : undefined;
   if (modelConfig?.envVars) {
     return modelConfig.envVars.slice();
   }
@@ -722,9 +730,7 @@ export function getModelEnvVars(slug: string): string[] {
  * a manual-paste option in `init` or the AgentSettings env-var button row.
  * see `provider.managedCredentials`. */
 export function getModelManagedCredentials(slug: string): string[] {
-  const parsed = parseModel(slug);
-  const providerConfig = (providers as Record<string, ProviderConfig>)[parsed.provider];
-  return providerConfig?.managedCredentials?.slice() ?? [];
+  return ownProvider(parseModel(slug).provider)?.managedCredentials?.slice() ?? [];
 }
 
 // ── derived flat list ──────────────────────────────────────────────────────────
