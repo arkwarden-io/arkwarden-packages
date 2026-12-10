@@ -147,6 +147,7 @@ jobs:
       - run: pnpm test:run
       - run: pnpm build
       - run: pnpm check:packages
+      - run: pnpm check:third-party
 
   # Install, build and pack in a job that holds NO publish capability: no `id-token`, no
   # `npm` environment, no NPM_TOKEN. Whatever runs here (the dependency tree, tsc, the

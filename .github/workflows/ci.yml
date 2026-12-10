@@ -54,6 +54,11 @@ jobs:
 
       - run: pnpm knip
 
+      # The licence closure of what the packages ship: a new runtime dependency (or a
+      # transitive one) under a licence AGPL cannot carry fails here, not after a publish.
+      # Read-only, no network.
+      - run: pnpm check:third-party
+
   # Mechanically enforce the SHA-pinning the workflows follow by hand: every
   # third-party `uses:` must be a full commit SHA, and the `# vX.Y.Z` comment
   # beside it must name the tag that SHA carries. Check-only (skip_push +
