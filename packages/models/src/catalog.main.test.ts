@@ -129,3 +129,20 @@ describe("isFree models.dev cost", async () => {
     });
   }
 });
+
+// The Zen Opus redirect is a stopgap. This fails once its review date passes: run opus
+// through opencode, then drop the fallback if it completes, or renew the date WITH the new
+// evidence in the catalogue comment. It lives here, not in the ordinary run, so an expired
+// date opens an issue through the daily catalogue workflow instead of turning every pull
+// request and the release gate red.
+describe("temporary fallbacks", () => {
+  it("none is past its review date", () => {
+    const today = new Date().toISOString().slice(0, 10);
+    for (const a of modelAliases.filter((m) => m.fallbackKind === "temporary")) {
+      expect(
+        today <= (a.fallbackReviewBy ?? ""),
+        `${a.slug} -> ${a.fallback} was due for review by ${a.fallbackReviewBy}`,
+      ).toBe(true);
+    }
+  });
+});

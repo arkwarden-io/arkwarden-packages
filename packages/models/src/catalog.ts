@@ -336,8 +336,9 @@ export const providers = {
         resolve: "opencode/claude-opus-5-5",
         subagentModel: "claude-sonnet",
         fallback: "opencode/claude-sonnet",
-        // a test fails after this date: run opus through opencode, then drop the
-        // fallback if it completes, or renew the date with the new evidence.
+        // the daily catalogue run (catalog.main.test.ts) fails after this date: run opus
+        // through opencode, then drop the fallback if it completes, or renew the date with
+        // the new evidence.
         fallbackReviewBy: "2026-12-19",
       },
       "claude-sonnet": {
