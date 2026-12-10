@@ -1,11 +1,11 @@
 import { execFile } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { type GitAuthServer, startGitAuthServer } from "./gitAuthServer.ts";
+import { ASKPASS_DIR_PREFIX, type GitAuthServer, startGitAuthServer } from "./gitAuthServer.ts";
 
 let server: GitAuthServer | undefined;
 
@@ -138,6 +138,40 @@ describe("code lifecycle (tamper detection)", () => {
 
     const res2 = await fetch(`http://127.0.0.1:${server.port}/${code2}`);
     expect(await res2.text()).toBe("token-b");
+  });
+});
+
+describe("askpass script directory", () => {
+  it("keeps the scripts in a private directory under the tmpdir, not in the tmpdir itself", async () => {
+    const tmp = makeTmpdir();
+    server = await startGitAuthServer(tmp, { userAgent: "test-agent" });
+    const scriptPath = server.writeAskpassScript(server.register("ghs_x"));
+
+    expect(dirname(scriptPath)).toBe(server.scriptDir);
+    expect(dirname(server.scriptDir)).toBe(tmp);
+    expect(basename(server.scriptDir).startsWith(ASKPASS_DIR_PREFIX)).toBe(true);
+    // the name is unguessable, and neither the directory nor the script is open to others
+    expect(basename(server.scriptDir).length).toBeGreaterThan(ASKPASS_DIR_PREFIX.length + 5);
+    if (process.platform !== "win32") {
+      expect(statSync(server.scriptDir).mode & 0o077).toBe(0);
+      expect(statSync(scriptPath).mode & 0o077).toBe(0);
+    }
+  });
+
+  it("gives each server its own directory, and removes it on close", async () => {
+    const tmp = makeTmpdir();
+    const a = await startGitAuthServer(tmp, { userAgent: "test-agent" });
+    const b = await startGitAuthServer(tmp, { userAgent: "test-agent" });
+    try {
+      expect(a.scriptDir).not.toBe(b.scriptDir);
+      const scriptPath = a.writeAskpassScript(a.register("ghs_x"));
+      expect(existsSync(scriptPath)).toBe(true);
+    } finally {
+      await a.close();
+      await b.close();
+    }
+    expect(existsSync(a.scriptDir)).toBe(false);
+    expect(existsSync(b.scriptDir)).toBe(false);
   });
 });
 

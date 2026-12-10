@@ -98,6 +98,7 @@ await server.close();
 
 - `$git` supports only `fetch` and `push`. Each call writes a one-off `GIT_ASKPASS` script that fetches the token from a localhost server over a code valid only while that call runs. The token never appears in the child's environment or arguments.
 - The askpass script answers only for one host, over https. By default that is the host of `GITHUB_SERVER_URL`, or `github.com`. Set `allowedHost` to change it.
+- Scripts are written to a private directory (`server.scriptDir`, name prefix `ASKPASS_DIR_PREFIX`) made under the `tmpdir` you pass and removed by `close()`. A script holds a live code, so pass a `tmpdir` that is not the agent's HOME and add `harnessPrivateDirDenyClaude(tmpdir, ASKPASS_DIR_PREFIX)` to the native-tool denies.
 - A request that replays a code after its call has finished is treated as tampering, and the server revokes the underlying GitHub installation token. This is built for GitHub App installation tokens.
 - Hooks are disabled for authenticated git calls unless you pass `disableHooks: false`.
 - Call `resolveGit` once at start-up. `verifiedGitPath` and `$git` then re-hash the binary and refuse to run if it has changed.

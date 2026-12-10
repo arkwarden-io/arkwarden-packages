@@ -120,7 +120,7 @@ console.log(file, head);
 `nativeFsDenies`
 
 - `GIT_NATIVE_WRITE_DENY_CLAUDE`, `GIT_NATIVE_READ_DENY_CLAUDE`, `GIT_NATIVE_WRITE_DENY_OPENCODE` and `GIT_NATIVE_READ_DENY_OPENCODE` are the tables.
-- `harnessTmpdirWriteDenyClaude`, `runnerHomeWriteDenyClaude` and `runnerHomeReadDenyClaude` build deny lists from a directory you supply.
+- `harnessTmpdirWriteDenyClaude`, `harnessPrivateDirDenyClaude`, `runnerHomeWriteDenyClaude`, `runnerHomeReadDenyClaude` and `runnerWorkDirWriteDenyClaude` build deny lists from a directory you supply.
 
 ## Notes
 

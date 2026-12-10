@@ -55,6 +55,7 @@ async function loadGitAuth(): Promise<GitAuthModule> {
 function makeAuthServer(): GitAuthServer {
   return {
     port: 45678,
+    scriptDir: "/tmp/askpass-dir",
     register: vi.fn(() => "code-1234"),
     revoke: vi.fn(),
     writeAskpassScript: vi.fn(() => "/tmp/askpass-test.js"),
@@ -429,6 +430,18 @@ describe("$git invocation hardening", () => {
     expect(spawnParams).toMatchObject({ timeout: 30 * 60_000, killGroup: true });
     // token must never appear in the subprocess env
     expect(Object.values(spawnParams.env)).not.toContain("tok");
+  });
+
+  it("revokes the code it registered when the askpass script cannot be written", async () => {
+    const { gitAuth, authServer } = await loadReadyGitAuth();
+    vi.mocked(authServer.writeAskpassScript).mockImplementationOnce(() => {
+      throw new Error("ENOSPC");
+    });
+    await expect(
+      gitAuth.$git("fetch", ["origin", "main"], { token: "tok", cwd: "/work/repo" }),
+    ).rejects.toThrow("ENOSPC");
+    expect(authServer.revoke).toHaveBeenCalledWith("code-1234");
+    expect(spawnMock).not.toHaveBeenCalled();
   });
 
   it("pins sslVerify for the host too, in the scope a URL-scoped key in .git/config would win in", async () => {

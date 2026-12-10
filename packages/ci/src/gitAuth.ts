@@ -368,7 +368,14 @@ export async function $git(
   const networkConfig = gitConfigArgs(options.gitConfig);
 
   const code = authServer.register(options.token);
-  const scriptPath = authServer.writeAskpassScript(code, options.allowedHost);
+  let scriptPath: string;
+  try {
+    scriptPath = authServer.writeAskpassScript(code, options.allowedHost);
+  } catch (err) {
+    // no script was handed out, so nothing will ever revoke this code: do it here
+    authServer.revoke(code);
+    throw err;
+  }
 
   // -c flags override local .git/config — defense-in-depth against
   // agent-set config that could spawn subprocesses before ASKPASS runs.

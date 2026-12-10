@@ -4,6 +4,7 @@ import {
   GIT_NATIVE_READ_DENY_OPENCODE,
   GIT_NATIVE_WRITE_DENY_CLAUDE,
   GIT_NATIVE_WRITE_DENY_OPENCODE,
+  harnessPrivateDirDenyClaude,
   harnessTmpdirWriteDenyClaude,
   runnerHomeReadDenyClaude,
   runnerHomeWriteDenyClaude,
@@ -491,5 +492,33 @@ describe("runnerWorkDirWriteDenyClaude", () => {
     expect(win).toContain("Write(//d/a/_temp/_runner_file_commands/**)");
     expect(win).toContain("Write(//d/a/_actions/**)");
     expect(win.some((e) => e.slice(e.indexOf("(") + 3).includes("//"))).toBe(false);
+  });
+});
+
+describe("harnessPrivateDirDenyClaude", () => {
+  it("returns nothing when the tmpdir is unknown, and rejects a prefix that is itself a pattern", () => {
+    expect(harnessPrivateDirDenyClaude(undefined, "askpass-")).toEqual([]);
+    expect(() => harnessPrivateDirDenyClaude("/tmp/run", "a/b")).toThrow(/invalid harness/);
+    expect(() => harnessPrivateDirDenyClaude("/tmp/run", "a*")).toThrow(/invalid harness/);
+    expect(() => harnessPrivateDirDenyClaude("/tmp/run", "")).toThrow(/invalid harness/);
+  });
+
+  it("keeps every native tool from reading, listing or overwriting what is in the directory", () => {
+    const entries = harnessPrivateDirDenyClaude("/tmp/run-abc/", "askpass-");
+    for (const path of [
+      "/tmp/run-abc/askpass-Xk3f9a",
+      "/tmp/run-abc/askpass-Xk3f9a/askpass-0b9d.js",
+    ]) {
+      for (const tool of ["Read", "Grep", "Glob", "Edit", "Write", "MultiEdit", "NotebookEdit"]) {
+        expect(claudeDenies(entries, tool, path), `${tool} ${path}`).toBe(true);
+      }
+    }
+  });
+
+  it("leaves the rest of the tmpdir alone, and anchors at the filesystem root", () => {
+    const entries = harnessPrivateDirDenyClaude("/tmp/run-abc", "askpass-");
+    expect(claudeDenies(entries, "Read", "/tmp/run-abc/screenshot.png")).toBe(false);
+    expect(claudeDenies(entries, "Write", "/tmp/run-abc/notes/askpass.md")).toBe(false);
+    expect(entries).toContain("Read(//tmp/run-abc/askpass-*/**)");
   });
 });

@@ -164,6 +164,29 @@ export function harnessTmpdirWriteDenyClaude(
   return CLAUDE_WRITE_TOOLS.map((tool) => `${tool}(${dir}/${filePrefix}*)`);
 }
 
+/** Claude `permissions.deny` for a private directory a harness keeps under the per-run
+ * tmpdir (`<dirPrefix>*`, for example the one the git askpass server writes its scripts to):
+ * no read, enumerate or write through any native tool. A script there embeds the port and the
+ * live code that fetches an installation token, so reading it is as good as holding the token,
+ * and overwriting it is code execution in the host the next time git runs it. Mode 0700 does
+ * not help, because the agent is the same user. `dirPrefix` has no default, as for
+ * {@link harnessTmpdirWriteDenyClaude}. */
+export function harnessPrivateDirDenyClaude(
+  tmpdir: string | undefined,
+  dirPrefix: string,
+): string[] {
+  if (!/^[^/\\*?[\]]+$/.test(dirPrefix)) {
+    throw new Error(`invalid harness directory prefix: ${JSON.stringify(dirPrefix)}`);
+  }
+  if (!tmpdir) return [];
+  const dir = claudeAbsoluteDir(tmpdir);
+  const targets = [`${dir}/${dirPrefix}*`, `${dir}/${dirPrefix}*/**`];
+  return [
+    ...CLAUDE_READ_TOOLS.flatMap((tool) => targets.map((target) => `${tool}(${target})`)),
+    ...CLAUDE_WRITE_TOOLS.flatMap((tool) => targets.map((target) => `${tool}(${target})`)),
+  ];
+}
+
 /** Out-of-workspace files/dirs (relative to the runner's real $HOME) whose
  * contents a LATER workflow step trusts: shell init, plus VCS / cloud / container
  * / package-manager / Terraform credentials and exec hooks. */

@@ -15,7 +15,7 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { log } from "@arkwarden/core/logger";
@@ -35,8 +35,20 @@ type CodeEntry = {
 
 const REVOKED_TRAP_MS = 60_000;
 
+/**
+ * Name prefix of the private directory the server makes under the `tmpdir` it is given and
+ * keeps its askpass scripts in. A script carries the port and the live code, so whoever reads
+ * it while a `$git()` call runs can fetch the token. The directory is mode 0700, which keeps
+ * other users out but not the agent, which runs as the same user. What does is a native-tool
+ * read and write deny on this prefix (`harnessPrivateDirDenyClaude` in `@arkwarden/sandbox`),
+ * and a `tmpdir` that is not the agent's own HOME.
+ */
+export const ASKPASS_DIR_PREFIX = "askpass-";
+
 export type GitAuthServer = {
   port: number;
+  /** The private directory the scripts are written to; removed by `close()`. */
+  scriptDir: string;
   register: (token: string) => string;
   revoke: (code: string) => void;
   /**
@@ -103,6 +115,8 @@ export async function startGitAuthServer(
   options: GitAuthServerOptions,
 ): Promise<GitAuthServer> {
   const codes = new Map<string, CodeEntry>();
+  // created before the listener, so a failure to make it leaves nothing running
+  const scriptDir = mkdtempSync(join(tmpdir, ASKPASS_DIR_PREFIX));
 
   const server = createServer((req, res) => {
     if (req.method !== "GET") {
@@ -141,13 +155,20 @@ export async function startGitAuthServer(
     res.end("compromised");
   });
 
-  await new Promise<void>((resolve, reject) => {
-    server.on("error", reject);
-    server.listen(0, "127.0.0.1", () => resolve());
-  });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      server.on("error", reject);
+      server.listen(0, "127.0.0.1", () => resolve());
+    });
+  } catch (err) {
+    rmSync(scriptDir, { recursive: true, force: true });
+    throw err;
+  }
 
   const rawAddr = server.address();
   if (!rawAddr || typeof rawAddr === "string") {
+    rmSync(scriptDir, { recursive: true, force: true });
+    server.close();
     throw new Error("git auth server failed to bind");
   }
   const port = rawAddr.port;
@@ -182,7 +203,7 @@ export async function startGitAuthServer(
     }
     const scriptId = randomUUID();
     const scriptName = `askpass-${scriptId}.js`;
-    const scriptPath = join(tmpdir, scriptName);
+    const scriptPath = join(scriptDir, scriptName);
 
     // standalone node script — no project dependencies.
     // git invokes this once per credential prompt — separate process spawn
@@ -227,7 +248,8 @@ export async function startGitAuthServer(
       `}).on("error",function(){process.exit(1)})}`,
     ].join("\n");
 
-    writeFileSync(scriptPath, content, { mode: 0o700 });
+    // exclusive: a path somebody planted first is an error, not a script we then run
+    writeFileSync(scriptPath, content, { mode: 0o700, flag: "wx" });
     return scriptPath;
   }
 
@@ -237,11 +259,13 @@ export async function startGitAuthServer(
     }
     codes.clear();
     await new Promise<void>((resolve) => server.close(() => resolve()));
+    rmSync(scriptDir, { recursive: true, force: true });
     log.debug("git auth server closed");
   }
 
   return {
     port,
+    scriptDir,
     register,
     revoke,
     writeAskpassScript,
