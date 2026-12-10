@@ -82,6 +82,7 @@ exports[`published export surface > @arkwarden/ci/gitAuth 1`] = `
 
 exports[`published export surface > @arkwarden/ci/gitAuthServer 1`] = `
 [
+  "ASKPASS_DIR_PREFIX",
   "defaultGitHost",
   "startGitAuthServer",
 ]
@@ -184,6 +185,7 @@ exports[`published export surface > @arkwarden/core/secrets 1`] = `
 [
   "filterEnv",
   "hasCredentialInValue",
+  "isCredentialPointerName",
   "isSensitiveEnvEntry",
   "isSensitiveEnvName",
   "resolveEnv",
@@ -377,9 +379,11 @@ exports[`published export surface > @arkwarden/sandbox/nativeFsDenies 1`] = `
   "GIT_NATIVE_READ_DENY_OPENCODE",
   "GIT_NATIVE_WRITE_DENY_CLAUDE",
   "GIT_NATIVE_WRITE_DENY_OPENCODE",
+  "harnessPrivateDirDenyClaude",
   "harnessTmpdirWriteDenyClaude",
   "runnerHomeReadDenyClaude",
   "runnerHomeWriteDenyClaude",
+  "runnerWorkDirWriteDenyClaude",
 ]
 `;
 
@@ -412,6 +416,7 @@ exports[`published export surface > @arkwarden/sandbox/subprocess 1`] = `
   "TailBuffer",
   "killTrackedChildren",
   "spawn",
+  "terminateTrackedChildren",
   "trackChild",
   "untrackChild",
 ]
