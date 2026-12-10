@@ -36,7 +36,7 @@ vi.mock("@arkwarden/sandbox/subprocess", () => ({
 
 vi.mock("@arkwarden/sandbox/shell", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@arkwarden/sandbox/shell")>()),
-  $: (...args: unknown[]) => shellMock(...args),
+  $async: (...args: unknown[]) => shellMock(...args),
 }));
 
 vi.mock("@arkwarden/core/secrets", () => ({
@@ -686,7 +686,7 @@ describe("safe.directory is the repository root", () => {
     spawnMock.mockResolvedValueOnce(
       okSpawnResult({ exitCode: 1, stderr: `fatal: Could not read ${oid}` }),
     );
-    shellMock.mockReturnValueOnce("false\n");
+    shellMock.mockResolvedValueOnce("false\n");
 
     await expect(
       gitAuth.$gitFetchWithDeepen(["origin"], { token: "tok", cwd: sub }),
@@ -732,7 +732,7 @@ describe("$gitFetchWithDeepen", () => {
     spawnMock.mockResolvedValueOnce(
       okSpawnResult({ exitCode: 1, stderr: `fatal: Could not read ${oid}` }),
     );
-    shellMock.mockReturnValueOnce("false\n");
+    shellMock.mockResolvedValueOnce("false\n");
 
     await expect(gitAuth.$gitFetchWithDeepen(["origin", "main"], { token: "tok" })).rejects.toThrow(
       /Could not read/,
@@ -756,7 +756,7 @@ describe("$gitFetchWithDeepen", () => {
     spawnMock
       .mockResolvedValueOnce(okSpawnResult({ exitCode: 1, stderr: `Could not read ${oid}` }))
       .mockResolvedValueOnce(okSpawnResult({ stdout: "deepened" }));
-    shellMock.mockReturnValueOnce("true\n");
+    shellMock.mockResolvedValueOnce("true\n");
 
     const result = await gitAuth.$gitFetchWithDeepen(
       ["--depth=50", "origin", "main"],
@@ -777,7 +777,7 @@ describe("$gitFetchWithDeepen", () => {
         okSpawnResult({ exitCode: 1, stderr: "remote did not send all necessary objects" }),
       )
       .mockResolvedValueOnce(okSpawnResult({ stdout: "deepened" }));
-    shellMock.mockReturnValueOnce("true");
+    shellMock.mockResolvedValueOnce("true");
 
     const result = await gitAuth.$gitFetchWithDeepen(["origin", "main"], { token: "tok" });
     expect(result.stdout).toBe("deepened");
