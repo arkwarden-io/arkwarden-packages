@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.2](https://github.com/arkwarden-io/arkwarden-packages/compare/crosswalk-v0.2.1...crosswalk-v0.2.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* **release:** publish the tagged commit on recovery, run the cross-repo contract tests in CI, and align the licence to AGPL-3.0-only ([#38](https://github.com/arkwarden-io/arkwarden-packages/issues/38)) ([04e5c26](https://github.com/arkwarden-io/arkwarden-packages/commit/04e5c26880b87c8a81996087f34a29d6af3c2c6306ee9a80313400c719b99815))
+
 ## [0.2.1](https://github.com/arkwarden-io/arkwarden-packages/compare/crosswalk-v0.2.0...crosswalk-v0.2.1) (2026-12-05)
 
 
