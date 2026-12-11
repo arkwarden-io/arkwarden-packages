@@ -1,4 +1,15 @@
-import { describe, expect, it, vi } from "vitest";
+import {
+  mkdirSync,
+  mkdtempSync,
+  renameSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   type CompromisedRelease,
   compromisedRelease,
@@ -139,7 +150,25 @@ describe("createToolchainIntegrity", () => {
     ).not.toThrow();
   });
 
-  it("probes `<tool> --version` once per tool, then serves from cache", () => {
+  /** A directory on PATH holding a `trivy` file, so the gate can resolve the binary. */
+  const dirs: string[] = [];
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+  });
+  function binDir(...names: string[]): string {
+    const root = mkdtempSync(join(tmpdir(), "toolchain-"));
+    dirs.push(root);
+    for (const name of names) {
+      mkdirSync(join(root, name));
+      writeFileSync(join(root, name, "trivy"), "clean build");
+    }
+    return root;
+  }
+
+  it("probes `<tool> --version` once per binary, then serves from cache", () => {
+    const root = binDir("bin");
+    vi.stubEnv("PATH", join(root, "bin"));
     const probe = vi.fn<ToolVersionProbe>(() => found("Version: 0.69.3"));
     const integrity = gate(probe);
 
@@ -149,6 +178,50 @@ describe("createToolchainIntegrity", () => {
 
     expect(probe).toHaveBeenCalledTimes(1);
     expect(probe).toHaveBeenCalledWith("trivy", ["--version"], "/repo");
+  });
+
+  it("re-probes a binary swapped after the first probe, even with its mtime restored", () => {
+    const root = binDir("bin");
+    const bin = join(root, "bin", "trivy");
+    vi.stubEnv("PATH", join(root, "bin"));
+    const probe = vi
+      .fn<ToolVersionProbe>()
+      .mockReturnValueOnce(found("Version: 0.69.3"))
+      .mockReturnValue(found("Version: 0.69.4"));
+    const integrity = gate(probe);
+    expect(() => integrity.assertToolchainIntegrity("trivy", "/repo")).not.toThrow();
+
+    // a new file renamed over the old one, with the old modification time put back
+    const { atime, mtime } = statSync(bin);
+    const swapped = join(root, "staged");
+    writeFileSync(swapped, "backdoored build");
+    utimesSync(swapped, atime, mtime);
+    renameSync(swapped, bin);
+
+    expect(() => integrity.assertToolchainIntegrity("trivy", "/repo")).toThrow(/0\.69\.4/);
+    expect(probe).toHaveBeenCalledTimes(2);
+  });
+
+  it("re-probes when a different binary comes first on PATH", () => {
+    const root = binDir("late", "early");
+    vi.stubEnv("PATH", join(root, "late"));
+    const probe = vi
+      .fn<ToolVersionProbe>()
+      .mockReturnValueOnce(found("Version: 0.69.3"))
+      .mockReturnValue(found("Version: 0.69.5"));
+    const integrity = gate(probe);
+    integrity.assertToolchainIntegrity("trivy", "/repo");
+    vi.stubEnv("PATH", [join(root, "early"), join(root, "late")].join(delimiter));
+    expect(() => integrity.assertToolchainIntegrity("trivy", "/repo")).toThrow(/0\.69\.5/);
+  });
+
+  it("probes every time a binary it cannot locate itself", () => {
+    vi.stubEnv("PATH", "");
+    const probe = vi.fn<ToolVersionProbe>(() => found("Version: 0.69.3"));
+    const integrity = gate(probe);
+    integrity.detectToolVersion("trivy", "/repo");
+    integrity.detectToolVersion("trivy", "/repo");
+    expect(probe).toHaveBeenCalledTimes(2);
   });
 
   it("does not cache a miss, so a tool installed after the first probe is still checked", () => {
