@@ -1,5 +1,13 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { _resetRegisteredSecrets, registerSecret } from "@arkwarden/core/redact";
@@ -224,6 +232,44 @@ describe("$ subprocess primitive", () => {
         node("process.on('SIGTERM', () => {}); setTimeout(() => {}, 5000)", { timeoutMs: 300 }),
       ).toThrowError(/timed out/);
       expect(Date.now() - started).toBeLessThan(3000);
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "kills the command's whole process group at timeoutMs, not only the direct child",
+    async () => {
+      // the grandchild ignores SIGTERM and holds no pipe, so neither spawnSync's own kill
+      // nor its pipe teardown reaches it; only the group kill does
+      const dir = mkdtempSync(join(tmpdir(), "shell-group-"));
+      const pidFile = join(dir, "grandchild.pid");
+      const stubborn = `process.on('SIGTERM',()=>{});require('fs').writeFileSync(process.argv[1],String(process.pid));setInterval(()=>{},1000)`;
+      const leader = `const {spawn}=require('child_process');spawn(process.execPath,['-e',${JSON.stringify(stubborn)},${JSON.stringify(pidFile)}],{stdio:'ignore'}).unref();setInterval(()=>{},1000)`;
+      let pid: number | undefined;
+      try {
+        expect(() => node(leader, { timeoutMs: 1500 })).toThrowError(/timed out/);
+        expect(existsSync(pidFile)).toBe(true);
+        pid = Number(readFileSync(pidFile, "utf8"));
+        const alive = (p: number): boolean => {
+          try {
+            process.kill(p, 0);
+            return true;
+          } catch {
+            return false;
+          }
+        };
+        const deadline = Date.now() + 3000;
+        while (alive(pid) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 25));
+        expect(alive(pid)).toBe(false);
+      } finally {
+        if (pid) {
+          try {
+            process.kill(pid, "SIGKILL");
+          } catch {
+            // already gone
+          }
+        }
+        rmSync(dir, { recursive: true, force: true });
+      }
     },
   );
 
