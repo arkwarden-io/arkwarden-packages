@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { normalizeEnv, sanitizeSecret } from "./normalizeEnv.ts";
+import { _resetRegisteredSecrets, redactSecrets, withSecrets } from "./redact.ts";
 
 /**
  * These tests pin the load-bearing invariants of secret sanitisation:
@@ -130,5 +131,24 @@ describe("sanitizeSecret return value", () => {
     const maskSecret = vi.fn();
     expect(sanitizeSecret("ANTHROPIC_API_KEY", "   \n", { maskSecret })).toBeNull();
     expect(maskSecret).not.toHaveBeenCalled();
+  });
+});
+
+describe("sanitizeSecret: default mask", () => {
+  afterEach(() => {
+    _resetRegisteredSecrets();
+  });
+
+  it("masks for the enclosing withSecrets scope only, so a long-lived host keeps nothing per run", async () => {
+    await withSecrets([], () => {
+      sanitizeSecret("TENANT_TOKEN", " per-run-tenant-token \n");
+      expect(redactSecrets("saw per-run-tenant-token")).toBe("saw ***");
+    });
+    expect(redactSecrets("saw per-run-tenant-token")).toBe("saw per-run-tenant-token");
+  });
+
+  it("masks for the life of the process when no scope is open", () => {
+    sanitizeSecret("STARTUP_TOKEN", "startup-process-token");
+    expect(redactSecrets("startup-process-token")).toBe("***");
   });
 });

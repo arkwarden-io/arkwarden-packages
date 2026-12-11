@@ -3,7 +3,9 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import {
   _resetRegisteredSecrets,
+  MAX_REGISTERED_SECRETS,
   redactSecrets,
+  registerScopedSecret,
   registerSecret,
   registerTokenPrefix,
   withSecrets,
@@ -185,6 +187,55 @@ describe("withSecrets — scoped registration", () => {
       expect(redactSecrets("line abcdefghijklmnop")).toBe("line ***");
     });
     expect(redactSecrets("line abcdefghijklmnop")).toBe("line abcdefghijklmnop");
+  });
+});
+
+describe("registerSecret — bounded registry", () => {
+  it("keeps at most MAX_REGISTERED_SECRETS literals, dropping the oldest first", () => {
+    registerSecret("first-permanent-credential");
+    for (let i = 0; i < MAX_REGISTERED_SECRETS; i++) registerSecret(`per-run-credential-${i}`);
+    expect(redactSecrets("first-permanent-credential")).toBe("first-permanent-credential");
+    expect(redactSecrets(`per-run-credential-${MAX_REGISTERED_SECRETS - 1}`)).toBe("***");
+    expect(redactSecrets("per-run-credential-0")).toBe("***");
+  });
+
+  it("counts a re-registered value as new, so a value still in use is not the one dropped", () => {
+    registerSecret("refreshed-credential");
+    for (let i = 0; i < MAX_REGISTERED_SECRETS - 1; i++) registerSecret(`filler-credential-${i}`);
+    registerSecret("refreshed-credential");
+    registerSecret("one-more-credential");
+    expect(redactSecrets("refreshed-credential")).toBe("***");
+    expect(redactSecrets("filler-credential-0")).toBe("filler-credential-0");
+  });
+});
+
+describe("registerScopedSecret", () => {
+  it("lasts only as long as the innermost open withSecrets scope", async () => {
+    await withSecrets([], async () => {
+      await new Promise((r) => setTimeout(r, 1));
+      registerScopedSecret("minted-in-scope-credential");
+      expect(redactSecrets("minted-in-scope-credential")).toBe("***");
+    });
+    expect(redactSecrets("minted-in-scope-credential")).toBe("minted-in-scope-credential");
+  });
+
+  it("does not leak between concurrent scopes, and is permanent outside any scope", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const a = withSecrets([], async () => {
+      registerScopedSecret("tenant-a-scoped-credential");
+      await gate;
+    });
+    await withSecrets([], () => undefined);
+    expect(redactSecrets("tenant-a-scoped-credential")).toBe("***");
+    release();
+    await a;
+    expect(redactSecrets("tenant-a-scoped-credential")).toBe("tenant-a-scoped-credential");
+
+    registerScopedSecret("process-lifetime-credential");
+    expect(redactSecrets("process-lifetime-credential")).toBe("***");
   });
 });
 
