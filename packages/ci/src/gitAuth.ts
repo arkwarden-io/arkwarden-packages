@@ -112,6 +112,105 @@ function gitNetworkEnv(): Record<string, string> {
   return env;
 }
 
+/**
+ * The proxy git itself would take from the environment for an https remote: `https_proxy`
+ * over `HTTPS_PROXY`, then `all_proxy` over `ALL_PROXY` (lower case wins, as in git and
+ * curl), or none.
+ */
+function environmentProxy(): string {
+  const env = gitNetworkEnv();
+  return env.https_proxy ?? env.HTTPS_PROXY ?? env.all_proxy ?? env.ALL_PROXY ?? "";
+}
+
+/**
+ * `-c` pins for every network key a repository-local config could set to read the token off
+ * the wire: a proxy of its choosing plus a CA that proxy can mint certificates from. The
+ * values are the trusted ones (the caller's `gitConfig`, else the environment, else git's
+ * defaults), so pinning changes nothing for a runner that configured none of this.
+ *
+ * - `http.proxy` is pinned to the proxy the environment names, or to the empty string, which
+ *   git reads as "no proxy". Pinning it is not optional: an empty value would also switch an
+ *   environment proxy off, so the environment's own value is restated.
+ * - `remote.<name>.proxy` beats `http.proxy` wherever each is set, command line included,
+ *   so it is pinned to the same value for every remote the repository's config defines.
+ * - `http.sslCAInfo` and `http.sslCAPath` take `:(optional)` with no path, which git (2.52
+ *   and later) reads as "unset", restoring the default trust store. An empty value would not:
+ *   it names a CA file "" and fails every TLS connection. Older git reads the value as a
+ *   literal missing path and fails closed. `GIT_SSL_CAINFO` and `GIT_SSL_CAPATH` in the
+ *   environment still win over both, as they win over any config.
+ * - `http.proxySSLCAInfo` is not a path key, so it is pinned empty. It only matters for an
+ *   https:// proxy; one of those needs its CA passed in `gitConfig` or `GIT_PROXY_SSL_CAINFO`.
+ * - `http.proxyAuthMethod` and `remote.<name>.proxyAuthMethod` are pinned to `anyauth`,
+ *   git's default.
+ *
+ * They go before the caller's `gitConfig` flags, so a value the caller passes wins.
+ */
+function networkPins(config: GitAuthOptions["gitConfig"], remotes: readonly string[]): string[] {
+  const proxy = config?.["http.proxy"] ?? environmentProxy();
+  const authMethod = config?.["http.proxyAuthMethod"] ?? "anyauth";
+  const pins = [
+    "-c",
+    `http.proxy=${proxy}`,
+    "-c",
+    `http.proxyAuthMethod=${authMethod}`,
+    "-c",
+    "http.sslCAInfo=:(optional)",
+    "-c",
+    "http.sslCAPath=:(optional)",
+    "-c",
+    "http.proxySSLCAInfo=",
+  ];
+  for (const name of remotes) {
+    pins.push("-c", `remote.${name}.proxy=${proxy}`);
+    pins.push("-c", `remote.${name}.proxyAuthMethod=${authMethod}`);
+  }
+  return pins;
+}
+
+/**
+ * The names of the remotes the repository's own config defines (by any of the keys that make
+ * one, or set its proxy), read by the pinned git with the same isolation as the call itself.
+ * Throws when git cannot read the config, or when a name could not be pinned on a `-c` flag,
+ * so a remote whose proxy cannot be neutralised stops the call rather than slipping past.
+ */
+function configuredRemotes(gitPath: string, cwd: string, root: string): string[] {
+  let out: string;
+  try {
+    out = execFileSync(
+      gitPath,
+      [
+        ...GIT_PROGRAM_PINS,
+        "-c",
+        `safe.directory=${root}`,
+        "config",
+        "-z",
+        "--name-only",
+        "--get-regexp",
+        "^remote\\..*\\.(url|pushurl|proxy|proxyauthmethod)$",
+      ],
+      {
+        cwd,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+        env: { ...filterEnv(), ...GIT_CONFIG_ISOLATION_ENV },
+      },
+    );
+  } catch (err) {
+    // exit 1: no key matched, so there is no remote to pin
+    if ((err as { status?: number }).status === 1) return [];
+    throw new Error(`$git: could not read the repository's remotes: ${errorMessage(err)}`);
+  }
+  const names = new Set<string>();
+  for (const key of (out ?? "").split("\0")) {
+    if (!key) continue;
+    const name = key.slice("remote.".length, key.lastIndexOf("."));
+    if (/[=\r\n\0]/.test(name))
+      throw new Error(`$git: remote name ${JSON.stringify(name)} cannot be pinned safely`);
+    names.add(name);
+  }
+  return [...names];
+}
+
 /** `-c key=value` pairs for the accepted network keys; throws on any other key or a multi-line value. */
 function gitConfigArgs(config: GitAuthOptions["gitConfig"]): string[] {
   const args: string[] = [];
@@ -364,8 +463,10 @@ export async function $git(
   }
 
   const cwd = options.cwd ?? process.cwd();
+  const root = gitRepositoryRoot(cwd);
   // validated before a code is registered or a script written, so a bad option leaks neither
   const networkConfig = gitConfigArgs(options.gitConfig);
+  const pinnedNetwork = networkPins(options.gitConfig, configuredRemotes(gitPath, cwd, root));
 
   const code = authServer.register(options.token);
   let scriptPath: string;
@@ -399,7 +500,10 @@ export async function $git(
     // the user and system config are not read (see the env below), and the global one
     // is where actions/checkout records safe.directory, so say it here instead.
     "-c",
-    `safe.directory=${gitRepositoryRoot(cwd)}`,
+    `safe.directory=${root}`,
+    // a proxy and CA the repository's own config names would see the token in clear; the
+    // trusted values are restated so a local line cannot win (see networkPins)
+    ...pinnedNetwork,
     ...networkConfig,
     // neutralize git hooks for this authenticated call unless the caller opted
     // out (shell: enabled). a planted `pre-push`/`pre-receive` would otherwise

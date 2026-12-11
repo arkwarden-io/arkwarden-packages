@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
+import { type AddressInfo, createServer as createNetServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gitExec } from "@arkwarden/sandbox/shell";
@@ -108,6 +108,63 @@ describe("$git against a real git", () => {
     ).rejects.toThrow();
     // had the rule applied, the request would have reached the other host
     expect(seen).toEqual([]);
+  });
+
+  it("does not send the fetch through a proxy the repository's own config names", async () => {
+    // an agent that can write .git/config plants its own proxy; a remote's proxy key beats
+    // http.proxy wherever each is set, so both are planted, one at a time
+    const connections: string[] = [];
+    const proxy = createNetServer((socket) => {
+      connections.push("connect");
+      socket.destroy();
+    });
+    await new Promise<void>((resolve) => proxy.listen(0, "127.0.0.1", resolve));
+    const proxyUrl = `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`;
+    git(["remote", "set-url", "origin", "https://127.0.0.1:1/example/example.git"]);
+    try {
+      for (const key of ["http.proxy", "remote.origin.proxy"]) {
+        git(["config", key, proxyUrl]);
+        await expect(
+          $git("fetch", ["origin", "main"], {
+            token: TOKEN,
+            cwd: repo,
+            allowedHost: "127.0.0.1:1",
+          }),
+        ).rejects.toThrow();
+        git(["config", "--unset", key]);
+      }
+      expect(connections).toEqual([]);
+    } finally {
+      await new Promise<void>((resolve) => proxy.close(() => resolve()));
+    }
+  });
+
+  it("does not load a CA bundle the repository's own config names", async () => {
+    // a server that accepts the TCP connection and hangs up, so git gets as far as setting up
+    // TLS, which is where a configured CA file is read
+    const hangUp = createNetServer((socket) => socket.destroy());
+    await new Promise<void>((resolve) => hangUp.listen(0, "127.0.0.1", resolve));
+    const port = (hangUp.address() as AddressInfo).port;
+    const plantedCa = join(work, "planted-ca-does-not-exist.pem");
+    git(["remote", "set-url", "origin", `https://127.0.0.1:${port}/example/example.git`]);
+    git(["config", "http.sslCAInfo", plantedCa]);
+    git(["config", "http.sslCAPath", join(work, "planted-ca-dir")]);
+    try {
+      const failure = await $git("fetch", ["origin", "main"], {
+        token: TOKEN,
+        cwd: repo,
+        allowedHost: `127.0.0.1:${port}`,
+      }).then(
+        () => "",
+        (err: Error) => err.message,
+      );
+      expect(failure).not.toBe("");
+      expect(failure).not.toContain("planted-ca");
+    } finally {
+      git(["config", "--unset", "http.sslCAInfo"]);
+      git(["config", "--unset", "http.sslCAPath"]);
+      await new Promise<void>((resolve) => hangUp.close(() => resolve()));
+    }
   });
 
   it("stops a stalled remote at timeoutMs", async () => {
