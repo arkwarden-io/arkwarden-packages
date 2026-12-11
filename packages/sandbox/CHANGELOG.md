@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.2.3](https://github.com/arkwarden-io/arkwarden-packages/compare/sandbox-v0.2.2...sandbox-v0.2.3) (2026-12-11)
+
+
+### Bug Fixes
+
+* **release:** publish the tagged commit on recovery, run the cross-repo contract tests in CI, and align the licence to AGPL-3.0-only ([#38](https://github.com/arkwarden-io/arkwarden-packages/issues/38)) ([04e5c26](https://github.com/arkwarden-io/arkwarden-packages/commit/04e5c26880b87c8a81996087f34a29d6af3c2c6306ee9a80313400c719b99815))
+* **sandbox:** kill SIGTERM-ignoring process groups, deny current credential files and runner command files, and keep credential pointers out of child env ([#39](https://github.com/arkwarden-io/arkwarden-packages/issues/39)) ([d67e5f6](https://github.com/arkwarden-io/arkwarden-packages/commit/d67e5f6a7a73ae4bf4077827d6ac361b866f815187b3fae7caef25c9e6fa2922))
+* **sandbox:** publish the write policy in place and refuse a policy path that is not a plain file ([#41](https://github.com/arkwarden-io/arkwarden-packages/issues/41)) ([c30894c](https://github.com/arkwarden-io/arkwarden-packages/commit/c30894cb200ffa97f8e88ba967f1048d31040b171f5df0d1a58297ce92d7a011))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @arkwarden/core bumped to 0.2.3
+
 ## [0.2.2](https://github.com/arkwarden-io/arkwarden-packages/compare/sandbox-v0.2.1...sandbox-v0.2.2) (2026-12-06)
 
 

@@ -1,6 +1,6 @@
 {
   "name": "@arkwarden/ci",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "CI primitives: incremental range-diff between PR versions, and diff read-coverage tracking.",
   "license": "AGPL-3.0-only",
   "author": "Gabriel Ignat",
