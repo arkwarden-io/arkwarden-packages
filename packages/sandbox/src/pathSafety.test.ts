@@ -1,8 +1,20 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  readSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { resolveWithinCwd } from "./pathSafety.ts";
+import { openWithinCwd, resolveWithinCwd, writeFileWithinCwd } from "./pathSafety.ts";
 
 // `resolve("workspace-root")` yields an absolute path under the test cwd, so the
 // assertions are drive-correct on Windows and POSIX alike.
@@ -150,7 +162,7 @@ describe("resolveWithinCwd — symlink containment", () => {
   it("allows an in-workspace entry whose name merely starts with two dots", () => {
     const { workspace } = scenario();
     expect(resolveWithinCwd(workspace, "..foo/out.sarif")).toBe(
-      join(workspace, "..foo", "out.sarif"),
+      join(realpathSync.native(workspace), "..foo", "out.sarif"),
     );
   });
 
@@ -161,8 +173,9 @@ describe("resolveWithinCwd — symlink containment", () => {
     const real = join(workspace, "real");
     mkdirSync(real);
     if (!linkOrNull(real, join(workspace, "alias"))) return;
+    // the REAL path comes back, not the lexical one through the link
     expect(resolveWithinCwd(workspace, "alias/out.sarif")).toBe(
-      join(workspace, "alias", "out.sarif"),
+      join(realpathSync.native(real), "out.sarif"),
     );
   });
 
@@ -173,6 +186,107 @@ describe("resolveWithinCwd — symlink containment", () => {
     const { root, workspace } = scenario();
     const aliased = linkOrNull(workspace, join(root, "ws-alias"));
     if (!aliased) return;
-    expect(resolveWithinCwd(aliased, "out.sarif")).toBe(join(aliased, "out.sarif"));
+    expect(resolveWithinCwd(aliased, "out.sarif")).toBe(
+      join(realpathSync.native(workspace), "out.sarif"),
+    );
+  });
+});
+
+describe("resolveWithinCwd — returns the real path", () => {
+  function workspaceWithOutside() {
+    const root = mkdtempSync(join(tmpdir(), "iw-pathsafety-real-"));
+    dirs.push(root);
+    const workspace = join(root, "workspace");
+    const outside = join(root, "outside");
+    mkdirSync(join(workspace, "real"), { recursive: true });
+    mkdirSync(outside);
+    return { workspace, outside };
+  }
+
+  it("keeps a write inside the workspace after the link it was resolved through is re-pointed", () => {
+    // The lexical path would re-traverse `alias` at write time and follow whatever it
+    // points at THEN; the real path names no link, so the swap does not move the write.
+    const { workspace, outside } = workspaceWithOutside();
+    const alias = join(workspace, "alias");
+    if (!linkOrNull(join(workspace, "real"), alias)) return; // no symlink privilege
+    const resolved = resolveWithinCwd(workspace, "alias/out.txt");
+    rmSync(alias, { recursive: true, force: true });
+    if (!linkOrNull(outside, alias)) return;
+    writeFileSync(resolved, "x");
+    expect(existsSync(join(outside, "out.txt"))).toBe(false);
+    expect(readFileSync(join(workspace, "real", "out.txt"), "utf8")).toBe("x");
+  });
+});
+
+describe("writeFileWithinCwd", () => {
+  function workspace(): string {
+    const root = mkdtempSync(join(tmpdir(), "iw-pathsafety-write-"));
+    dirs.push(root);
+    mkdirSync(join(root, "ws", "reports"), { recursive: true });
+    return join(root, "ws");
+  }
+
+  it("writes the file, returns its real path and leaves no temporary file behind", () => {
+    const ws = workspace();
+    const written = writeFileWithinCwd(ws, "reports/out.sarif", '{"a":1}');
+    expect(written).toBe(join(realpathSync.native(ws), "reports", "out.sarif"));
+    expect(readFileSync(written, "utf8")).toBe('{"a":1}');
+    expect(readdirSync(join(ws, "reports"))).toEqual(["out.sarif"]);
+  });
+
+  it("replaces an existing file whole", () => {
+    const ws = workspace();
+    writeFileSync(join(ws, "reports", "out.sarif"), "old contents that are longer");
+    writeFileWithinCwd(ws, "reports/out.sarif", Buffer.from("new"));
+    expect(readFileSync(join(ws, "reports", "out.sarif"), "utf8")).toBe("new");
+  });
+
+  it.skipIf(process.platform === "win32")("creates the file owner-only by default", () => {
+    const ws = workspace();
+    const written = writeFileWithinCwd(ws, "reports/secret.json", "{}");
+    const { mode } = process.getBuiltinModule("node:fs").statSync(written);
+    expect(mode & 0o077).toBe(0);
+  });
+
+  it("refuses a path that escapes, a missing directory and the workspace itself", () => {
+    const ws = workspace();
+    expect(() => writeFileWithinCwd(ws, "../out.sarif", "x")).toThrow(/escapes the workspace/);
+    expect(() => writeFileWithinCwd(ws, "missing/out.sarif", "x")).toThrow(/ENOENT/);
+    expect(() => writeFileWithinCwd(ws, ".", "x")).toThrow(/workspace itself/);
+  });
+
+  it("refuses to write through a symlinked directory that leaves the workspace", () => {
+    const ws = workspace();
+    const outside = join(ws, "..", "outside");
+    mkdirSync(outside);
+    if (!linkOrNull(outside, join(ws, "out"))) return; // no symlink privilege
+    expect(() => writeFileWithinCwd(ws, "out/x.txt", "x")).toThrow(/escapes the workspace/);
+    expect(readdirSync(outside)).toEqual([]);
+  });
+});
+
+describe("openWithinCwd", () => {
+  function workspace(): string {
+    const root = mkdtempSync(join(tmpdir(), "iw-pathsafety-open-"));
+    dirs.push(root);
+    mkdirSync(join(root, "ws", "dir"), { recursive: true });
+    writeFileSync(join(root, "ws", "findings.json"), "[1]");
+    return join(root, "ws");
+  }
+
+  it("opens a regular file inside the workspace for reading", () => {
+    const fd = openWithinCwd(workspace(), "findings.json");
+    try {
+      const buf = Buffer.alloc(8);
+      expect(buf.subarray(0, readSync(fd, buf)).toString()).toBe("[1]");
+    } finally {
+      closeSync(fd);
+    }
+  });
+
+  it("refuses a directory and a path that escapes", () => {
+    const ws = workspace();
+    expect(() => openWithinCwd(ws, "dir")).toThrow(/not a regular file|EISDIR/);
+    expect(() => openWithinCwd(ws, "../x")).toThrow(/escapes the workspace/);
   });
 });
