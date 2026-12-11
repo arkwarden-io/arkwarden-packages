@@ -337,16 +337,30 @@ const RUNNER_TEMP_TARGETS = [
  * how a step sets the environment, `PATH` and outputs of every step after it, and its sibling
  * `_actions` and `_tool` directories hold the code those steps run. The siblings are derived
  * from the parent of `runnerTemp` and only when it is named `_temp`, so an unusual layout
- * yields the `runnerTemp` rules alone and never a guessed wider path. Returns [] when
- * `runnerTemp` is unknown. */
-export function runnerWorkDirWriteDenyClaude(runnerTemp: string | undefined): string[] {
-  if (!runnerTemp) return [];
-  const temp = claudeAbsoluteDir(runnerTemp);
-  const targets = RUNNER_TEMP_TARGETS.map((target) => `${temp}/${target}`);
-  const slash = temp.lastIndexOf("/");
-  if (temp.slice(slash + 1) === "_temp" && slash > 0) {
-    const work = temp.slice(0, slash);
-    for (const target of RUNNER_WORK_DIR_TARGETS) targets.push(`${work}/${target}`);
+ * yields the `runnerTemp` rules alone and never a guessed wider path.
+ *
+ * `runnerToolCache` is the runner's `RUNNER_TOOL_CACHE`. On GitHub-hosted runners it is not
+ * the `_tool` sibling but a directory of its own (`/opt/hostedtoolcache`, `C:\hostedtoolcache\windows`),
+ * owned by the runner user, and every `setup-*` action and the steps after it run the
+ * toolchains there, so it is denied as a whole when given. Returns [] when both are unknown. */
+export function runnerWorkDirWriteDenyClaude(
+  runnerTemp: string | undefined,
+  runnerToolCache?: string | undefined,
+): string[] {
+  const targets: string[] = [];
+  if (runnerTemp) {
+    const temp = claudeAbsoluteDir(runnerTemp);
+    for (const target of RUNNER_TEMP_TARGETS) targets.push(`${temp}/${target}`);
+    const slash = temp.lastIndexOf("/");
+    if (temp.slice(slash + 1) === "_temp" && slash > 0) {
+      const work = temp.slice(0, slash);
+      for (const target of RUNNER_WORK_DIR_TARGETS) targets.push(`${work}/${target}`);
+    }
+  }
+  if (runnerToolCache) {
+    const cache = claudeAbsoluteDir(runnerToolCache);
+    // a root or a bare drive would deny every native write, the in-repo fix included
+    if (!/^\/{1,2}([a-z])?$/.test(cache)) targets.push(`${cache}/**`);
   }
   return targets.flatMap((target) => CLAUDE_WRITE_TOOLS.map((tool) => `${tool}(${target})`));
 }

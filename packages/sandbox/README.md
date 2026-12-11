@@ -123,7 +123,7 @@ console.log(file, head);
 `nativeFsDenies`
 
 - `GIT_NATIVE_WRITE_DENY_CLAUDE`, `GIT_NATIVE_READ_DENY_CLAUDE`, `GIT_NATIVE_WRITE_DENY_OPENCODE` and `GIT_NATIVE_READ_DENY_OPENCODE` are the tables.
-- `harnessTmpdirWriteDenyClaude`, `harnessPrivateDirDenyClaude`, `runnerHomeWriteDenyClaude`, `runnerHomeReadDenyClaude` and `runnerWorkDirWriteDenyClaude` build deny lists from a directory you supply.
+- `harnessTmpdirWriteDenyClaude`, `harnessPrivateDirDenyClaude`, `runnerHomeWriteDenyClaude`, `runnerHomeReadDenyClaude` and `runnerWorkDirWriteDenyClaude` build deny lists from a directory you supply. `runnerWorkDirWriteDenyClaude(runnerTemp, runnerToolCache?)` also takes `RUNNER_TOOL_CACHE`, which on hosted runners is not beside `_temp`.
 
 ## Notes
 
