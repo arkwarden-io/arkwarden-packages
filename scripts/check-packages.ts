@@ -28,6 +28,33 @@ function run(command: string, cwd: string, quiet = false): boolean {
 }
 
 let failed = 0;
+
+/**
+ * The root `.npmrc`, when there is one, must not send any package to a registry other than
+ * the public npm one. These packages publish to and resolve from registry.npmjs.org, so a
+ * scope mapped elsewhere is dead config at best, and at worst the shape of a dependency
+ * confusion: a typo of the scope name would resolve from the other registry instead of
+ * failing. Only the key is printed, never a value, since the same file can hold a token.
+ */
+function checkRegistryConfig(): void {
+  const npmrc = fileURLToPath(new URL("../.npmrc", import.meta.url));
+  if (!existsSync(npmrc)) return;
+  for (const raw of readFileSync(npmrc, "utf8").split(/\r?\n/)) {
+    const line = raw.trim();
+    if (line === "" || line.startsWith("#") || line.startsWith(";")) continue;
+    const eq = line.indexOf("=");
+    if (eq === -1) continue;
+    const key = line.slice(0, eq).trim();
+    const value = line.slice(eq + 1).trim();
+    if (key !== "registry" && !/^@[^:]+:registry$/.test(key)) continue;
+    if (!/^https:\/\/registry\.npmjs\.org\/?$/.test(value)) {
+      console.error(`.npmrc: ${key} points at a registry other than https://registry.npmjs.org`);
+      failed++;
+    }
+  }
+}
+checkRegistryConfig();
+
 for (const name of readdirSync(packagesDir).sort()) {
   const dir = join(packagesDir, name);
   const dist = join(dir, "dist");
