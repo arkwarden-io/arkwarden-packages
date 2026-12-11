@@ -431,6 +431,7 @@ exports[`published export surface > @arkwarden/sandbox/writeGateSource 1`] = `
 exports[`published export surface > @arkwarden/sandbox/writePolicy 1`] = `
 [
   "publishWritePolicy",
+  "seedWritePolicy",
   "writePolicyPath",
 ]
 `;

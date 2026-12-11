@@ -22,7 +22,7 @@ There is no root import. Import each module by its subpath, for example `@arkwar
 | `@arkwarden/sandbox/exitHandler` | Registration of handlers that run on `SIGINT` and `SIGTERM`. |
 | `@arkwarden/sandbox/glob` | A small glob compiler and allow-list and deny-list checks for relative paths. |
 | `@arkwarden/sandbox/pathSafety` | `resolveWithinCwd`, which confines a user-supplied path to a workspace. |
-| `@arkwarden/sandbox/writePolicy` | The record a write-gate script reads and an atomic publisher for it. |
+| `@arkwarden/sandbox/writePolicy` | The record a write-gate script reads and an in-place publisher for it. |
 | `@arkwarden/sandbox/writeGateSource` | Dependency-free source text of the helpers a standalone write-gate script embeds. |
 | `@arkwarden/sandbox/nativeFsDenies` | Deny-rule tables for the permission formats of Claude Code and OpenCode that protect `.git` internals and credential files. |
 
@@ -111,11 +111,12 @@ console.log(file, head);
 
 - `WritePolicy` is the record shape: `mode`, `root`, `allowed`, `protected` and `vendored` globs.
 - `writePolicyPath(tmpdir, filename)` gives its location.
-- `publishWritePolicy({ tmpdir, filename, buildPolicy })` writes it atomically.
+- `seedWritePolicy(tmpdir, filename)` creates the file, holding the no-restriction record. Call it before any sandboxed command starts, so every shell launch can seal the file read-only.
+- `publishWritePolicy({ tmpdir, filename, buildPolicy })` writes it in place into that file: opened without following a link or blocking on a FIFO, and checked through the descriptor to be a regular file with a single link. It never renames a staging file over it.
 
 `writeGateSource`
 
-- `WRITE_GATE_HELPERS_SOURCE` is the helper source to embed in a gate script.
+- `WRITE_GATE_HELPERS_SOURCE` is the helper source to embed in a gate script. Its policy reader refuses every write when the policy path is not a regular single-link file, and never opens a FIFO.
 
 `nativeFsDenies`
 

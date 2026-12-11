@@ -1,17 +1,26 @@
+import { spawnSync } from "node:child_process";
 import {
+  linkSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { setLogger } from "@arkwarden/core/logger";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { publishWritePolicy, type WritePolicy, writePolicyPath } from "./writePolicy.ts";
+import {
+  publishWritePolicy,
+  seedWritePolicy,
+  type WritePolicy,
+  writePolicyPath,
+} from "./writePolicy.ts";
 
 const FILENAME = "test-write-policy.json";
 
@@ -68,30 +77,76 @@ describe("publishWritePolicy", () => {
     expect(written).toEqual({ mode: "" });
   });
 
-  it("leaves no staging file behind (temp + atomic rename)", () => {
+  it("leaves nothing but the policy file behind", () => {
     publishWritePolicy({ tmpdir: dir, filename: FILENAME, buildPolicy: () => policy });
     expect(readdirSync(dir)).toEqual([FILENAME]);
   });
 
-  it("does not follow a link planted at the staging name", () => {
-    const victim = join(dir, "victim.txt");
-    writeFileSync(victim, "keep");
-    symlinkSync(victim, `${writePolicyPath(dir, FILENAME)}.${process.pid}.tmp`);
+  it("writes in place: the inode is kept, so a read-only mount a shell holds on the file stays current", () => {
+    seedWritePolicy(dir, FILENAME);
+    const target = writePolicyPath(dir, FILENAME);
+    const ino = statSync(target).ino;
     publishWritePolicy({ tmpdir: dir, filename: FILENAME, buildPolicy: () => policy });
-    expect(readFileSync(victim, "utf8")).toBe("keep");
+    publishWritePolicy({ tmpdir: dir, filename: FILENAME, buildPolicy: () => null });
+    expect(statSync(target).ino).toBe(ino);
+    expect(JSON.parse(readFileSync(target, "utf8"))).toEqual({ mode: "" });
+  });
+
+  it("is not stopped by anything planted at a predictable staging name", () => {
+    seedWritePolicy(dir, FILENAME);
+    mkdirSync(`${writePolicyPath(dir, FILENAME)}.${process.pid}.tmp`);
+    publishWritePolicy({ tmpdir: dir, filename: FILENAME, buildPolicy: () => policy });
     expect(JSON.parse(readFileSync(writePolicyPath(dir, FILENAME), "utf8"))).toEqual(policy);
   });
 
-  it("does not use a staging name anyone could plant ahead of time", () => {
+  it("never writes through a link planted at the policy path", () => {
+    const victim = join(dir, "victim.txt");
+    writeFileSync(victim, "keep");
+    symlinkSync(victim, writePolicyPath(dir, FILENAME));
     publishWritePolicy({ tmpdir: dir, filename: FILENAME, buildPolicy: () => policy });
-    // a pid-named directory, as the old predictable name would have collided with
-    mkdirSync(`${writePolicyPath(dir, FILENAME)}.${process.pid}.tmp`);
-    publishWritePolicy({
-      tmpdir: dir,
-      filename: FILENAME,
-      buildPolicy: () => ({ ...policy, mode: "Fix" }),
+    expect(readFileSync(victim, "utf8")).toBe("keep");
+    expect(warning).toHaveBeenCalled();
+  });
+
+  it("never writes into a file that has a second link", () => {
+    seedWritePolicy(dir, FILENAME);
+    const alias = join(dir, "alias.json");
+    linkSync(writePolicyPath(dir, FILENAME), alias);
+    publishWritePolicy({ tmpdir: dir, filename: FILENAME, buildPolicy: () => policy });
+    expect(readFileSync(alias, "utf8")).toBe('{"mode":""}');
+    expect(warning).toHaveBeenCalled();
+  });
+
+  it("does not block when the policy path is a FIFO, and warns", () => {
+    expect(spawnSync("mkfifo", [writePolicyPath(dir, FILENAME)]).status).toBe(0);
+    // a blocking open would stall the child until the timeout kills it, which reports a signal
+    const script = join(dir, "publish.mts");
+    const module = fileURLToPath(new URL("./writePolicy.ts", import.meta.url));
+    writeFileSync(
+      script,
+      `import { publishWritePolicy } from ${JSON.stringify(module)};
+publishWritePolicy({ tmpdir: ${JSON.stringify(dir)}, filename: ${JSON.stringify(FILENAME)}, buildPolicy: () => ({ mode: "Guarded", root: "/repo", allowed: [], protected: [], vendored: [] }) });
+console.log("done");`,
+    );
+    const result = spawnSync(process.execPath, ["--conditions=@arkwarden/source", script], {
+      encoding: "utf8",
+      timeout: 15_000,
     });
-    expect(JSON.parse(readFileSync(writePolicyPath(dir, FILENAME), "utf8")).mode).toBe("Fix");
+    expect(result.signal).toBeNull();
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("done");
+  });
+
+  it("refuses a directory at the policy path rather than replacing it", () => {
+    mkdirSync(writePolicyPath(dir, FILENAME));
+    publishWritePolicy({ tmpdir: dir, filename: FILENAME, buildPolicy: () => policy });
+    expect(statSync(writePolicyPath(dir, FILENAME)).isDirectory()).toBe(true);
+    expect(warning).toHaveBeenCalled();
+  });
+
+  it("creates the file exclusively when none was seeded", () => {
+    publishWritePolicy({ tmpdir: dir, filename: FILENAME, buildPolicy: () => policy });
+    expect(statSync(writePolicyPath(dir, FILENAME)).mode & 0o777).toBe(0o644);
   });
 
   it("refuses every write, rather than leaving a permissive record in force, when a restriction cannot be published", () => {
@@ -115,20 +170,6 @@ describe("publishWritePolicy", () => {
     // and a later successful publish restores a usable policy
     publishWritePolicy({ tmpdir: dir, filename: FILENAME, buildPolicy: () => policy });
     expect(JSON.parse(readFileSync(target, "utf8"))).toEqual(policy);
-  });
-
-  it("does not turn a failed CLEAR into a refusal: the earlier, stricter record stays", () => {
-    publishWritePolicy({ tmpdir: dir, filename: FILENAME, buildPolicy: () => policy });
-    const target = writePolicyPath(dir, FILENAME);
-    rmSync(target);
-    mkdirSync(target); // a rename of a file onto a directory fails
-    expect(() =>
-      publishWritePolicy({ tmpdir: dir, filename: FILENAME, buildPolicy: () => null }),
-    ).not.toThrow();
-    expect(warning).toHaveBeenCalledWith(
-      expect.stringContaining("write-time path enforcement is disabled"),
-    );
-    expect(warning).not.toHaveBeenCalledWith(expect.stringContaining("every native write"));
   });
 
   // the load-bearing property of the thunk parameter: deriving the policy can
@@ -165,19 +206,52 @@ describe("publishWritePolicy", () => {
     );
   });
 
-  it("a concurrent reader sees old or new bytes, never a torn file", () => {
-    // simulate the gate's read loop across repeated publishes: every observed
-    // state must parse as JSON and be one of the two published records.
-    publishWritePolicy({ tmpdir: dir, filename: FILENAME, buildPolicy: () => policy });
-    const next: WritePolicy = { ...policy, mode: "OtherGuarded" };
-    for (let i = 0; i < 25; i++) {
-      publishWritePolicy({
-        tmpdir: dir,
-        filename: FILENAME,
-        buildPolicy: () => (i % 2 === 0 ? next : policy),
-      });
-      const seen = JSON.parse(readFileSync(writePolicyPath(dir, FILENAME), "utf8"));
-      expect(["Guarded", "OtherGuarded"]).toContain(seen.mode);
+  it("replaces a longer record without leaving a tail of the old one", () => {
+    publishWritePolicy({
+      tmpdir: dir,
+      filename: FILENAME,
+      buildPolicy: () => ({ ...policy, allowed: ["**/*.tf", "**/*.tfvars", "**/*.hcl"] }),
+    });
+    publishWritePolicy({ tmpdir: dir, filename: FILENAME, buildPolicy: () => null });
+    expect(readFileSync(writePolicyPath(dir, FILENAME), "utf8")).toBe('{"mode":""}');
+  });
+});
+
+describe("seedWritePolicy", () => {
+  it("creates the file, holding the no-restriction record", () => {
+    seedWritePolicy(dir, FILENAME);
+    const target = writePolicyPath(dir, FILENAME);
+    expect(JSON.parse(readFileSync(target, "utf8"))).toEqual({ mode: "" });
+    expect(statSync(target).isFile()).toBe(true);
+  });
+
+  it("keeps the inode, and the record, when it runs again", () => {
+    seedWritePolicy(dir, FILENAME);
+    const target = writePolicyPath(dir, FILENAME);
+    const ino = statSync(target).ino;
+    seedWritePolicy(dir, FILENAME);
+    expect(statSync(target).ino).toBe(ino);
+  });
+
+  it("throws for a name that is not a plain, singly linked file", () => {
+    mkdirSync(writePolicyPath(dir, FILENAME));
+    expect(() => seedWritePolicy(dir, FILENAME)).toThrow();
+
+    const other = mkdtempSync(join(tmpdir(), "write-policy-"));
+    try {
+      seedWritePolicy(other, FILENAME);
+      linkSync(writePolicyPath(other, FILENAME), join(other, "alias.json"));
+      expect(() => seedWritePolicy(other, FILENAME)).toThrow(/more than one link/);
+      const linked = mkdtempSync(join(tmpdir(), "write-policy-"));
+      try {
+        writeFileSync(join(linked, "real.json"), "{}");
+        symlinkSync(join(linked, "real.json"), writePolicyPath(linked, FILENAME));
+        expect(() => seedWritePolicy(linked, FILENAME)).toThrow();
+      } finally {
+        rmSync(linked, { recursive: true, force: true });
+      }
+    } finally {
+      rmSync(other, { recursive: true, force: true });
     }
   });
 });

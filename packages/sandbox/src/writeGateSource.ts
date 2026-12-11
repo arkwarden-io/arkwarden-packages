@@ -30,6 +30,7 @@ import {
  */
 export const WRITE_GATE_HELPERS_SOURCE = `
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
+import * as writePolicyFs from "node:fs";
 import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:path";
 
 // embedded verbatim from globToRegex in @arkwarden/sandbox/glob via
@@ -211,9 +212,32 @@ function refuseWrite(policy, rawPath, root) {
   return null;
 }
 
+/** the policy as the gates read a file that is there but cannot be trusted: refuse every write. */
+const UNREADABLE_POLICY = { mode: "unreadable", root: "/", unreadable: true };
+
+/**
+ * Read the policy, which the host publishes IN PLACE into a file it created before any shell
+ * started (publishWritePolicy). So the path must be a regular file with a single link; a
+ * symlink, a directory, a hardlink or a FIFO there is tampering and refuses every write, same
+ * as a file that cannot be parsed. The path is checked with lstat BEFORE it is opened, so a
+ * FIFO is never opened for a read that would block until the hook times out (the CLI treats a
+ * timed-out hook as a non-blocking error and lets the write through), and the descriptor is
+ * checked again after the open, opened without blocking and without following a link, in case
+ * the path was swapped between the two. A missing file is not refused: nothing is published yet.
+ */
 function readWritePolicy(policyPath) {
+  let fd = null;
   try {
-    const parsed = JSON.parse(readFileSync(policyPath, "utf8"));
+    const entry = lstatSync(policyPath);
+    if (!entry.isFile() || entry.nlink !== 1) return UNREADABLE_POLICY;
+    const fs = writePolicyFs;
+    fd = fs.openSync(
+      policyPath,
+      fs.constants.O_RDONLY | fs.constants.O_NONBLOCK | (fs.constants.O_NOFOLLOW || 0),
+    );
+    const opened = fs.fstatSync(fd);
+    if (!opened.isFile() || opened.nlink !== 1) return UNREADABLE_POLICY;
+    const parsed = JSON.parse(readFileSync(fd, "utf8"));
     // an absent/empty mode is the "no guarded mode selected" signal — the
     // policy file exists for the whole run but only restricts once a guarded
     // mode is chosen, mirroring the push-time gates' isGuardedMode() no-op.
@@ -225,10 +249,12 @@ function readWritePolicy(policyPath) {
     // backstop, so allowing here cannot let a bad change reach a PR — it only
     // defers the refusal to push time.
     if (err && err.code === "ENOENT") return null;
-    // a file that is there but cannot be read or parsed is not "no policy": the publish is
-    // an atomic rename, so a reader never sees half a file, and a corrupt one means
-    // something else wrote it. refuse every write, as a malformed list does.
-    return { mode: "unreadable", root: "/", unreadable: true };
+    // a file that is there but cannot be read or parsed is not "no policy": the publish
+    // overwrites in place, so a reader can land on an empty or half-written file, and a
+    // corrupt one may mean something else wrote it. refuse every write, as a malformed list does.
+    return UNREADABLE_POLICY;
+  } finally {
+    if (fd !== null) writePolicyFs.closeSync(fd);
   }
 }
 `;

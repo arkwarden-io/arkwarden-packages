@@ -7,15 +7,14 @@
  * (selecting a mode mid-run, for example). The gates re-read this file on every
  * tool call, so a policy change is picked up without restarting the agent.
  *
- * WHAT THIS PACKAGE OWNS. The record shape, where it lives, and the atomic
+ * WHAT THIS PACKAGE OWNS. The record shape, where it lives, and the in-place
  * publish. It does NOT own what goes in it: which globs a product allows is
  * product policy, so the caller builds the record and hands it over. The
  * filename is a parameter for the same reason — it is branded, and two products
  * sharing a tmpdir must not fight over one name.
  */
 
-import { randomUUID } from "node:crypto";
-import { renameSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, constants, fstatSync, ftruncateSync, openSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { errorMessage } from "@arkwarden/core/errors";
 import { log } from "@arkwarden/core/logger";
@@ -91,30 +90,96 @@ function warnOnUnsupportedGlobs(policy: WritePolicy): void {
   }
 }
 
+/** What the file holds while no guarded mode is selected: an absent mode means "no restriction". */
+const NO_RESTRICTION = JSON.stringify({ mode: "" });
+
+/** Content no gate can parse, which they answer by refusing every write. */
+const REFUSE_EVERYTHING = "unpublished";
+
+const POLICY_FILE_MODE = 0o644;
+
+/**
+ * Write `content` into the file at `path`, in place.
+ *
+ * The policy sits in a directory a sandboxed shell can write to, and a shell launched before a
+ * publish holds the file as a read-only mount. Renaming a new file over it would detach that
+ * mount in their namespaces and leave the new file writable there, and any staging name a
+ * rename needs is one the shell can occupy ahead of time. So the file is opened by its own name:
+ *
+ * - without following a link (`O_NOFOLLOW`, a planted symlink fails the open) and without
+ *   blocking (`O_NONBLOCK`, a FIFO planted there would otherwise stall the open for ever);
+ * - then checked THROUGH THE DESCRIPTOR to be a regular file with a single link (a hardlink
+ *   shares an inode with a path the shell can still write), before anything is truncated;
+ * - a missing file is created exclusively.
+ *
+ * A reader that lands between the truncate and the write sees an empty file, which the gates
+ * refuse as unreadable (fail closed), never as "no restriction".
+ */
+function writeInPlace(path: string, content: string): void {
+  // absent on Windows, where the readers' own lstat check is what refuses a link
+  const noFollow = constants.O_NOFOLLOW ?? 0;
+  let fd: number;
+  try {
+    fd = openSync(path, constants.O_WRONLY | constants.O_NONBLOCK | noFollow);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+    fd = openSync(
+      path,
+      constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | noFollow,
+      POLICY_FILE_MODE,
+    );
+  }
+  try {
+    const info = fstatSync(fd);
+    if (!info.isFile()) throw new Error(`${path} is not a regular file; refusing to write it`);
+    if (info.nlink > 1) throw new Error(`${path} has more than one link; refusing to write it`);
+    ftruncateSync(fd, 0);
+    writeFileSync(fd, content, "utf8");
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/**
+ * Create the policy file, holding the no-restriction record, BEFORE any sandboxed command runs.
+ *
+ * Every shell launch can then seal it read-only: a path that is a mount point cannot be
+ * unlinked, renamed over or swapped for a link from inside. Without it the file does not exist
+ * when the first shell starts, and a long-lived (`background`) shell, which has no timeout,
+ * keeps the name writable. Later publishes fill the same file in place.
+ *
+ * Unlike `publishWritePolicy` this THROWS: it runs once at setup, where a name that already
+ * exists as anything but a plain, singly linked file means the run cannot be trusted to enforce
+ * the policy. An existing plain file is reset to the no-restriction record, keeping its inode.
+ */
+export function seedWritePolicy(tmpdir: string, filename: string): void {
+  writeInPlace(writePolicyPath(tmpdir, filename), NO_RESTRICTION);
+}
+
 /**
  * Publish (or clear) the policy for the gates to read.
  *
- * Written via a temp file + `rename` so a gate reading concurrently sees either
- * the old policy or the new one, never a half-written file — `rename` is atomic
- * within a filesystem, and the temp file is created in the same tmpdir.
+ * Written IN PLACE into the file `seedWritePolicy` created before any shell started (see
+ * `writeInPlace` for what is checked), never through a staging file and a rename. Clearing
+ * publishes the no-restriction record rather than deleting the file, which would unseal it.
+ * A reader never sees a stale or torn policy as a permissive one: the bytes between a truncate
+ * and the write are an unparseable file, which the gates refuse.
  *
- * BEST-EFFORT BY DESIGN, and this is a security-relevant choice. Write-time
- * gating is a defence-in-depth layer in FRONT of the caller's authoritative
- * push-time gates; a failure to publish must not abort a run that those gates
- * would block correctly a few steps later. So it is logged, never thrown — at
- * `warning` level, because a silent failure disables write-time enforcement for
- * the whole run and the operator should see that a layer went missing.
+ * BEST-EFFORT BY DESIGN, and this is a security-relevant choice. Write-time gating is a
+ * defence-in-depth layer in FRONT of the caller's authoritative push-time gates; a failure to
+ * publish must not abort a run that those gates would block correctly a few steps later. So it
+ * is logged, never thrown — at `warning` level, because a silent failure disables write-time
+ * enforcement for the whole run and the operator should see that a layer went missing.
  *
- * Callers MUST therefore keep a fail-closed check downstream. This function
- * degrading to "no policy published" is only safe because something else still
- * refuses.
+ * Callers MUST therefore keep a fail-closed check downstream. This function degrading to "no
+ * policy published" is only safe because something else still refuses.
  *
  * One failure is not left to that: a restriction that could not be published while an earlier
  * record is on disk. The earlier record may be the permissive "no mode" one, and leaving it in
- * force would switch write-time enforcement off at exactly the moment a mode was chosen, which
- * an agent that can pre-plant a path in a shared tmpdir could arrange. So the file is replaced
- * with one the gates cannot parse, which they read as "refuse every write", until a later
- * publish succeeds.
+ * force would switch write-time enforcement off at exactly the moment a mode was chosen. So the
+ * file is overwritten in place with content the gates cannot parse, which they read as "refuse
+ * every write", until a later publish succeeds. A path that is not a plain file at all is
+ * refused by the gates as it stands.
  */
 export function publishWritePolicy(params: PublishWritePolicyParams): void {
   // everything, including resolving the path, sits inside the try: this is
@@ -123,24 +188,15 @@ export function publishWritePolicy(params: PublishWritePolicyParams): void {
   // read as "no restriction".
   let restricts = false;
   let target: string | undefined;
-  let staging: string | undefined;
   try {
     const policy = params.buildPolicy();
     if (policy) warnOnUnsupportedGlobs(policy);
     restricts = Boolean(policy);
     target = writePolicyPath(params.tmpdir, params.filename);
-    // unguessable, so nothing can be planted at it ahead of time, and created exclusively
-    staging = `${target}.${process.pid}.${randomUUID()}.tmp`;
-    // an absent `mode` is the "no restriction" signal the gates already handle,
-    // so clearing is publishing a record with no mode rather than deleting the
-    // file (which would race with a concurrent read).
-    writeFileSync(staging, JSON.stringify(policy ?? { mode: "" }), {
-      encoding: "utf8",
-      flag: "wx",
-    });
-    renameSync(staging, target);
+    // serialised BEFORE the file is opened, so a record that cannot be serialised never
+    // truncates the one in force. An absent `mode` is the "no restriction" signal.
+    writeInPlace(target, policy ? JSON.stringify(policy) : NO_RESTRICTION);
   } catch (err) {
-    if (staging) rmSync(staging, { recursive: true, force: true });
     if (restricts && target && refuseEveryWrite(target)) {
       log.warning(
         `could not publish the write policy — every native write is refused until one is published ` +
@@ -155,14 +211,10 @@ export function publishWritePolicy(params: PublishWritePolicyParams): void {
   }
 }
 
-/**
- * Replace the policy file with content the gates cannot parse, which they treat as an unusable
- * policy and answer by refusing every write. Returns whether it is in place.
- */
+/** Overwrite the policy file in place with content the gates cannot parse. True when it is in place. */
 function refuseEveryWrite(target: string): boolean {
   try {
-    rmSync(target, { recursive: true, force: true });
-    writeFileSync(target, "unpublished", { encoding: "utf8", flag: "wx" });
+    writeInPlace(target, REFUSE_EVERYTHING);
     return true;
   } catch {
     return false;
