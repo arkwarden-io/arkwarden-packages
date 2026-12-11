@@ -1,5 +1,7 @@
+import { spawnSync } from "node:child_process";
 import {
   existsSync,
+  linkSync,
   mkdirSync,
   mkdtempSync,
   realpathSync,
@@ -267,6 +269,42 @@ describe("readWritePolicy", () => {
     );
     // a directory where the file should be is an unreadable policy, not an absent one
     expect(gate.readWritePolicy(work)).not.toBeNull();
+  });
+
+  it("refuses every write for an empty file, which is what a reader sees between a truncate and a write", () => {
+    const p = join(work, "policy-empty.json");
+    writeFileSync(p, "");
+    expect(gate.readWritePolicy(p)).toMatchObject({ unreadable: true });
+  });
+
+  it("refuses every write for a symlink, even one that points at a valid policy", () => {
+    const real = join(work, "policy-real.json");
+    writeFileSync(real, JSON.stringify(policy({ mode: "" })));
+    const link = join(work, "policy-link.json");
+    symlinkSync(real, link);
+    expect(gate.readWritePolicy(link)).toMatchObject({ unreadable: true });
+  });
+
+  it("refuses every write for a file with a second link", () => {
+    const p = join(work, "policy-hard.json");
+    writeFileSync(p, JSON.stringify(policy({ mode: "" })));
+    linkSync(p, join(work, "policy-hard-alias.json"));
+    expect(gate.readWritePolicy(p)).toMatchObject({ unreadable: true });
+  });
+
+  it("refuses every write for a FIFO, without opening it for a blocking read", () => {
+    const fifo = join(work, "policy.fifo");
+    expect(spawnSync("mkfifo", [fifo]).status).toBe(0);
+    // a blocking open would hold this child until the timeout kills it, which reports a signal
+    const probe = join(work, "probe.mjs");
+    writeFileSync(
+      probe,
+      `import { readWritePolicy } from ${JSON.stringify(pathToFileURL(join(work, "gate.mjs")).href)};
+console.log(JSON.stringify(readWritePolicy(${JSON.stringify(fifo)})));`,
+    );
+    const result = spawnSync(process.execPath, [probe], { encoding: "utf8", timeout: 15_000 });
+    expect(result.signal).toBeNull();
+    expect(JSON.parse(result.stdout)).toMatchObject({ unreadable: true });
   });
 });
 
