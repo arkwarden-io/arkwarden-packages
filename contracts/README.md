@@ -45,5 +45,7 @@ and cannot depend on this package). Drift makes every genuine bundle fail to ver
 
 Both reduce the fixture `bundle` (minus `content_hash` + `signature`) to exactly `canonical`
 and digest it to exactly `content_hash`; both byte-compare the sibling's copy when it is checked
-out. **This side is authoritative** — regenerate the fixture from `canonicalize` /
+out. Both also run `number_cases`, raw JSON texts parsed with plain `JSON.parse`: a number with
+no finite double (`1e999`) must be refused, and an integer beyond 2^53 is accepted and hashed as
+the double it parses to, as `canonicalize` does. **This side is authoritative** — regenerate the fixture from `canonicalize` /
 `contentHash` here and reconcile the verifier to it, never the reverse.

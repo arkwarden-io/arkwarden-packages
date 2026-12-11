@@ -112,6 +112,13 @@ function canonical(value: unknown, depth: number): string {
  * a bare value is `"null"`. Throws past `MAX_CANONICAL_DEPTH`, on a BigInt, as
  * `JSON.stringify` does, and on NaN or an infinity, which `JSON.stringify` would turn into
  * `null` and so make collide with a real `null`.
+ *
+ * An integer beyond `Number.MAX_SAFE_INTEGER` is accepted and hashed as the double it is,
+ * so `9007199254740993` in a JSON text hashes as `9007199254740992`. That is deliberate:
+ * this function sees parsed values, `JSON.parse` has already rounded the literal, and a
+ * verifier that parses the same text arrives at the same double and the same digest.
+ * Two literals that round to one double therefore share a digest; a signer that must tell
+ * them apart has to carry the number as a string.
  */
 export function canonicalize(value: unknown): string {
   return canonical(applyToJSON(value, ""), 0);

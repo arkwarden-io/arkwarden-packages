@@ -19,6 +19,10 @@ const contract = JSON.parse(own) as {
   bundle: Record<string, unknown>;
   canonical: string;
   content_hash: string;
+  number_cases: (
+    | { json: string; expect: "reject" }
+    | { json: string; expect: "accept"; canonical: string; content_hash: string }
+  )[];
 };
 
 describe("content-hash contract", () => {
@@ -32,6 +36,21 @@ describe("content-hash contract", () => {
 
   it("digests the fixture bundle to exactly the fixture content_hash", () => {
     expect(contentHash(contract.bundle)).toBe(contract.content_hash);
+  });
+
+  it("holds the number edge cases: no finite double is rejected, an unsafe integer hashes as its double", () => {
+    // both cases are pinned, so a fork cannot quietly hash Infinity as null, nor start
+    // rejecting (or preserving) integers beyond 2^53 while the signer does not
+    expect(contract.number_cases.map((c) => c.expect)).toEqual(["reject", "accept"]);
+    for (const c of contract.number_cases) {
+      const parsed = JSON.parse(c.json) as Record<string, unknown>;
+      if (c.expect === "reject") {
+        expect(() => contentHash(parsed), c.json).toThrow(/non-finite/);
+      } else {
+        expect(canonicalize(parsed), c.json).toBe(c.canonical);
+        expect(contentHash(parsed), c.json).toBe(c.content_hash);
+      }
+    }
   });
 
   it("matches the sibling repo's copy byte-for-byte", (ctx) => {
