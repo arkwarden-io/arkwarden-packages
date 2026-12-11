@@ -80,36 +80,41 @@ the rule is in how the commits are written:
 - Read the release PR's changelogs before merging: each package's "BREAKING
   CHANGES" list must name only that package's breaks, and all of them.
 
-## Before merging the release PR: run `pnpm test:run` with the consumers checked out
+## The cross-repo contract tests
 
-CI runs the suite on a standalone checkout, where the consumer repos are absent, so
-every cross-repo contract test **skips**, visibly but harmlessly. Three tests read a
-sibling checkout:
+The `check` CI job runs on a standalone checkout, where the consumer repos are absent, so
+the cross-repo contract tests skip there. The `contracts` job in `ci.yml` runs them for
+real: it checks out `arkwarden-refactor`, `arkwarden-mcp`, `arkwarden-cloud` and
+`arkwarden-proxy` beside this repo and sets `ADOPTION_SIBLINGS_REQUIRED=1`, which turns a
+missing sibling into a failure instead of a skip. Four test files read a sibling checkout:
 
 | Test | Reads | Asserts |
 |---|---|---|
 | `core/adoption.contract.test.ts` | the source dirs of the consumer repos | every public module has an importer somewhere |
+| `core/contentHash.contract.test.ts` | `arkwarden-mcp/contracts/content-hash.json` | the signer's copy of the content-hash bundle matches the verifier's byte for byte |
 | `crosswalk/frameworks.test.ts` | each sibling's `contracts/frameworks.json` | the registry still carries every pinned framework, field for field |
 | `policy-spec/spec.test.ts` | each sibling's `contracts/policy-rule-selftest.json` | validity and self-test verdicts still agree with both consumers |
 
-The adoption guard is stricter than the other two: its orphan check needs ALL of its
-consumer repos checked out beside this one, and names the missing ones in its own skip
-message. Green CI on the release PR does not mean the consumers were checked; on a
-machine with the siblings checked out, the same command runs them for real. Do it before
-merging, not after: a published version cannot be unpublished, only superseded.
+The job needs the secret `CONTRACTS_READ_TOKEN` (below) because two of the siblings are
+private, and it fails without it. It does not run for fork or Dependabot pull requests, which
+get no secrets; the push to main runs it for every change. To run the same tests on your
+machine, check the four repos out beside this one and run `ADOPTION_SIBLINGS_REQUIRED=1 pnpm
+test:run`; without the flag a missing sibling still skips. Do it before merging a release
+PR if a contract changed: a published version cannot be unpublished, only superseded.
 
 ## Secrets this repo uses
 
 | Secret | Used by | If missing/expired |
 |---|---|---|
 | `RELEASE_PLEASE_TOKEN` | release-please tagging | Normal releases work (falls back to `GITHUB_TOKEN`); retries after further pushes 403 |
+| `CONTRACTS_READ_TOKEN` | the `contracts` CI job: checkout of the private `arkwarden-cloud` and `arkwarden-proxy` | The job fails with an error naming the secret (a fine-grained PAT with read-only Contents on those two repos) |
 | `ACTION_REPO_DISPATCH_TOKEN` | catalog-drift cross-repo dispatch | The job warns and exits 0; the Action repo's daily schedule still covers drift |
-| `NPM_TOKEN` (optional) | first publish of a package only | OIDC trusted publishing is used |
 
 Publishing needs **no long-lived secret**: every publish authenticates through npm
-trusted publishing (OIDC). A one-time token was used for the first publish of each
-package, because a trusted publisher can only be added to a package that already exists
-on npm.
+trusted publishing (OIDC), and the workflow has no token path. A trusted publisher can only
+be added to a package that already exists on npm, so the first publish of a NEW package
+needs a one-time token: add a temporary step that exports it as `NODE_AUTH_TOKEN` in that
+change, and remove the step and the token again once the trusted publisher is configured.
 
 Trusted publisher settings, per package on npmjs.com: organization `arkwarden-io`,
 repository `arkwarden-packages`, workflow filename `release.yml`, environment `npm`.
@@ -121,8 +126,15 @@ was interrupted, and publishes versions that were tagged before they reached npm
 
 ```sh
 gh workflow run release.yml --repo arkwarden-io/arkwarden-packages \
-  -f 'paths=["packages/core","packages/models"]'
+  -f 'paths=["packages/core","packages/models"]' -f ref=core-v0.2.2
 ```
+
+`ref` is a release tag, and what gets built and published is the commit it points at,
+never main's HEAD (an npm version cannot be replaced, so it must carry the code its tag
+names). The `resolve` job refuses the run unless that tag is on main's history and, for
+every path, the tag of the version it declares at that commit (for example `models-v0.2.2`
+for `packages/models`) points at the same commit. Packages from different releases need a
+dispatch each.
 
 A version npm already has is skipped, so re-running a partly published release is safe.
 **Quoting caveat**: dispatch from bash or the Actions tab. PowerShell 5.1 mangles the

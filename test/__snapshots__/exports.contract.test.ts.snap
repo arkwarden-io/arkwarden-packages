@@ -169,6 +169,7 @@ exports[`published export surface > @arkwarden/core/redact 1`] = `
   "redactSecrets",
   "registerSecret",
   "registerTokenPrefix",
+  "withSecrets",
 ]
 `;
 

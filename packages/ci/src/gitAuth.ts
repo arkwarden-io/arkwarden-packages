@@ -20,7 +20,7 @@ import { log, neutraliseRunnerCommands } from "@arkwarden/core/logger";
 import { redactSecrets } from "@arkwarden/core/redact";
 import { filterEnv } from "@arkwarden/core/secrets";
 import {
-  $,
+  $async,
   GIT_CONFIG_ISOLATION_ENV,
   GIT_PROGRAM_PINS,
   gitRepositoryRoot,
@@ -518,11 +518,19 @@ export async function $gitFetchWithDeepen(
     // in the same directory and with the same pinned binary and isolated config as
     // the fetch that just failed, not whatever `git` the process cwd and PATH give.
     const cwd = options.cwd ?? process.cwd();
+    // async like the fetch around it: a hung git here must not block the host's event loop
     const isShallow =
-      $(
-        verifiedGitPath(),
-        ["-c", `safe.directory=${gitRepositoryRoot(cwd)}`, "rev-parse", "--is-shallow-repository"],
-        { log: false, cwd, env: { ...GIT_CONFIG_ISOLATION_ENV } },
+      (
+        await $async(
+          verifiedGitPath(),
+          [
+            "-c",
+            `safe.directory=${gitRepositoryRoot(cwd)}`,
+            "rev-parse",
+            "--is-shallow-repository",
+          ],
+          { log: false, cwd, env: { ...GIT_CONFIG_ISOLATION_ENV } },
+        )
       ).trim() === "true";
     if (!isShallow) throw err;
     log.info(

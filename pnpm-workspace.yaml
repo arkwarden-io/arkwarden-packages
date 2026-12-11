@@ -21,3 +21,10 @@ allowBuilds:
 # while exempting nothing. Add an entry ONLY for a version you are landing inside its
 # 24h window, and delete it in the next change that touches this file. There is
 # currently no `minimumReleaseAgeExclude` key at all.
+
+# Refuse an install whose resolved version has weaker trust evidence than an earlier
+# release of the same package (published without provenance or a trusted publisher after
+# earlier versions had one). That is the shape of a stolen maintainer token, and the 24h
+# release-age gate above cannot see it. If a legitimate dependency trips this, exempt that
+# exact version with `trustPolicyExclude` and say why here, as allowBuilds does.
+trustPolicy: no-downgrade

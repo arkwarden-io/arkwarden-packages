@@ -3,10 +3,10 @@ Copyright (c) 2026 Gabriel Ignat
 This repository is licensed per package. Which terms apply is decided by
 whether a package directory carries its own LICENSE file.
 
-1. AGPL-3.0-or-later packages
+1. AGPL-3.0-only packages
 
    Every package under packages/ is licensed under the GNU Affero General
-   Public License, version 3 or (at your option) any later version. The full
+   Public License, version 3 only (no later version). The full
    text is in the LICENSE file of each package directory:
 
      @arkwarden/attest
@@ -38,7 +38,7 @@ whether a package directory carries its own LICENSE file.
 
 4. Commercial licences
 
-   A commercial licence for the AGPL-3.0-or-later packages is available for
+   A commercial licence for the AGPL-3.0-only packages is available for
    organisations that cannot use them under the AGPL, for example to embed
    them in a closed-source product. Contact contact@arkwarden.io.
 

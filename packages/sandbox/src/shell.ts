@@ -71,6 +71,8 @@ export const DEFAULT_MAX_BUFFER = 64 * 1024 * 1024;
  * @param options - Optional configuration (cwd, encoding, onError)
  * @returns The trimmed stdout output
  * @throws Error if command fails and no onError handler is provided
+ * @deprecated blocks the event loop for the whole command (up to the 10-minute default
+ * timeout). Use `$async` in async code; this stays for synchronous call sites only.
  */
 export function $(cmd: string, args: string[], options?: ShellOptions): string {
   const encoding = options?.encoding ?? "utf-8";

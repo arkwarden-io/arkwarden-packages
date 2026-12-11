@@ -57,7 +57,7 @@ Commits follow [Conventional Commits](https://www.conventionalcommits.org/), wit
 
 ## Licence
 
-Every package under `packages/` is licensed under the GNU Affero General Public License, version 3 or later (AGPL-3.0-or-later). Each package directory contains its own `LICENSE` file, and the [repository LICENSE](LICENSE) explains how the terms apply across the repository.
+Every package under `packages/` is licensed under the GNU Affero General Public License, version 3 only (AGPL-3.0-only). Each package directory contains its own `LICENSE` file, and the [repository LICENSE](LICENSE) explains how the terms apply across the repository.
 
 ## Trade marks
 

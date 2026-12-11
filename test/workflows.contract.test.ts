@@ -276,6 +276,31 @@ describe("release.yml", () => {
     expect(scripts(publish)).toMatch(/sha256sum --check/);
   });
 
+  it("builds and publishes the commit `resolve` pinned, never the branch HEAD", () => {
+    const resolve = jobs.get("resolve");
+    expect(resolve).toBeDefined();
+    expect(resolve ? holdsOidc(resolve) : true).toBe(false);
+    for (const name of ["verify", "build", "publish"]) {
+      const job = jobs.get(name);
+      expect([job?.needs ?? []].flat(), `${name} waits for resolve`).toContain("resolve");
+      const checkouts = (job?.steps ?? []).filter((step) =>
+        /^actions\/checkout@/.test(step.uses ?? ""),
+      );
+      expect(checkouts.length, `${name} checks the repository out`).toBeGreaterThan(0);
+      for (const step of checkouts)
+        expect(step.with?.ref, `${name} checkout pins the resolved commit`).toBe(
+          ["$", "{{ needs.resolve.outputs.sha || github.sha }}"].join(""),
+        );
+    }
+  });
+
+  it("refuses a dispatched ref that is not a release tag on main whose package tags agree", () => {
+    const text = scripts(jobs.get("resolve"));
+    expect(text).toMatch(/merge-base --is-ancestor/);
+    expect(text).toMatch(/refs\/tags\//);
+    expect(text).toMatch(/"\$tagged" != "\$sha"/);
+  });
+
   it("checks the tarball's file list against the released commit's manifest before publishing", () => {
     const text = scripts(publish);
     expect(text).toMatch(/tar -tzf "\$tarball"/);

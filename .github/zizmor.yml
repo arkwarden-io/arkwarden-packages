@@ -1,7 +1,7 @@
 # zizmor config for this repo's workflows.
 #
 # Read by the gating `zizmor` job in ci.yml, as in the arkwarden-refactor and Cloud repos.
-# The ACCEPTED deviation below carries its reasoning next to the rule
+# The ACCEPTED deviations below carry their reasoning next to the rule
 # rather than in a chat log; anything not listed here is a real finding and
 # must be fixed in the workflow.
 #
@@ -9,29 +9,6 @@
 # Mirrors the policy in arkwarden-refactor/.github/zizmor.yml.
 
 rules:
-  # ACCEPTED — the deviation is deliberate, and 7 days is not the bar here.
-  #
-  # zizmor requires `cooldown.default-days` >= 7. `dependabot.yml` sets 1, for
-  # both ecosystems, because the binding gate is elsewhere: pnpm-workspace.yaml
-  # relies on pnpm 11's 24h `minimumReleaseAge` with an EMPTY
-  # `minimumReleaseAgeExclude`, so no version younger than a day resolves at
-  # install time — for the bot, for a human running `pnpm add`, and for
-  # transitive dependencies the cooldown cannot see at all. That is a strictly
-  # wider net than a PR-scheduling delay, and it carries no exemptions (the
-  # the Action's soak config carries several).
-  #
-  # A 7-day cooldown on top would delay only the PR, behind a gate that has
-  # already passed by the time it opens, at the cost of bumps landing a week
-  # later. Dependabot SECURITY updates ignore the cooldown either way, so
-  # advisory patch latency is identical under both settings.
-  #
-  # The residual risk being accepted is the detection tail: a malicious publish
-  # caught on day three is inside a 7-day window and outside a 1-day one. The
-  # trade was made knowingly.
-  dependabot-cooldown:
-    ignore:
-      - dependabot.yml
-
   # cla.yml genuinely needs `pull_request_target` (and `issue_comment` for the
   # signing comment): the CLA check must run with base-repo context so it can
   # write the signature store and set the status check on PRs from forks, which

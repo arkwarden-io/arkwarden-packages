@@ -99,4 +99,4 @@ This package follows semantic versioning. While the version is below 1.0.0, a mi
 
 ## Licence
 
-AGPL-3.0-or-later. See [LICENSE](./LICENSE).
+AGPL-3.0-only. See [LICENSE](./LICENSE).

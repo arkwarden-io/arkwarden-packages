@@ -238,25 +238,20 @@ describe("fallback kinds", () => {
     }
   });
 
-  // The Zen Opus redirect is a stopgap. This fails once its review date passes:
-  // run opus through opencode, then drop the fallback if it completes, or renew
-  // the date WITH the new evidence in the catalog comment.
-  it("no temporary fallback is past its review date", () => {
+  // The Zen Opus redirect is a stopgap with a review date. Passing that date must not block
+  // an unrelated pull request or a security release, so the ordinary run only WARNS here
+  // (from a fortnight before); the failing check is in catalog.main.test.ts, which the
+  // daily catalogue workflow runs and files an issue for.
+  it("warns when a temporary fallback is near or past its review date", () => {
     const now = new Date();
     const today = now.toISOString().slice(0, 10);
-    // This goes red on the day after the date, whatever the pull request is about, so
-    // the fortnight before it is a warning in the log rather than a surprise.
     const soon = new Date(now.getTime() + 14 * 86_400_000).toISOString().slice(0, 10);
     for (const a of modelAliases.filter((m) => m.fallbackKind === "temporary")) {
-      if (today <= (a.fallbackReviewBy ?? "") && soon > (a.fallbackReviewBy ?? "")) {
+      if (soon > (a.fallbackReviewBy ?? "")) {
         console.warn(
-          `${a.slug} -> ${a.fallback} is due for review by ${a.fallbackReviewBy}; after that this test fails`,
+          `${a.slug} -> ${a.fallback} ${today <= (a.fallbackReviewBy ?? "") ? "is due" : "was due"} for review by ${a.fallbackReviewBy}; the daily catalogue run fails once that date passes`,
         );
       }
-      expect(
-        today <= (a.fallbackReviewBy ?? ""),
-        `${a.slug} -> ${a.fallback} was due for review by ${a.fallbackReviewBy}`,
-      ).toBe(true);
     }
   });
 });
