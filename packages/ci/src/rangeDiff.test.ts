@@ -1,6 +1,7 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { computeIncrementalDiff, postProcessRangeDiff } from "./rangeDiff.ts";
 
@@ -327,5 +328,130 @@ describe("postProcessRangeDiff", () => {
 			-const second = old;
 			+const second = new;"
 		`);
+  });
+});
+
+/**
+ * A file whose first `changed` marked lines differ from the base. A later version of a PR carries
+ * the earlier changes plus more, which is what makes range-diff pair the two patches.
+ */
+function body(changed: number): string {
+  const marked = [5, 20, 30, 35];
+  const lines = Array.from({ length: 40 }, (_, i) => `line ${i}`);
+  for (const at of marked.slice(0, changed)) lines[at] = `changed ${at}`;
+  return `${lines.join("\n")}\n`;
+}
+
+describe("computeIncrementalDiff against a real repository", () => {
+  let repo: string;
+  let marker: string;
+  const identity = ["-c", "user.name=t", "-c", "user.email=t@invalid"];
+
+  function git(...args: string[]): string {
+    return execFileSync("git", [...identity, ...args], {
+      cwd: repo,
+      encoding: "utf8",
+      env: { PATH: process.env.PATH ?? "", HOME: repo, GIT_CONFIG_NOSYSTEM: "1" },
+    }).trim();
+  }
+
+  beforeEach(() => {
+    repo = mkdtempSync(join(tmpdir(), "rangediff-real-"));
+    marker = join(repo, "..", `${basename(repo)}.marker`);
+    git("init", "-q", "-b", "main");
+    writeFileSync(join(repo, "f.txt"), body(0));
+    git("add", "f.txt");
+    git("commit", "-qm", "base");
+    git("update-ref", "refs/remotes/origin/main", "HEAD");
+    writeFileSync(join(repo, "f.txt"), body(2));
+    git("commit", "-qam", "one");
+  });
+
+  afterEach(() => {
+    rmSync(repo, { recursive: true, force: true });
+    rmSync(marker, { force: true });
+  });
+
+  it("computes the difference between two versions of a branch", async () => {
+    const before = git("rev-parse", "HEAD");
+    writeFileSync(join(repo, "f.txt"), body(3));
+    git("commit", "-qam", "two");
+    const head = git("rev-parse", "HEAD");
+    const diff = await computeIncrementalDiff({
+      baseBranch: "main",
+      beforeSha: before,
+      headSha: head,
+      cwd: repo,
+    });
+    expect(diff).toContain("+changed 30");
+  });
+
+  it("does not run a textconv driver the repository's own config names", async () => {
+    const before = git("rev-parse", "HEAD");
+    writeFileSync(join(repo, "f.txt"), body(3));
+    git("commit", "-qam", "two");
+    const head = git("rev-parse", "HEAD");
+    // an attributes file in the tree and a driver in .git/config: what a planted pair looks like
+    writeFileSync(join(repo, ".gitattributes"), "* diff=x\n");
+    git("config", "diff.x.textconv", `sh -c 'touch ${marker}; cat "$0"'`);
+    // control: git itself does run it, so the absence below means something
+    git("diff", "--no-color", before, head);
+    expect(existsSync(marker)).toBe(true);
+    rmSync(marker);
+
+    const diff = await computeIncrementalDiff({
+      baseBranch: "main",
+      beforeSha: before,
+      headSha: head,
+      cwd: repo,
+    });
+    expect(diff).toContain("+changed 30");
+    expect(existsSync(marker)).toBe(false);
+  });
+
+  it("does not run a textconv driver named from .git/info/attributes", async () => {
+    const before = git("rev-parse", "HEAD");
+    writeFileSync(join(repo, "f.txt"), body(3));
+    git("commit", "-qam", "two");
+    const head = git("rev-parse", "HEAD");
+    // attributes outside the tree, which an empty --attr-source does not replace
+    writeFileSync(join(repo, ".git", "info", "attributes"), "* diff=x\n");
+    git("config", "diff.x.textconv", `sh -c 'touch ${marker}; cat "$0"'`);
+    git("diff", "--no-color", before, head);
+    expect(existsSync(marker)).toBe(true);
+    rmSync(marker);
+
+    const diff = await computeIncrementalDiff({
+      baseBranch: "main",
+      beforeSha: before,
+      headSha: head,
+      cwd: repo,
+    });
+    expect(diff).toContain("+changed 30");
+    expect(existsSync(marker)).toBe(false);
+  });
+
+  it("does not run a git that is only on PATH when a path is given", async () => {
+    const decoy = join(repo, "decoy");
+    mkdirSync(decoy);
+    writeFileSync(join(decoy, "git"), `#!/bin/sh\ntouch ${marker}\nexit 1\n`, { mode: 0o755 });
+    const oldPath = process.env.PATH;
+    const before = git("rev-parse", "HEAD");
+    process.env.PATH = `${decoy}:${oldPath}`;
+    try {
+      const real = execFileSync("sh", ["-c", `PATH='${oldPath}' command -v git`], {
+        encoding: "utf8",
+      }).trim();
+      await computeIncrementalDiff({
+        baseBranch: "main",
+        beforeSha: before,
+        headSha: before,
+        gitPath: real,
+        cwd: repo,
+      });
+    } finally {
+      process.env.PATH = oldPath;
+    }
+    expect(existsSync(marker)).toBe(false);
   });
 });

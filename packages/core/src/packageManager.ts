@@ -73,7 +73,9 @@ function parsePackageManagerField(value: string): PackageManagerSpec | null {
   const at = withoutHash.lastIndexOf("@");
   if (at <= 0) return null;
   const name = withoutHash.slice(0, at);
-  const version = withoutHash.slice(at + 1);
+  const raw = withoutHash.slice(at + 1);
+  // canonical when it is a version (`v1.2.3` and ` 1.2.3` become `1.2.3`), as written otherwise
+  const version = semver.valid(raw) ?? raw;
   if (!isSupported(name)) {
     log.warning(`» unknown packageManager in package.json: ${quoteForLog(value)}`);
     return null;
@@ -87,21 +89,27 @@ function parsePackageManagerField(value: string): PackageManagerSpec | null {
   };
 }
 
-function parseDevEnginesField(
-  field: NonNullable<NonNullable<PackageJson["devEngines"]>["packageManager"]>,
-): PackageManagerSpec | null {
-  if (!field.name || !field.version) return null;
-  if (!isSupported(field.name)) {
-    log.warning(
-      `» unknown devEngines.packageManager.name in package.json: ${quoteForLog(field.name)}`,
-    );
+function parseDevEnginesField(field: unknown): PackageManagerSpec | null {
+  // package.json is the PR author's, and the type used for it is only a cast: check what is read
+  if (field === null || typeof field !== "object") return null;
+  const { name, version: rawVersion } = field as { name?: unknown; version?: unknown };
+  if (typeof name !== "string" || typeof rawVersion !== "string") {
+    if (name !== undefined || rawVersion !== undefined) {
+      log.warning("» devEngines.packageManager in package.json needs a string name and version");
+    }
     return null;
   }
-  const version = field.version.trim();
+  if (!name || !rawVersion) return null;
+  if (!isSupported(name)) {
+    log.warning(`» unknown devEngines.packageManager.name in package.json: ${quoteForLog(name)}`);
+    return null;
+  }
+  const trimmed = rawVersion.trim();
+  const valid = semver.valid(trimmed);
   return {
-    name: field.name,
-    version,
-    concrete: semver.valid(version) !== null,
+    name,
+    version: valid ?? trimmed,
+    concrete: valid !== null,
     source: "devEngines",
   };
 }
@@ -119,7 +127,12 @@ export async function resolvePackageManagerSpec(cwd: string): Promise<PackageMan
 
   let pkg: PackageJson;
   try {
-    pkg = JSON.parse(await readFile(pkgPath, "utf-8")) as PackageJson;
+    const parsed: unknown = JSON.parse(await readFile(pkgPath, "utf-8"));
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+      log.warning("» package.json is not an object; ignoring it for package manager resolution");
+      return null;
+    }
+    pkg = parsed as PackageJson;
   } catch (err) {
     log.warning(
       `» failed to parse package.json for package manager resolution: ${quoteForLog(errorMessage(err))}`,
@@ -127,12 +140,17 @@ export async function resolvePackageManagerSpec(cwd: string): Promise<PackageMan
     return null;
   }
 
-  const devSpec = pkg.devEngines?.packageManager
-    ? parseDevEnginesField(pkg.devEngines.packageManager)
-    : null;
-  const pmSpec = pkg.packageManager?.trim()
-    ? parsePackageManagerField(pkg.packageManager.trim())
-    : null;
+  const devField: unknown =
+    pkg.devEngines !== null && typeof pkg.devEngines === "object"
+      ? pkg.devEngines.packageManager
+      : undefined;
+  const devSpec = devField ? parseDevEnginesField(devField) : null;
+  const pmField: unknown = pkg.packageManager;
+  if (pmField !== undefined && typeof pmField !== "string") {
+    log.warning("» packageManager in package.json is not a string; ignoring it");
+  }
+  const pmTrimmed = typeof pmField === "string" ? pmField.trim() : "";
+  const pmSpec = pmTrimmed ? parsePackageManagerField(pmTrimmed) : null;
 
   if (!devSpec) return pmSpec;
   if (!pmSpec) return devSpec;

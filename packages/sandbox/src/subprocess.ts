@@ -53,6 +53,20 @@ export function untrackChild(child: ChildProcess): void {
   activeChildren.delete(child);
 }
 
+/** How often a killed process group is checked for survivors. Bounds the pid-reuse window. */
+const GROUP_POLL_MS = 50;
+
+/** Whether anything is still running in the process group led by `pid`. */
+function groupIsAlive(pid: number): boolean {
+  try {
+    process.kill(-pid, 0);
+    return true;
+  } catch {
+    // ESRCH: the group is gone. EPERM: it is not ours to signal
+    return false;
+  }
+}
+
 // kill all tracked children without exiting
 export function killTrackedChildren() {
   for (const entry of activeChildren) {
@@ -79,13 +93,67 @@ function installSignalHandler(): void {
   // would otherwise leave detached process groups running with nobody to wait for
   // them. Only synchronous work is allowed here, which a SIGKILL is.
   process.once("exit", killTrackedChildren);
-  onExitSignal((signal) => {
+  onExitSignal(async (signal) => {
     const count = activeChildren.size;
     if (count > 0) {
-      log.info(`» received ${signal}, killing ${count} subprocess(es)...`);
+      log.info(`» received ${signal}, stopping ${count} subprocess(es)...`);
     }
-    killTrackedChildren();
+    await terminateTrackedChildren(SIGNAL_GRACE_MS);
   });
+}
+
+/**
+ * How long tracked children get to act on SIGTERM when the host itself is signalled, before
+ * the SIGKILL. Inside the exit handler's own 10 s deadline, so a child that ignores it still
+ * costs the caller no more than this.
+ */
+const SIGNAL_GRACE_MS = 3000;
+const SIGNAL_POLL_MS = 50;
+
+/**
+ * Stop every tracked child the way a CI runner cancelling a job expects: SIGTERM first, so a
+ * terraform holding a state lock can release it, then SIGKILL for whatever is still there after
+ * `graceMs`. A group is only done when every member has gone, not when its leader has.
+ */
+export async function terminateTrackedChildren(graceMs: number): Promise<void> {
+  const pending = [...activeChildren].map(([child, killGroup]) => ({ child, killGroup }));
+  const signalAll = (signal: NodeJS.Signals): void => {
+    for (const { child, killGroup } of pending) {
+      if (killGroup && child.pid) {
+        try {
+          process.kill(-child.pid, signal);
+          continue;
+        } catch {
+          // fall through to direct signal
+        }
+      }
+      try {
+        child.kill(signal);
+      } catch {
+        // already gone
+      }
+    }
+  };
+  // A child seen gone is dropped for good: its group id is free for the kernel to reuse, so it
+  // is never probed or signalled again.
+  const sweep = (): boolean => {
+    for (let i = pending.length - 1; i >= 0; i--) {
+      const { child, killGroup } = pending[i]!;
+      const running =
+        killGroup && child.pid
+          ? groupIsAlive(child.pid)
+          : child.exitCode === null && child.signalCode === null;
+      if (!running) pending.splice(i, 1);
+    }
+    return pending.length > 0;
+  };
+
+  signalAll("SIGTERM");
+  const deadline = Date.now() + graceMs;
+  while (sweep() && Date.now() < deadline) {
+    await new Promise<void>((done) => setTimeout(done, SIGNAL_POLL_MS));
+  }
+  if (sweep()) signalAll("SIGKILL");
 }
 
 /**
@@ -318,9 +386,43 @@ export async function spawn(options: SpawnOptions): Promise<SpawnResult> {
       killSelf("SIGTERM");
       armDrain();
       if (sigkillEscalatorId) return;
-      sigkillEscalatorId = setTimeout(() => {
-        if (!hasExited) killSelf("SIGKILL");
-      }, options.killGraceMs ?? SIGKILL_GRACE_MS);
+      const graceMs = options.killGraceMs ?? SIGKILL_GRACE_MS;
+      if (!killGroup) {
+        sigkillEscalatorId = setTimeout(() => {
+          if (!hasExited) killSelf("SIGKILL");
+        }, graceMs);
+        return;
+      }
+      // The leader exiting says nothing about the rest of its group: a grandchild that traps
+      // SIGTERM outlives it, and the call has usually settled by now. So the group is watched,
+      // not the leader, and the watch outlives the settle (see clearEscalator).
+      //
+      // The group id is the leader's pid, and once every member is gone the kernel may hand that
+      // number to an unrelated process that then leads a group of its own. A single timer that
+      // probed and killed at the end of the grace would leave that whole period open to it, so the
+      // group is polled instead: the first probe that finds it empty ends the watch for good, and
+      // the SIGKILL goes out only when the group was seen alive one poll ago. What is left is the
+      // poll interval, not the grace.
+      const deadline = performance.now() + graceMs;
+      const stop = (): void => {
+        if (sigkillEscalatorId) clearInterval(sigkillEscalatorId);
+      };
+      sigkillEscalatorId = setInterval(
+        () => {
+          if (!child.pid || !groupIsAlive(child.pid)) return stop();
+          if (performance.now() < deadline) return;
+          stop();
+          killSelf("SIGKILL");
+        },
+        Math.min(GROUP_POLL_MS, graceMs),
+      );
+      // the watch can outlast the promise; it must not keep node alive
+      sigkillEscalatorId.unref();
+    };
+    // a prompt exit has no use for the escalator, except for a group: its grandchildren may
+    // still be running and the SIGKILL is the only thing that bounds them.
+    const clearEscalator = (): void => {
+      if (sigkillEscalatorId && !killGroup) clearTimeout(sigkillEscalatorId);
     };
     let activityCheckIntervalId: NodeJS.Timeout | undefined;
     let isTimedOut = false;
@@ -480,7 +582,7 @@ export async function spawn(options: SpawnOptions): Promise<SpawnResult> {
       flushDecoders();
       untrackChild(child);
       if (timeoutId) clearTimeout(timeoutId);
-      if (sigkillEscalatorId) clearTimeout(sigkillEscalatorId);
+      clearEscalator();
       if (activityCheckIntervalId) clearInterval(activityCheckIntervalId);
       options.abortSignal?.removeEventListener("abort", onAbort);
 
@@ -560,7 +662,7 @@ export async function spawn(options: SpawnOptions): Promise<SpawnResult> {
       flushDecoders();
       untrackChild(child);
       if (timeoutId) clearTimeout(timeoutId);
-      if (sigkillEscalatorId) clearTimeout(sigkillEscalatorId);
+      clearEscalator();
       if (activityCheckIntervalId) clearInterval(activityCheckIntervalId);
       options.abortSignal?.removeEventListener("abort", onAbort);
 

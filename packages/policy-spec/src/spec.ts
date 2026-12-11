@@ -594,7 +594,9 @@ const ATTRIBUTE_RE = /^[a-z_][a-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_-]*)*$/;
 /** Structural errors, in the same order and wording class as the engine's. */
 export function validateSpec(spec: PolicyRuleSpec): string[] {
   const errs: string[] = [];
-  if (!ID_RE.test(spec.id ?? ""))
+  // typeof before every regex test: RegExp.test stringifies its argument, so an array
+  // `["a-b"]` passed as the id, and `["a_b"]` as the attribute, which then threw in resolvePath
+  if (typeof spec.id !== "string" || !ID_RE.test(spec.id))
     errs.push(`id '${spec.id}' must be kebab-case (a-z, 0-9, hyphens)`);
   // typeof first: a non-string `title` (a number, an object from hand-edited JSON) used to
   // throw `spec.title?.trim is not a function` out of validation instead of returning an error
@@ -606,9 +608,9 @@ export function validateSpec(spec: PolicyRuleSpec): string[] {
     errs.push("source_requirement is empty — every rule must cite the prose it came from");
   if (typeof spec.message !== "string") errs.push("message must be a string");
   else if (!spec.message.trim()) errs.push("message is empty");
-  if (!RESOURCE_TYPE_RE.test(spec.resource_type ?? ""))
+  if (typeof spec.resource_type !== "string" || !RESOURCE_TYPE_RE.test(spec.resource_type))
     errs.push(`resource_type '${spec.resource_type}' is not a Terraform resource type`);
-  if (!ATTRIBUTE_RE.test(spec.attribute ?? ""))
+  if (typeof spec.attribute !== "string" || !ATTRIBUTE_RE.test(spec.attribute))
     errs.push(`attribute '${spec.attribute}' is not a dotted attribute path`);
   if (!isCrosswalkTheme(spec.theme))
     errs.push(
@@ -659,6 +661,10 @@ export function validateSpec(spec: PolicyRuleSpec): string[] {
         errs.push(
           "operator 'matches' requires both example_compliant and example_violating (a fixture value cannot be derived from a regex)",
         );
+    } else if (!["string", "number", "boolean"].includes(typeof v)) {
+      // equals / not_equals compare with `===`: an object (or null) is a reference comparison in
+      // the in-process verdict but a deep one in the emitted Rego, so the two would disagree
+      errs.push(`operator '${op}' needs a string, number or boolean value`);
     }
   }
   return errs;

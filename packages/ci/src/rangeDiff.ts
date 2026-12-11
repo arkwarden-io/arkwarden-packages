@@ -1,6 +1,12 @@
 import { errorMessage } from "@arkwarden/core/errors";
 import { log } from "@arkwarden/core/logger";
-import { $async, GIT_CONFIG_ISOLATION_ENV, gitRepositoryRoot } from "@arkwarden/sandbox/shell";
+import {
+  $async,
+  GIT_CONFIG_ISOLATION_ENV,
+  GIT_PROGRAM_PINS,
+  gitRepositoryRoot,
+} from "@arkwarden/sandbox/shell";
+import { verifiedGitPath } from "./gitAuth.ts";
 
 /**
  * The command runner. A structural subset of `@arkwarden/sandbox`'s `$async`, so that
@@ -40,7 +46,41 @@ type ComputeIncrementalDiffParams = {
   headSha: string;
   /** defaults to `$async` from `@arkwarden/sandbox`. */
   exec?: ShellExec | undefined;
+  /**
+   * The git executable. Defaults to the hash-checked one `resolveGit()` found (see
+   * `verifiedGitPath`), and to `git` from `PATH` only when that was never called.
+   */
+  gitPath?: string | undefined;
+  /** the repository to run in; defaults to the process's working directory. */
+  cwd?: string | undefined;
 };
+
+/**
+ * The git to run: the caller's, else the verified one. `PATH` is the last resort and only when
+ * `resolveGit()` never ran; a binary that no longer matches its hash is an error, not a reason
+ * to fall back to whatever `PATH` offers.
+ */
+function gitToRun(gitPath: string | undefined): string {
+  if (gitPath) return gitPath;
+  try {
+    return verifiedGitPath();
+  } catch (err) {
+    if (err instanceof Error && err.message.startsWith("git binary not initialized")) return "git";
+    throw err;
+  }
+}
+
+/** A word for `sh`, single-quoted. The pins are constants, but this does not rely on that. */
+function shQuote(word: string): string {
+  return `'${word.replaceAll("'", `'\\''`)}'`;
+}
+
+/**
+ * Every git call of the range-diff runs through this: the program-running keys pinned (the
+ * same list `$git` and `gitExec` use) and hooks off, so a `.git/config` an agent wrote cannot
+ * make the host run something while it computes a diff.
+ */
+const GIT_PINS = ["-c", "core.hooksPath=/dev/null", ...GIT_PROGRAM_PINS].map(shQuote).join(" ");
 
 /**
  * computes the incremental diff between two versions of a PR using range-diff
@@ -85,18 +125,31 @@ export async function computeIncrementalDiff(
       "sh",
       [
         "-c",
-        'old_base=$(git merge-base "$1" "origin/$2") && ' +
-          'new_base=$(git merge-base "$3" "origin/$2") && ' +
-          "git range-diff --no-color " +
-          '"$old_base..$(git commit-tree "$1^{tree}" -p "$old_base" -m x)" ' +
-          '"$new_base..$(git commit-tree "$3^{tree}" -p "$new_base" -m x)"',
+        // $4 is the git to run; `g` is it with the pins. Only the merge-bases are read in the
+        // checkout. The commits and the range-diff are made in a fresh, empty git dir that
+        // borrows the checkout's objects, so neither its config nor its `info/attributes` (a
+        // textconv driver can't be pinned: its name is the repository's) is read; the
+        // attributes come from an empty tree, with the system and core.attributesFile ones off.
+        `GIT=$4; g() { "$GIT" ${GIT_PINS} "$@"; }; ` +
+          'old_base=$(g merge-base "$1" "origin/$2") && ' +
+          'new_base=$(g merge-base "$3" "origin/$2") && ' +
+          "obj=$(g rev-parse --path-format=absolute --git-path objects) && " +
+          "iso=$(mktemp -d) && trap 'rm -rf \"$iso\"' EXIT && " +
+          'g init -q --bare --template= "$iso" && ' +
+          'export GIT_DIR="$iso" GIT_ALTERNATE_OBJECT_DIRECTORIES="$obj" GIT_ATTR_NOSYSTEM=1 && ' +
+          "empty=$(g hash-object -t tree /dev/null) && " +
+          'g -c core.attributesFile=/dev/null --attr-source="$empty" range-diff --no-color ' +
+          '"$old_base..$(g commit-tree "$1^{tree}" -p "$old_base" -m x)" ' +
+          '"$new_base..$(g commit-tree "$3^{tree}" -p "$new_base" -m x)"',
         "--",
         params.beforeSha,
         params.baseBranch,
         params.headSha,
+        gitToRun(params.gitPath),
       ],
       {
         log: false,
+        ...(params.cwd ? { cwd: params.cwd } : {}),
         env: {
           ...GIT_CONFIG_ISOLATION_ENV,
           ...SYNTHETIC_IDENTITY,
@@ -104,7 +157,7 @@ export async function computeIncrementalDiff(
           // read; git accepts the setting from the environment's command-scope config.
           GIT_CONFIG_COUNT: "1",
           GIT_CONFIG_KEY_0: "safe.directory",
-          GIT_CONFIG_VALUE_0: gitRepositoryRoot(process.cwd()),
+          GIT_CONFIG_VALUE_0: gitRepositoryRoot(params.cwd ?? process.cwd()),
         },
       },
     );

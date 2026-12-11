@@ -99,14 +99,27 @@ describe("canonicalize reads a value the way JSON.stringify does", () => {
     expect(canonicalize(built)).toBe(canonicalize(JSON.parse(JSON.stringify(built))));
   });
 
-  it("reads a boxed primitive as its primitive, a sparse array hole as null, and NaN as null", () => {
+  it("reads a boxed primitive as its primitive and a sparse array hole as null", () => {
     const boxed = { n: Object(3), s: Object("x"), b: Object(true) };
     expect(canonicalize(boxed)).toBe('{"b":true,"n":3,"s":"x"}');
     // biome-ignore lint/suspicious/noSparseArray: a hole is the point
     expect(canonicalize([1, , 3])).toBe("[1,null,3]");
-    expect(canonicalize({ n: Number.NaN, i: Number.POSITIVE_INFINITY })).toBe(
-      '{"i":null,"n":null}',
-    );
+  });
+
+  it("throws on NaN and the infinities rather than hashing them as null", () => {
+    for (const n of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      expect(() => canonicalize({ n }), String(n)).toThrow(/non-finite/);
+      expect(() => canonicalize([n]), String(n)).toThrow(/non-finite/);
+      expect(() => canonicalize(Object(n)), String(n)).toThrow(/non-finite/);
+    }
+  });
+
+  it("does not let an overflowing number share a digest with null", () => {
+    // 1e999 parses to Infinity: the edit that used to keep a signed content_hash valid
+    const signed = JSON.parse('{"expires":null,"n":1}');
+    const edited = JSON.parse('{"expires":1e999,"n":1}');
+    expect(() => canonicalDigest(edited)).toThrow(/non-finite/);
+    expect(canonicalDigest(signed)).toMatch(/^sha256:/);
   });
 
   it("throws on a BigInt, as JSON.stringify does", () => {

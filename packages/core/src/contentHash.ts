@@ -78,6 +78,15 @@ function canonical(value: unknown, depth: number): string {
       `canonicalize: value is nested deeper than ${MAX_CANONICAL_DEPTH} levels (a cycle?)`,
     );
   if (isOmitted(value)) return "null";
+  // `JSON.stringify` writes NaN and ±Infinity as `null`, so `{"expires":1e999}` (which parses to
+  // Infinity) and `{"expires":null}` would share a digest, and an edit from one to the other
+  // would keep a signature over the hash valid while changing what a reader of the JSON sees.
+  // JSON has no such number to sign, so there is no honest digest for one.
+  if (
+    (typeof value === "number" && !Number.isFinite(value)) ||
+    (value instanceof Number && !Number.isFinite(value.valueOf()))
+  )
+    throw new Error("canonicalize: a non-finite number (NaN, Infinity) has no JSON form to hash");
   if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
   // a boxed Number, String or Boolean is its primitive, as it is to JSON.stringify
   if (
@@ -100,8 +109,9 @@ function canonical(value: unknown, depth: number): string {
  * Reduce a value to its canonical string form: the string `JSON.stringify`
  * would produce for it, with every object's keys sorted. A non-object
  * (including `null`) serialises as plain JSON, and `undefined` reaching here as
- * a bare value is `"null"`. Throws past `MAX_CANONICAL_DEPTH`, and on a BigInt,
- * as `JSON.stringify` does.
+ * a bare value is `"null"`. Throws past `MAX_CANONICAL_DEPTH`, on a BigInt, as
+ * `JSON.stringify` does, and on NaN or an infinity, which `JSON.stringify` would turn into
+ * `null` and so make collide with a real `null`.
  */
 export function canonicalize(value: unknown): string {
   return canonical(applyToJSON(value, ""), 0);

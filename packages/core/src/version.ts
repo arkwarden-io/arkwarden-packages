@@ -23,8 +23,10 @@ type WithDevDependencies = { devDependencies?: unknown };
 export function getDevDependencyVersion(manifest: WithDevDependencies, name: string): string {
   const deps = manifest.devDependencies as Record<string, string | undefined> | undefined;
   const version = deps?.[name];
-  if (!semver.valid(version)) {
+  // the canonical form: `v1.2.3` and ` 1.2.3` are versions to semver, but not strings to hand on
+  const valid = typeof version === "string" ? semver.valid(version) : null;
+  if (valid === null) {
     throw new Error(`dev dependency "${name}" must be a pinned version, got "${version}"`);
   }
-  return version as string;
+  return valid;
 }

@@ -4,9 +4,11 @@ import {
   GIT_NATIVE_READ_DENY_OPENCODE,
   GIT_NATIVE_WRITE_DENY_CLAUDE,
   GIT_NATIVE_WRITE_DENY_OPENCODE,
+  harnessPrivateDirDenyClaude,
   harnessTmpdirWriteDenyClaude,
   runnerHomeReadDenyClaude,
   runnerHomeWriteDenyClaude,
+  runnerWorkDirWriteDenyClaude,
 } from "./nativeFsDenies.ts";
 
 /**
@@ -285,6 +287,12 @@ describe("runnerHomeWriteDenyClaude", () => {
       "/home/runner/.npmrc",
       "/home/runner/.terraformrc",
       "/home/runner/.terraform.d/credentials.tfrc.json",
+      // OpenTofu's CLI config under every name it reads (dev_overrides loads an unverified provider)
+      "/home/runner/.tofurc",
+      "/home/runner/tofu.rc",
+      "/home/runner/.tofu.d/plugins/registry.opentofu.org/x/y/1.0.0/linux_amd64/p",
+      "/home/runner/.config/opentofu/tofu.rc",
+      "/home/runner/.local/share/opentofu/plugins/p",
       "/home/runner/.zshenv",
       "/home/runner/.netrc",
       "/home/runner/.git-credentials",
@@ -373,6 +381,38 @@ describe("runnerHomeReadDenyClaude", () => {
     }
   });
 
+  it("covers the credential files that current az, aws, gcloud and the package managers write", () => {
+    const entries = runnerHomeReadDenyClaude("/home/runner");
+    for (const path of [
+      // Azure CLI: MSAL token cache and the service-principal secrets, not only the pre-2.30 file
+      "/home/runner/.azure/msal_token_cache.json",
+      "/home/runner/.azure/msal_token_cache.bin",
+      "/home/runner/.azure/service_principal_entries.json",
+      "/home/runner/.azure/azureProfile.json",
+      // AWS: cached SSO and assumed-role sessions
+      "/home/runner/.aws/sso/cache/0123abcd.json",
+      "/home/runner/.aws/cli/cache/9f8e7d.json",
+      // gcloud: sqlite stores and per-account legacy credentials
+      "/home/runner/.config/gcloud/credentials.db",
+      "/home/runner/.config/gcloud/access_tokens.db",
+      "/home/runner/.config/gcloud/legacy_credentials/me@example.com/adc.json",
+      // package managers and databases
+      "/home/runner/.pypirc",
+      "/home/runner/.yarnrc.yml",
+      "/home/runner/.yarnrc",
+      "/home/runner/.cargo/credentials.toml",
+      "/home/runner/.cargo/credentials",
+      "/home/runner/.m2/settings.xml",
+      "/home/runner/.pgpass",
+      "/home/runner/.gnupg/private-keys-v1.d/ABCDEF.key",
+      "/home/runner/.tofu.d/credentials.tfrc.json",
+    ]) {
+      for (const tool of ["Read", "Grep", "Glob"]) {
+        expect(claudeDenies(entries, tool, path), `${tool} ${path}`).toBe(true);
+      }
+    }
+  });
+
   it("leaves files that hold no secret readable, and never denies a write", () => {
     const entries = runnerHomeReadDenyClaude("/home/runner");
     expect(claudeDenies(entries, "Read", "/home/runner/.ssh/known_hosts")).toBe(false);
@@ -386,5 +426,99 @@ describe("runnerHomeReadDenyClaude", () => {
     expect(runnerHomeReadDenyClaude("C:\\Users\\runneradmin\\")).toContain(
       "Read(//c/Users/runneradmin/.aws/credentials)",
     );
+  });
+});
+
+describe("runnerWorkDirWriteDenyClaude", () => {
+  const TEMP = "/home/runner/work/_temp";
+
+  it("returns nothing when RUNNER_TEMP is unknown", () => {
+    expect(runnerWorkDirWriteDenyClaude(undefined)).toEqual([]);
+    expect(runnerWorkDirWriteDenyClaude("")).toEqual([]);
+  });
+
+  it("keeps native writes out of the runner's file commands, so a step cannot set the env or PATH of the next", () => {
+    const entries = runnerWorkDirWriteDenyClaude(TEMP);
+    for (const path of [
+      `${TEMP}/_runner_file_commands/set_env_7b1c`,
+      `${TEMP}/_runner_file_commands/add_path_7b1c`,
+      `${TEMP}/_runner_file_commands/set_output_7b1c`,
+      `${TEMP}/_runner_file_commands/save_state_7b1c`,
+      `${TEMP}/_runner_file_commands/step_summary_7b1c`,
+      `${TEMP}/_github_workflow/event.json`,
+      `${TEMP}/_github_home/.bashrc`,
+    ]) {
+      for (const tool of ["Edit", "Write", "MultiEdit", "NotebookEdit"]) {
+        expect(claudeDenies(entries, tool, path), `${tool} ${path}`).toBe(true);
+      }
+    }
+  });
+
+  it("keeps native writes out of the action checkouts and tool cache a later step executes", () => {
+    const entries = runnerWorkDirWriteDenyClaude(TEMP);
+    expect(
+      claudeDenies(
+        entries,
+        "Write",
+        "/home/runner/work/_actions/actions/checkout/v4/dist/index.js",
+      ),
+    ).toBe(true);
+    expect(claudeDenies(entries, "Edit", "/home/runner/work/_tool/node/24.0.0/x64/bin/node")).toBe(
+      true,
+    );
+  });
+
+  it("leaves the checkout and the rest of RUNNER_TEMP writable, and never denies a read", () => {
+    const entries = runnerWorkDirWriteDenyClaude(TEMP);
+    expect(claudeDenies(entries, "Write", "/home/runner/work/repo/repo/main.tf")).toBe(false);
+    expect(claudeDenies(entries, "Write", `${TEMP}/scratch.txt`)).toBe(false);
+    expect(claudeDenies(entries, "Read", `${TEMP}/_runner_file_commands/set_env_7b1c`)).toBe(false);
+  });
+
+  it("only widens to the sibling directories when RUNNER_TEMP is the runner's `_temp`", () => {
+    const entries = runnerWorkDirWriteDenyClaude("/tmp/custom-temp");
+    expect(claudeDenies(entries, "Write", "/tmp/custom-temp/_runner_file_commands/set_env_1")).toBe(
+      true,
+    );
+    expect(claudeDenies(entries, "Write", "/tmp/_actions/x")).toBe(false);
+    expect(entries.some((e) => e.includes("_actions"))).toBe(false);
+  });
+
+  it("emits absolute `//` rules, with a Windows path in Claude's POSIX form and no doubled separator", () => {
+    expect(runnerWorkDirWriteDenyClaude(`${TEMP}/`)).toContain(
+      "Edit(//home/runner/work/_temp/_runner_file_commands/**)",
+    );
+    const win = runnerWorkDirWriteDenyClaude("D:\\a\\_temp\\");
+    expect(win).toContain("Write(//d/a/_temp/_runner_file_commands/**)");
+    expect(win).toContain("Write(//d/a/_actions/**)");
+    expect(win.some((e) => e.slice(e.indexOf("(") + 3).includes("//"))).toBe(false);
+  });
+});
+
+describe("harnessPrivateDirDenyClaude", () => {
+  it("returns nothing when the tmpdir is unknown, and rejects a prefix that is itself a pattern", () => {
+    expect(harnessPrivateDirDenyClaude(undefined, "askpass-")).toEqual([]);
+    expect(() => harnessPrivateDirDenyClaude("/tmp/run", "a/b")).toThrow(/invalid harness/);
+    expect(() => harnessPrivateDirDenyClaude("/tmp/run", "a*")).toThrow(/invalid harness/);
+    expect(() => harnessPrivateDirDenyClaude("/tmp/run", "")).toThrow(/invalid harness/);
+  });
+
+  it("keeps every native tool from reading, listing or overwriting what is in the directory", () => {
+    const entries = harnessPrivateDirDenyClaude("/tmp/run-abc/", "askpass-");
+    for (const path of [
+      "/tmp/run-abc/askpass-Xk3f9a",
+      "/tmp/run-abc/askpass-Xk3f9a/askpass-0b9d.js",
+    ]) {
+      for (const tool of ["Read", "Grep", "Glob", "Edit", "Write", "MultiEdit", "NotebookEdit"]) {
+        expect(claudeDenies(entries, tool, path), `${tool} ${path}`).toBe(true);
+      }
+    }
+  });
+
+  it("leaves the rest of the tmpdir alone, and anchors at the filesystem root", () => {
+    const entries = harnessPrivateDirDenyClaude("/tmp/run-abc", "askpass-");
+    expect(claudeDenies(entries, "Read", "/tmp/run-abc/screenshot.png")).toBe(false);
+    expect(claudeDenies(entries, "Write", "/tmp/run-abc/notes/askpass.md")).toBe(false);
+    expect(entries).toContain("Read(//tmp/run-abc/askpass-*/**)");
   });
 });

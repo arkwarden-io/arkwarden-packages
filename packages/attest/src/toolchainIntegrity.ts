@@ -66,6 +66,17 @@ export function parseToolVersion(output: string): string | null {
 }
 
 /**
+ * A tool's file name as the denylist compares it: no directory, lower case, and without the
+ * executable suffix Windows adds. `Trivy` and `trivy.exe` run the same program as `trivy` on a
+ * case-insensitive file system or on Windows, so an exact comparison would let the name decide
+ * whether a known-bad release is stopped.
+ */
+function normalizeToolName(tool: string): string {
+  const name = tool.split(/[\\/]/).pop() ?? tool;
+  return name.toLowerCase().replace(/\.(?:exe|cmd|bat|com)$/, "");
+}
+
+/**
  * The advisory matching a tool+version in `table`, or null when the pair is not
  * known to be compromised. Pure — the whole decision is table-driven and
  * testable without a subprocess.
@@ -77,8 +88,10 @@ export function compromisedRelease(
 ): CompromisedRelease | null {
   if (!version) return null;
   // compare on the file name, so a call by path (`/usr/local/bin/trivy`) is not off the list
-  const name = tool.split(/[\\/]/).pop() ?? tool;
-  return table.find((r) => r.tool === name && r.versions.includes(version)) ?? null;
+  const name = normalizeToolName(tool);
+  return (
+    table.find((r) => normalizeToolName(r.tool) === name && r.versions.includes(version)) ?? null
+  );
 }
 
 /** The operator-facing failure text for a compromised tool. Pure. */

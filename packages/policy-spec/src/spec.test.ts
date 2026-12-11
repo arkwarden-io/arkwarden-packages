@@ -175,6 +175,47 @@ describe("fields the evaluator would otherwise read loosely", () => {
   });
 });
 
+describe("scalar operands for equals / not_equals", () => {
+  it("accepts a string, a number and a boolean", () => {
+    for (const operator of ["equals", "not_equals"] as const) {
+      for (const value of ["AES256", 7, true, false, 0, ""]) {
+        expect(validateSpec({ ...base, operator, value }), `${operator} ${String(value)}`).toEqual(
+          [],
+        );
+      }
+    }
+  });
+
+  it("rejects an object or null, which the in-process check and the emitted Rego would compare differently", () => {
+    for (const operator of ["equals", "not_equals"] as const) {
+      for (const value of [{ a: 1 }, null]) {
+        const errs = validateSpec({ ...base, operator, value } as unknown as PolicyRuleSpec);
+        expect(errs.join(" "), `${operator} ${JSON.stringify(value)}`).toContain(
+          "needs a string, number or boolean value",
+        );
+      }
+    }
+  });
+});
+
+describe("string fields that reach a regex", () => {
+  it("rejects an id, resource_type or attribute that is not a string, instead of stringifying it", () => {
+    for (const field of ["id", "resource_type", "attribute"] as const) {
+      const sample = { id: ["a-b"], resource_type: ["aws_x"], attribute: ["a_b"] }[field];
+      for (const value of [sample, 5, null, { toString: () => base[field] }]) {
+        const errs = validateSpec({ ...base, [field]: value } as unknown as PolicyRuleSpec);
+        expect(errs.length, `${field} ${JSON.stringify(value)}`).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("returns errors without throwing for a non-string attribute, and the self-test is never reached", () => {
+    const spec = { ...base, attribute: ["acl"] } as unknown as PolicyRuleSpec;
+    expect(() => validateSpec(spec)).not.toThrow();
+    expect(validateSpec(spec).join(" ")).toContain("is not a dotted attribute path");
+  });
+});
+
 describe("vocabularies come from the shared packages", () => {
   it("accepts every crosswalk theme", () => {
     for (const theme of CROSSWALK_THEMES) {

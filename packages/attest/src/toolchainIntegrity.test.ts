@@ -64,6 +64,22 @@ describe("compromisedRelease", () => {
     expect(compromisedRelease("trivy", "0.69.40", TABLE)).toBeNull();
   });
 
+  it("matches the tool however its name is cased or suffixed, by name or by path", () => {
+    for (const tool of [
+      "Trivy",
+      "TRIVY",
+      "trivy.exe",
+      "Trivy.EXE",
+      "trivy.cmd",
+      "/usr/local/bin/Trivy",
+      "C:\\tools\\trivy.exe",
+    ]) {
+      expect(compromisedRelease(tool, "0.69.4", TABLE)?.tool, tool).toBe("trivy");
+    }
+    expect(compromisedRelease("trivy.exe.bak", "0.69.4", TABLE)).toBeNull();
+    expect(compromisedRelease("mytrivy", "0.69.4", TABLE)).toBeNull();
+  });
+
   it("is scoped to the affected tool — a shared version number is not an advisory", () => {
     expect(compromisedRelease("checkov", "0.69.4", TABLE)).toBeNull();
     expect(compromisedRelease("tflint", "0.69.4", TABLE)).toBeNull();
