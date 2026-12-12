@@ -43,7 +43,16 @@ describe("canonicalize (properties)", () => {
   test.prop([built])("a built value hashes the same as its JSON round trip", (value) => {
     const json = JSON.stringify(value);
     fc.pre(json !== undefined);
-    expect(canonicalize(JSON.parse(json))).toBe(canonicalize(value));
+    // A boxed NaN or Infinity has no JSON form: canonicalize refuses it (see contentHash.ts)
+    // while JSON.stringify writes null, so there is no round trip to compare.
+    let built: string;
+    try {
+      built = canonicalize(value);
+    } catch (error) {
+      fc.pre(!String(error).includes("non-finite number"));
+      throw error;
+    }
+    expect(canonicalize(JSON.parse(json))).toBe(built);
   });
 
   test.prop([fc.jsonValue()])("is a fixed point of parse-then-canonicalize", (value) => {
