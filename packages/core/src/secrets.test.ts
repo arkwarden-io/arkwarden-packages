@@ -479,3 +479,124 @@ describe("variables that point at a credential or an ambient cloud identity", ()
     expect(isSensitiveEnvName("GOOGLE_GHA_CREDS_PATH")).toBe(false);
   });
 });
+
+describe("filterEnv Azure Pipelines and GitLab CI exact allowlists (fail-closed)", () => {
+  const AZURE_DEVOPS_CONTEXT: Record<string, string> = {
+    TF_BUILD: "True",
+    AGENT_TEMPDIRECTORY: "/agent/_work/_temp",
+    BUILD_BUILDID: "42",
+    BUILD_BUILDNUMBER: "20261212.1",
+    BUILD_REASON: "PullRequest",
+    BUILD_REPOSITORY_ID: "3f1c2a",
+    BUILD_REPOSITORY_NAME: "infra",
+    BUILD_REPOSITORY_PROVIDER: "TfsGit",
+    BUILD_REQUESTEDFOR: "Jane Doe",
+    BUILD_SOURCEBRANCH: "refs/pull/7/merge",
+    BUILD_SOURCESDIRECTORY: "/agent/_work/1/s",
+    BUILD_SOURCEVERSION: "a".repeat(40),
+    SYSTEM_COLLECTIONURI: "https://dev.azure.com/org/",
+    SYSTEM_JOBATTEMPT: "1",
+    SYSTEM_PULLREQUEST_ISFORK: "False",
+    SYSTEM_PULLREQUEST_PULLREQUESTID: "7",
+    SYSTEM_PULLREQUEST_SOURCEBRANCH: "refs/heads/feature",
+    SYSTEM_PULLREQUEST_SOURCECOMMITID: "b".repeat(40),
+    SYSTEM_PULLREQUEST_TARGETBRANCH: "refs/heads/main",
+    SYSTEM_TEAMPROJECT: "platform",
+    SYSTEM_TEAMPROJECTID: "9d8e7f",
+  };
+  const GITLAB_CONTEXT: Record<string, string> = {
+    GITLAB_CI: "true",
+    GITLAB_USER_LOGIN: "jane",
+    CI_API_V4_URL: "https://gitlab.com/api/v4",
+    CI_COMMIT_REF_NAME: "feature",
+    CI_COMMIT_SHA: "c".repeat(40),
+    CI_COMMIT_TAG: "v1.0.0",
+    CI_EXTERNAL_PULL_REQUEST_IID: "3",
+    CI_EXTERNAL_PULL_REQUEST_TARGET_BRANCH_NAME: "main",
+    CI_JOB_ID: "1001",
+    CI_JOB_URL: "https://gitlab.com/group/infra/-/jobs/1001",
+    CI_MERGE_REQUEST_EVENT_TYPE: "merged_result",
+    CI_MERGE_REQUEST_IID: "5",
+    CI_MERGE_REQUEST_PROJECT_ID: "77",
+    CI_MERGE_REQUEST_SOURCE_BRANCH_NAME: "feature",
+    CI_MERGE_REQUEST_SOURCE_BRANCH_SHA: "d".repeat(40),
+    CI_MERGE_REQUEST_SOURCE_PROJECT_ID: "77",
+    CI_MERGE_REQUEST_TARGET_BRANCH_NAME: "main",
+    CI_PIPELINE_ID: "500",
+    CI_PIPELINE_IID: "12",
+    CI_PIPELINE_SOURCE: "merge_request_event",
+    CI_PROJECT_DIR: "/builds/group/infra",
+    CI_PROJECT_ID: "77",
+    CI_PROJECT_PATH: "group/infra",
+    CI_SERVER: "yes",
+    CI_SERVER_URL: "https://gitlab.com",
+  };
+  const SECRETS: Record<string, string> = {
+    SYSTEM_ACCESSTOKEN: "ado_job_token",
+    CI_JOB_TOKEN: "glcbt-job-token",
+    CI_JOB_JWT_V2: "eyJ.job.jwt",
+    CI_REGISTRY_PASSWORD: "registry-password",
+    EXAMPLE_GITLAB_TOKEN: "glpat-service-account",
+  };
+  const UNKNOWN: Record<string, string> = {
+    SYSTEM_FUTURE_UNKNOWN_VAR: "leak-me",
+    BUILD_FUTURE_UNKNOWN_VAR: "leak-me",
+    AGENT_FUTURE_UNKNOWN_VAR: "leak-me",
+    CI_FUTURE_UNKNOWN_VAR: "leak-me",
+    GITLAB_FUTURE_UNKNOWN_VAR: "leak-me",
+  };
+  const ALL = { ...AZURE_DEVOPS_CONTEXT, ...GITLAB_CONTEXT, ...SECRETS, ...UNKNOWN };
+
+  afterEach(() => {
+    for (const k of Object.keys(ALL)) delete process.env[k];
+  });
+
+  it("passes the Azure Pipelines context a host reads, TF_BUILD included", () => {
+    Object.assign(process.env, AZURE_DEVOPS_CONTEXT);
+    const env = filterEnv();
+    for (const [k, v] of Object.entries(AZURE_DEVOPS_CONTEXT)) expect(env[k], k).toBe(v);
+  });
+
+  it("passes the GitLab CI context a host reads", () => {
+    Object.assign(process.env, GITLAB_CONTEXT);
+    const env = filterEnv();
+    for (const [k, v] of Object.entries(GITLAB_CONTEXT)) expect(env[k], k).toBe(v);
+  });
+
+  it("drops the job tokens and other credentials in both modes, as it drops GITHUB_TOKEN", () => {
+    Object.assign(process.env, SECRETS);
+    // the job's ID token is a credential pointer, not a masked secret; both are dropped
+    for (const k of Object.keys(SECRETS)) {
+      expect(isSensitiveEnvName(k) || isCredentialPointerName(k), k).toBe(true);
+    }
+    const restricted = filterEnv();
+    const inherited = resolveEnv("inherit");
+    for (const k of Object.keys(SECRETS)) {
+      expect(restricted[k], k).toBeUndefined();
+      expect(inherited[k], k).toBeUndefined();
+    }
+  });
+
+  it("drops an unknown variable in the SYSTEM_, BUILD_, AGENT_, CI_ and GITLAB_ families", () => {
+    Object.assign(process.env, UNKNOWN);
+    const env = filterEnv();
+    for (const k of Object.keys(UNKNOWN)) expect(env[k], k).toBeUndefined();
+  });
+
+  it("lets a host opt a job token in through the allowlist", () => {
+    process.env.SYSTEM_ACCESSTOKEN = "ado_job_token";
+    process.env.CI_JOB_TOKEN = "glcbt-job-token";
+    setEnvAllowlist("SYSTEM_ACCESSTOKEN\nCI_JOB_TOKEN");
+    const env = filterEnv();
+    expect(env.SYSTEM_ACCESSTOKEN).toBe("ado_job_token");
+    expect(env.CI_JOB_TOKEN).toBe("glcbt-job-token");
+  });
+
+  it("still drops a context variable whose value carries a credential", () => {
+    process.env.SYSTEM_COLLECTIONURI = "https://user:pat-secret@dev.azure.com/org/";
+    process.env.CI_SERVER_URL = "https://oauth2:glpat-secret@gitlab.com";
+    const env = filterEnv();
+    expect(env.SYSTEM_COLLECTIONURI).toBeUndefined();
+    expect(env.CI_SERVER_URL).toBeUndefined();
+  });
+});
