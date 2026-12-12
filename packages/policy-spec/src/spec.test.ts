@@ -397,7 +397,8 @@ describe("ReDoS refusal on `matches`", () => {
         const spec: PolicyRuleSpec = { ...base, operator: "matches", value: pattern };
         const started = performance.now();
         expect(valueSatisfies(spec, subject)).toBe(false);
-        expect(performance.now() - started).toBeLessThan(300);
+        // two per-value limits: a first timeout is tried once more before it is believed
+        expect(performance.now() - started).toBeLessThan(400);
 
         // the stall belongs to that value, not to the pattern: a later value is judged on its
         // own (each is held to the same per-value limit, so a second one cannot run on for long)
