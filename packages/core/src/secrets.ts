@@ -253,6 +253,70 @@ const SAFE_GITHUB_ENV_NAMES = new Set([
   "GITHUB_WORKSPACE",
 ]);
 
+// The Azure Pipelines agent's context, exact for the same reason as GITHUB_* above: the
+// SYSTEM_, BUILD_ and AGENT_ families are large and open, and SYSTEM_ACCESSTOKEN (the job
+// token) is one of them. Only the plain values a host reads to find its build, repository,
+// pull request and directories are listed. TF_BUILD is the agent's only CI signal (it sets
+// no CI), so a child without it would think it runs outside CI. SYSTEM_ACCESSTOKEN is
+// intentionally absent and isSensitiveEnvName() also catches it; a host opts it in through
+// the allowlist, as it would GITHUB_TOKEN.
+const SAFE_AZURE_DEVOPS_ENV_NAMES = new Set([
+  "TF_BUILD",
+  "AGENT_TEMPDIRECTORY",
+  "BUILD_BUILDID",
+  "BUILD_BUILDNUMBER",
+  "BUILD_REASON",
+  "BUILD_REPOSITORY_ID",
+  "BUILD_REPOSITORY_NAME",
+  "BUILD_REPOSITORY_PROVIDER",
+  "BUILD_REQUESTEDFOR",
+  "BUILD_SOURCEBRANCH",
+  "BUILD_SOURCESDIRECTORY",
+  "BUILD_SOURCEVERSION",
+  "SYSTEM_COLLECTIONURI",
+  "SYSTEM_JOBATTEMPT",
+  "SYSTEM_PULLREQUEST_ISFORK",
+  "SYSTEM_PULLREQUEST_PULLREQUESTID",
+  "SYSTEM_PULLREQUEST_SOURCEBRANCH",
+  "SYSTEM_PULLREQUEST_SOURCECOMMITID",
+  "SYSTEM_PULLREQUEST_TARGETBRANCH",
+  "SYSTEM_TEAMPROJECT",
+  "SYSTEM_TEAMPROJECTID",
+]);
+
+// GitLab CI's job context, exact for the same reason: CI_* also carries CI_JOB_TOKEN,
+// CI_REGISTRY_PASSWORD and the job's ID tokens. Only the plain values a host reads to find
+// its server, project, pipeline, job, commit and merge request are listed. CI_JOB_TOKEN and a
+// host's own posting token are intentionally absent and isSensitiveEnvName() also catches
+// them; a host opts one in through the allowlist.
+const SAFE_GITLAB_ENV_NAMES = new Set([
+  "GITLAB_CI",
+  "GITLAB_USER_LOGIN",
+  "CI_API_V4_URL",
+  "CI_COMMIT_REF_NAME",
+  "CI_COMMIT_SHA",
+  "CI_COMMIT_TAG",
+  "CI_EXTERNAL_PULL_REQUEST_IID",
+  "CI_EXTERNAL_PULL_REQUEST_TARGET_BRANCH_NAME",
+  "CI_JOB_ID",
+  "CI_JOB_URL",
+  "CI_MERGE_REQUEST_EVENT_TYPE",
+  "CI_MERGE_REQUEST_IID",
+  "CI_MERGE_REQUEST_PROJECT_ID",
+  "CI_MERGE_REQUEST_SOURCE_BRANCH_NAME",
+  "CI_MERGE_REQUEST_SOURCE_BRANCH_SHA",
+  "CI_MERGE_REQUEST_SOURCE_PROJECT_ID",
+  "CI_MERGE_REQUEST_TARGET_BRANCH_NAME",
+  "CI_PIPELINE_ID",
+  "CI_PIPELINE_IID",
+  "CI_PIPELINE_SOURCE",
+  "CI_PROJECT_DIR",
+  "CI_PROJECT_ID",
+  "CI_PROJECT_PATH",
+  "CI_SERVER",
+  "CI_SERVER_URL",
+]);
+
 // exact var names safe to pass through (system + runner image toolchain)
 const SAFE_ENV_NAMES = new Set([
   // system
@@ -338,6 +402,8 @@ const RUNNER_COMMAND_FILES = new Set([
 function isSafeEnvVar(key: string): boolean {
   if (SAFE_ENV_NAMES.has(key)) return true;
   if (SAFE_GITHUB_ENV_NAMES.has(key)) return true;
+  if (SAFE_AZURE_DEVOPS_ENV_NAMES.has(key)) return true;
+  if (SAFE_GITLAB_ENV_NAMES.has(key)) return true;
   return SAFE_ENV_PREFIXES.some((p) => key.startsWith(p));
 }
 
