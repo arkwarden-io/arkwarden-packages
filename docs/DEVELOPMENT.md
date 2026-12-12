@@ -132,7 +132,8 @@ The public npm registry (`registry.npmjs.org`), under the `@arkwarden` scope.
   released package with provenance, through npm trusted publishing (OIDC, `id-token: write`). Never
   hand-edit a `version`, a `CHANGELOG.md`, or `.release-please-manifest.json`.
 - **Consume** — `pnpm add @arkwarden/core`, or any npm client. No registry mapping, token or
-  `.npmrc` entry is needed, in CI or locally.
+  `.npmrc` entry is needed, in CI or locally. `pnpm check:packages` fails if a root `.npmrc` sends
+  any scope, or the default registry, anywhere but `registry.npmjs.org`.
 
 ## Consuming these packages
 

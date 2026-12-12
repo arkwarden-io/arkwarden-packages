@@ -4,7 +4,8 @@
  * Checks the detached Ed25519 signature (`<bundle>.sig`, base64) over the
  * bundle's EXACT bytes against the SPKI public-key PEM. No network, no private
  * key, no CI context — an auditor can run it anywhere. Exit 0 = signature OK;
- * exit 1 = verification failed / unreadable input.
+ * exit 1 = verification failed / unreadable input; exit 2 = refused because the signer
+ * was not pinned.
  *
  * WHICH KEY. A signature only means something against a key the verifier got from
  * somewhere other than the bundle: anyone can re-sign a bundle and embed their own
@@ -12,6 +13,13 @@
  * source, and the verifier refuses the bundle's own embedded key unless the caller
  * says `--allow-embedded-key`, in which case a pass is reported as an integrity
  * check only. `--fingerprint <sha256>` pins the signer: the key must hash to it.
+ *
+ * THE PIN IS REQUIRED. Without `--fingerprint` the verifier refuses (exit 2) before
+ * reading anything, because a pass under an unpinned key only proves that somebody holding
+ * that key signed the file, and a script gating on the exit status cannot tell that from a
+ * pinned pass. `--allow-unpinned` opts out: it verifies as before and prints a warning.
+ * The embedded-key refusal is a hint for an operator who copied the key out of the
+ * bundle, not the trust control.
  *
  * This is the one component whose licence is deliberately more permissive than
  * the rest of the stack, because an attestation only the vendor can verify is
@@ -41,6 +49,7 @@ interface ParsedArgs {
   positional: string[];
   fingerprint?: string;
   allowEmbeddedKey: boolean;
+  allowUnpinned: boolean;
   /** a flag or flag value the verifier does not understand. */
   problem?: string;
 }
@@ -49,7 +58,7 @@ const SHA256_HEX = /^[0-9a-f]{64}$/;
 
 function usageLine(params: VerifyEvidenceCliParams): string {
   const command = params.command ? `${params.command} ` : "";
-  return `usage: ${params.prog} ${command}<bundle> <sig> <pubkey> [--fingerprint <sha256>] [--allow-embedded-key]`;
+  return `usage: ${params.prog} ${command}<bundle> <sig> <pubkey> (--fingerprint <sha256> | --allow-unpinned) [--allow-embedded-key]`;
 }
 
 function printUsage(params: VerifyEvidenceCliParams, stream: typeof console.log): void {
@@ -67,21 +76,28 @@ function printUsage(params: VerifyEvidenceCliParams, stream: typeof console.log)
   stream(
     "  --fingerprint <sha256>   pin the signer: the key must hash to this value (hex, from the",
   );
-  stream("                           publisher), otherwise verification fails");
+  stream("                           publisher), otherwise verification fails. Required");
+  stream(
+    "  --allow-unpinned         verify without a pin; the key is trusted only as far as where",
+  );
+  stream("                           you got it from, and a warning says so");
   stream(
     "  --allow-embedded-key     accept a key that is the bundle's own `signature.public_key`.",
   );
   stream("                           A pass then proves the file is intact, not who signed it");
   stream("");
-  stream("exits 0 when the signature verifies over the bundle's exact bytes, 1 otherwise.");
+  stream("exits 0 when the signature verifies over the bundle's exact bytes, 1 when it does not,");
+  stream("and 2 when neither --fingerprint nor --allow-unpinned was given.");
 }
 
 function parseArgs(args: string[]): ParsedArgs {
-  const out: ParsedArgs = { positional: [], allowEmbeddedKey: false };
+  const out: ParsedArgs = { positional: [], allowEmbeddedKey: false, allowUnpinned: false };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i] as string;
     if (arg === "--allow-embedded-key") {
       out.allowEmbeddedKey = true;
+    } else if (arg === "--allow-unpinned") {
+      out.allowUnpinned = true;
     } else if (arg === "--fingerprint" || arg.startsWith("--fingerprint=")) {
       const value = arg === "--fingerprint" ? args[++i] : arg.slice("--fingerprint=".length);
       const normalised = value
@@ -166,6 +182,15 @@ export async function runVerifyEvidenceCli(params: VerifyEvidenceCliParams): Pro
     printUsage(params, console.error);
     process.exit(1);
   }
+  if (parsed.fingerprint === undefined && !parsed.allowUnpinned) {
+    console.error(
+      "refusing to verify without a pinned signer: pass --fingerprint <sha256> with the key " +
+        "fingerprint the publisher gave you, or --allow-unpinned to accept the supplied key " +
+        "as it is (a pass then proves only that the holder of that key signed the file)\n",
+    );
+    printUsage(params, console.error);
+    process.exit(2);
+  }
   const [bundlePath, sigPath, pubkeyPath] = positional as [string, string, string];
   const bundle = readFileOrExit(bundlePath, "bundle");
   const sig = readFileOrExit(sigPath, "signature").toString("utf8");
@@ -214,7 +239,7 @@ export async function runVerifyEvidenceCli(params: VerifyEvidenceCliParams): Pro
     } else {
       console.log(
         `signature OK: ${bundlePath} verifies under the supplied Ed25519 key${shown}; ` +
-          "the key was not pinned, so confirm it came from the publisher (or pass --fingerprint)",
+          "WARNING: --allow-unpinned, so the signer was not checked; confirm the key came from the publisher, or pin it with --fingerprint",
       );
     }
     return;

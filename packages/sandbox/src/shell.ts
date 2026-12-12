@@ -1,4 +1,9 @@
-import { type ChildProcess, spawn as nodeSpawn, spawnSync } from "node:child_process";
+import {
+  type ChildProcess,
+  spawn as nodeSpawn,
+  type SpawnSyncOptionsWithStringEncoding,
+  spawnSync,
+} from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
@@ -66,6 +71,10 @@ export const DEFAULT_MAX_BUFFER = 64 * 1024 * 1024;
  * this prevents malicious code (git hooks, npm scripts, etc.) from exfiltrating credentials.
  * use env: "inherit" only when absolutely necessary.
  *
+ * On POSIX the child runs in its own process group, and on a timeout or an output overflow
+ * the whole group is killed with SIGKILL, as `$async` does, so a descendant the command
+ * started does not outlive the call. On Windows only the direct child is killed.
+ *
  * @param cmd - The command to execute
  * @param args - Array of arguments to pass to the command
  * @param options - Optional configuration (cwd, encoding, onError)
@@ -81,7 +90,8 @@ export function $(cmd: string, args: string[], options?: ShellOptions): string {
   // CRITICAL: use "ignore" for stdin instead of "inherit" to avoid breaking MCP transport
   // when running inside an MCP server, stdin is used for JSON-RPC protocol
   const timeout = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const result = spawnSync(cmd, args, {
+  const killsGroup = process.platform !== "win32";
+  const spawnOptions: SpawnSyncOptionsWithStringEncoding & { detached: boolean } = {
     stdio: ["ignore", "pipe", "pipe"],
     encoding,
     cwd: options?.cwd,
@@ -92,13 +102,31 @@ export function $(cmd: string, args: string[], options?: ShellOptions): string {
     // well past `timeoutMs`.
     killSignal: "SIGKILL",
     maxBuffer: options?.maxBuffer ?? DEFAULT_MAX_BUFFER,
-  });
+    // its own process group, as `$async` does, so the kill below reaches what the command
+    // started too. spawnSync honours `detached` (the typings omit it); POSIX only, as there.
+    detached: killsGroup,
+  };
+  const result = spawnSync(cmd, args, spawnOptions);
+  const code = (result.error as NodeJS.ErrnoException | undefined)?.code;
+
+  // On a timeout or an output overflow spawnSync kills only the direct child (and closes its
+  // pipes, so it returns even when a descendant still holds them). A descendant that was
+  // backgrounded or ignores SIGTERM would outlive the bound the caller asked for, so the
+  // whole group is killed here, as `$async` kills it. An ordinary exit leaves the group
+  // alone: a command may legitimately leave a daemon behind (git's auto-gc does).
+  if (killsGroup && result.pid && (code === "ETIMEDOUT" || code === "ENOBUFS")) {
+    try {
+      process.kill(-result.pid, "SIGKILL");
+    } catch {
+      // the group is already gone
+    }
+  }
 
   return settle(cmd, args, options, {
     status: result.status,
     stdout: result.stdout ?? "",
     stderr: result.stderr ?? "",
-    code: (result.error as NodeJS.ErrnoException | undefined)?.code,
+    code,
     signal: result.signal,
     errorMessage: result.error?.message,
   });

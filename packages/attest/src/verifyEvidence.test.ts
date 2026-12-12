@@ -1,5 +1,5 @@
 import { generateKeyPairSync } from "node:crypto";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -58,19 +58,45 @@ function signedFixture(opts: { embedKey?: boolean } = {}): {
 }
 
 describe("runVerifyEvidenceCli", () => {
-  it("verifies a signed bundle and reports the key fingerprint", async () => {
+  it("refuses (exit 2) to verify without --fingerprint or --allow-unpinned, before reading anything", async () => {
     const f = signedFixture();
-    await runVerifyEvidenceCli({ ...cli, args: [f.bundle, f.sig, f.pubkey] });
+    await expect(
+      runVerifyEvidenceCli({ ...cli, args: [f.bundle, f.sig, f.pubkey] }),
+    ).rejects.toThrow("process.exit:2");
+    expect(errorSpy.mock.calls.join("\n")).toContain("refusing to verify without a pinned signer");
+    expect(logSpy).not.toHaveBeenCalled();
+    // the refusal is about the arguments, so even unreadable paths get exit 2, not 1
+    await expect(
+      runVerifyEvidenceCli({ ...cli, args: ["/nope/b", "/nope/s", "/nope/k"] }),
+    ).rejects.toThrow("process.exit:2");
+  });
+
+  it("verifies under --allow-unpinned, reports the key fingerprint and warns", async () => {
+    const f = signedFixture();
+    await runVerifyEvidenceCli({ ...cli, args: [f.bundle, f.sig, f.pubkey, "--allow-unpinned"] });
     const out = logSpy.mock.calls.map((c: unknown[]) => c.join(" ")).join("\n");
     expect(out).toContain("signature OK");
     expect(out).toMatch(/key sha256:[0-9a-f]{64}/);
+    expect(out).toContain("WARNING");
+    expect(out).toContain("signer was not checked");
     expect(exitSpy).not.toHaveBeenCalled();
+  });
+
+  it("does not let an embedded key the scan cannot see pass without a pin", async () => {
+    // A UTF-8 BOM makes JSON.parse fail, so the embedded-key scan finds nothing; that used to
+    // be a silent exit-0 pass. The pin requirement now refuses it whatever the scan sees.
+    const f = signedFixture({ embedKey: true });
+    writeFileSync(f.bundle, `\uFEFF${readFileSync(f.bundle, "utf8")}`);
+    await expect(
+      runVerifyEvidenceCli({ ...cli, args: [f.bundle, f.sig, f.pubkey] }),
+    ).rejects.toThrow("process.exit:2");
+    expect(logSpy).not.toHaveBeenCalled();
   });
 
   it("refuses the key embedded in the bundle unless explicitly allowed", async () => {
     const f = signedFixture({ embedKey: true });
     await expect(
-      runVerifyEvidenceCli({ ...cli, args: [f.bundle, f.sig, f.pubkey] }),
+      runVerifyEvidenceCli({ ...cli, args: [f.bundle, f.sig, f.pubkey, "--allow-unpinned"] }),
     ).rejects.toThrow("process.exit:1");
     expect(errorSpy.mock.calls.join("\n")).toContain("embedded in");
     expect(logSpy).not.toHaveBeenCalled();
@@ -80,7 +106,7 @@ describe("runVerifyEvidenceCli", () => {
     const f = signedFixture({ embedKey: true });
     await runVerifyEvidenceCli({
       ...cli,
-      args: [f.bundle, f.sig, f.pubkey, "--allow-embedded-key"],
+      args: [f.bundle, f.sig, f.pubkey, "--allow-unpinned", "--allow-embedded-key"],
     });
     const out = logSpy.mock.calls.map((c: unknown[]) => c.join(" ")).join("\n");
     expect(out).toContain("integrity only");
@@ -135,6 +161,7 @@ describe("runVerifyEvidenceCli", () => {
     await runVerifyEvidenceCli({ ...cli, args: ["--help"] });
     const out = logSpy.mock.calls.map((c: unknown[]) => c.join(" ")).join("\n");
     expect(out).toContain("--fingerprint");
+    expect(out).toContain("--allow-unpinned");
     expect(out).toContain("NOT copied from the bundle");
     expect(out).not.toContain("also embedded");
   });
@@ -143,7 +170,10 @@ describe("runVerifyEvidenceCli", () => {
     const f = signedFixture();
     writeFileSync(f.bundle, `{"schema":"arkwarden-evidence/v0.2","posture":"clean"}\n`);
     await expect(
-      runVerifyEvidenceCli({ ...cli, args: [f.bundle, f.sig, f.pubkey] }),
+      runVerifyEvidenceCli({
+        ...cli,
+        args: [f.bundle, f.sig, f.pubkey, "--fingerprint", f.fingerprint],
+      }),
     ).rejects.toThrow("process.exit:1");
     expect(errorSpy.mock.calls.join("\n")).toContain("FAILED");
   });

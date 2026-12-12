@@ -165,8 +165,10 @@ exports[`published export surface > @arkwarden/core/packageManager 1`] = `
 
 exports[`published export surface > @arkwarden/core/redact 1`] = `
 [
+  "MAX_REGISTERED_SECRETS",
   "_resetRegisteredSecrets",
   "redactSecrets",
+  "registerScopedSecret",
   "registerSecret",
   "registerTokenPrefix",
   "withSecrets",
@@ -390,7 +392,9 @@ exports[`published export surface > @arkwarden/sandbox/nativeFsDenies 1`] = `
 
 exports[`published export surface > @arkwarden/sandbox/pathSafety 1`] = `
 [
+  "openWithinCwd",
   "resolveWithinCwd",
+  "writeFileWithinCwd",
 ]
 `;
 

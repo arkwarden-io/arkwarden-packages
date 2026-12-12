@@ -21,7 +21,7 @@ There is no root import. Import each module by its subpath, for example `@arkwar
 | `@arkwarden/sandbox/activity` | The default idle-timeout constants used by `spawn`. |
 | `@arkwarden/sandbox/exitHandler` | Registration of handlers that run on `SIGINT` and `SIGTERM`. |
 | `@arkwarden/sandbox/glob` | A small glob compiler and allow-list and deny-list checks for relative paths. |
-| `@arkwarden/sandbox/pathSafety` | `resolveWithinCwd`, which confines a user-supplied path to a workspace. |
+| `@arkwarden/sandbox/pathSafety` | `resolveWithinCwd`, which confines a user-supplied path to a workspace, and `openWithinCwd` and `writeFileWithinCwd`, which do the I/O without following a swapped link. |
 | `@arkwarden/sandbox/writePolicy` | The record a write-gate script reads and an in-place publisher for it. |
 | `@arkwarden/sandbox/writeGateSource` | Dependency-free source text of the helpers a standalone write-gate script embeds. |
 | `@arkwarden/sandbox/nativeFsDenies` | Deny-rule tables for the permission formats of Claude Code and OpenCode that protect `.git` internals and credential files. |
@@ -105,7 +105,9 @@ console.log(file, head);
 
 `pathSafety`
 
-- `resolveWithinCwd(cwd, userPath)` returns an absolute path inside `cwd` or throws.
+- `resolveWithinCwd(cwd, userPath)` returns the resolved real path (symlinks followed) inside `cwd`, or throws.
+- `openWithinCwd(cwd, userPath)` opens an existing regular file inside `cwd` for reading without following a final-component symlink, and returns the descriptor.
+- `writeFileWithinCwd(cwd, userPath, data, { mode }?)` writes a temporary file in the checked directory, created exclusively without following links, then renames it over the target. The directory must exist.
 
 `writePolicy`
 
@@ -121,7 +123,7 @@ console.log(file, head);
 `nativeFsDenies`
 
 - `GIT_NATIVE_WRITE_DENY_CLAUDE`, `GIT_NATIVE_READ_DENY_CLAUDE`, `GIT_NATIVE_WRITE_DENY_OPENCODE` and `GIT_NATIVE_READ_DENY_OPENCODE` are the tables.
-- `harnessTmpdirWriteDenyClaude`, `harnessPrivateDirDenyClaude`, `runnerHomeWriteDenyClaude`, `runnerHomeReadDenyClaude` and `runnerWorkDirWriteDenyClaude` build deny lists from a directory you supply.
+- `harnessTmpdirWriteDenyClaude`, `harnessPrivateDirDenyClaude`, `runnerHomeWriteDenyClaude`, `runnerHomeReadDenyClaude` and `runnerWorkDirWriteDenyClaude` build deny lists from a directory you supply. `runnerWorkDirWriteDenyClaude(runnerTemp, runnerToolCache?)` also takes `RUNNER_TOOL_CACHE`, which on hosted runners is not beside `_temp`.
 
 ## Notes
 
@@ -131,9 +133,9 @@ console.log(file, head);
 - Set `killGroup: true` to start the child in its own process group and kill the whole group. Without it, a grandchild can outlive its parent.
 - Output retention is capped. Once a stream passes `maxRetainedBytes`, only the tail is kept, prefixed with a truncation note. Use `retain: "none"` if you only read the streaming callbacks.
 - Tracked children are killed on `SIGINT`, `SIGTERM` and process exit.
-- `$` removes secret-bearing variables from the child environment unless you pass `env: "inherit"`. What it echoes to the host log has secrets masked and any line that starts with `::` or `##vso[` given a leading zero-width space, so output from a checkout cannot act as a CI runner command. It blocks the event loop while it runs, so use `$async` for anything that can take long. On a timeout or an output overflow it throws instead of returning truncated output.
+- `$` removes secret-bearing variables from the child environment unless you pass `env: "inherit"`. What it echoes to the host log has secrets masked and any line that starts with `::` or `##vso[` given a leading zero-width space, so output from a checkout cannot act as a CI runner command. It blocks the event loop while it runs, so use `$async` for anything that can take long. On a timeout or an output overflow it throws instead of returning truncated output, and on POSIX it kills the command's whole process group first, as `$async` does (on Windows, only the direct child).
 - `gitExec` ignores `~/.gitconfig` and system configuration, which can otherwise run programs or rewrite remotes. The repository's own `.git/config` is still read, but the keys that run a program (`core.fsmonitor`, `core.hooksPath`, `core.sshCommand`, `credential.helper`, `core.askPass`, `core.pager`) are pinned on the command line, and `core.gitProxy`, which git reads from the first place that sets it so a flag cannot override it, is switched off through an empty `GIT_PROXY_COMMAND` (which is in `GIT_CONFIG_ISOLATION_ENV`); the `git://` transport is refused. A config or hook an agent planted does not run in the host. Programs named by `filter.<name>`, `diff.<name>`, `merge.<name>` or `diff.external` are not neutralised: deny agent writes to `.git/config` and `.gitattributes`.
-- `resolveWithinCwd` follows symlinks and refuses any path that leaves the workspace, including a symlink that points outside it. This fails closed on purpose.
+- `resolveWithinCwd` follows symlinks and refuses any path that leaves the workspace, including a symlink that points outside it. This fails closed on purpose. It returns the real path, not the lexical one: a lexical path is re-resolved at open time, so a concurrent writer could swap a directory for a link after the check. Use `openWithinCwd` and `writeFileWithinCwd` to do the I/O, since even the real path can be raced if a real directory is replaced; they refuse a final-component symlink and re-check the directory.
 - `globToRegex` is deliberately a small subset (`**`, `*`, `?`) that avoids pathological backtracking, and the matching helpers in `pathMatch.ts` are written as self-contained functions so that `writeGateSource` can embed their source in scripts that run without module resolution.
 - `publishWritePolicy` is best effort: a failure is logged as a warning and not thrown. Keep an independent check that fails closed.
 - Logging goes through `@arkwarden/core/logger`. Call `setLogger` first if you want to see it.

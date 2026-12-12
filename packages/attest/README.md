@@ -107,7 +107,7 @@ console.log(eidasSealFor(null).level); // "none"
 
 `toolchainIntegrity`
 
-- `createToolchainIntegrity({ probe, table, productName })` returns a gate with `detectToolVersion`, `assertToolchainIntegrity`, `probedToolVersions` and `resetToolVersionCache`.
+- `createToolchainIntegrity({ probe, table, productName })` returns a gate with `detectToolVersion`, `assertToolchainIntegrity`, `probedToolVersions` and `resetToolVersionCache`. A probed version is reused only while the tool resolves (relative to `cwd`, or on `PATH`) to the same real path with the same modification and change times; a swapped binary is probed again, and one the gate cannot locate is probed on every call.
 - `parseToolVersion(output)` extracts the first `x.y.z` from a tool's `--version` output.
 - `compromisedRelease(tool, version, table)` looks a tool and version up in a denylist.
 - `compromisedToolMessage(release, version, productName)` builds the failure text.
@@ -123,7 +123,7 @@ console.log(eidasSealFor(null).level); // "none"
 
 `verifyEvidence`
 
-- `runVerifyEvidenceCli({ args, prog, productName, exampleArtifact, command?, showHelp? })` runs the verifier: `<bundle> <sig> <pubkey> [--fingerprint <sha256>] [--allow-embedded-key]`.
+- `runVerifyEvidenceCli({ args, prog, productName, exampleArtifact, command?, showHelp? })` runs the verifier: `<bundle> <sig> <pubkey> (--fingerprint <sha256> | --allow-unpinned) [--allow-embedded-key]`.
 
 ## Notes
 
@@ -134,6 +134,7 @@ console.log(eidasSealFor(null).level); // "none"
 - `buildSuppressionSummary` is meant to be included even when empty, so a clean result can be told apart from a bundle that did not record suppressions.
 - `assertToolchainIntegrity` throws for a listed version. It does nothing for a missing tool or an unrecognisable version. An empty denylist turns the gate off.
 - The verifier refuses a public key that is embedded in the bundle itself, since anyone could have re-signed the bundle. Supply a trusted key, ideally with `--fingerprint`, or pass `--allow-embedded-key` to check integrity only. It prints its result and calls `process.exit(1)` on failure.
+- The verifier requires `--fingerprint`. Without it, and without `--allow-unpinned`, it refuses before reading any file and calls `process.exit(2)`. `--allow-unpinned` verifies against the supplied key as it is and prints a warning that the signer was not checked.
 - The OIDC fetcher is process-wide state.
 
 ## Versioning

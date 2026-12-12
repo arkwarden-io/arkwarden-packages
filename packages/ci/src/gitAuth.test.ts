@@ -410,6 +410,16 @@ describe("$git invocation hardening", () => {
       "-c",
       "safe.directory=/work/repo",
       "-c",
+      "http.proxy=",
+      "-c",
+      "http.proxyAuthMethod=anyauth",
+      "-c",
+      "http.sslCAInfo=:(optional)",
+      "-c",
+      "http.sslCAPath=:(optional)",
+      "-c",
+      "http.proxySSLCAInfo=",
+      "-c",
       "core.hooksPath=/dev/null",
       "fetch",
       "origin",
@@ -512,6 +522,84 @@ describe("$git invocation hardening", () => {
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+
+  it("pins the proxy and CA keys a repository config could set, restating the trusted values", async () => {
+    vi.stubEnv("HTTPS_PROXY", "http://upper.corp.example:3128");
+    vi.stubEnv("https_proxy", "http://lower.corp.example:3128");
+    const { gitAuth } = await loadReadyGitAuth();
+    execFileSyncMock.mockImplementation((_cmd: string, args: string[]) => {
+      if (!args.includes("--get-regexp")) return "";
+      // what `git config -z --name-only --get-regexp` prints: NUL-terminated key names
+      return "remote.origin.url\0remote.Up.Stream.pushurl\0remote.origin.proxy\0";
+    });
+    await gitAuth.$git("fetch", ["origin"], { token: "tok", cwd: "/work/repo" });
+    const args = (spawnMock.mock.calls[0]?.[0] as { args: string[] } | undefined)?.args ?? [];
+    // the environment's proxy, lower case first as git reads it, so the pin changes nothing
+    expect(args).toContain("http.proxy=http://lower.corp.example:3128");
+    // a remote's own proxy beats http.proxy, so each configured remote is pinned too
+    expect(args).toContain("remote.origin.proxy=http://lower.corp.example:3128");
+    expect(args).toContain("remote.Up.Stream.proxy=http://lower.corp.example:3128");
+    expect(args).toContain("remote.origin.proxyAuthMethod=anyauth");
+    expect(
+      args.filter((a) => a === "remote.origin.proxy=http://lower.corp.example:3128"),
+    ).toHaveLength(1);
+    for (const pin of [
+      "http.sslCAInfo=:(optional)",
+      "http.sslCAPath=:(optional)",
+      "http.proxySSLCAInfo=",
+    ])
+      expect(args).toContain(pin);
+    expect(args.indexOf("http.proxy=http://lower.corp.example:3128")).toBeLessThan(
+      args.indexOf("fetch"),
+    );
+  });
+
+  it("lets the caller's gitConfig win over the pins, for the remotes as well", async () => {
+    const { gitAuth } = await loadReadyGitAuth();
+    execFileSyncMock.mockImplementation((_cmd: string, args: string[]) =>
+      args.includes("--get-regexp") ? "remote.origin.url\0" : "",
+    );
+    await gitAuth.$git("fetch", ["origin"], {
+      token: "tok",
+      cwd: "/work/repo",
+      gitConfig: {
+        "http.proxy": "http://proxy.corp.example:3128",
+        "http.sslCAInfo": "/etc/ca.pem",
+      },
+    });
+    const args = (spawnMock.mock.calls[0]?.[0] as { args: string[] } | undefined)?.args ?? [];
+    expect(args).toContain("remote.origin.proxy=http://proxy.corp.example:3128");
+    expect(args.indexOf("http.sslCAInfo=/etc/ca.pem")).toBeGreaterThan(
+      args.indexOf("http.sslCAInfo=:(optional)"),
+    );
+  });
+
+  it("refuses, before registering a code, when the remotes cannot be read or a name cannot be pinned", async () => {
+    const { gitAuth, authServer } = await loadReadyGitAuth();
+    execFileSyncMock.mockImplementation((_cmd: string, args: string[]) => {
+      if (args.includes("--get-regexp"))
+        throw Object.assign(new Error("fatal: bad config"), { status: 128 });
+      return "";
+    });
+    await expect(
+      gitAuth.$git("fetch", ["origin"], { token: "tok", cwd: "/work/repo" }),
+    ).rejects.toThrow(/could not read the repository's remotes/);
+    execFileSyncMock.mockImplementation((_cmd: string, args: string[]) =>
+      args.includes("--get-regexp") ? "remote.a=b.url\0" : "",
+    );
+    await expect(
+      gitAuth.$git("fetch", ["origin"], { token: "tok", cwd: "/work/repo" }),
+    ).rejects.toThrow(/cannot be pinned safely/);
+    expect(authServer.register).not.toHaveBeenCalled();
+    // exit 1 is "no remote configured", not a failure
+    execFileSyncMock.mockImplementation((_cmd: string, args: string[]) => {
+      if (args.includes("--get-regexp")) throw Object.assign(new Error(""), { status: 1 });
+      return "";
+    });
+    await expect(
+      gitAuth.$git("fetch", ["origin"], { token: "tok", cwd: "/work/repo" }),
+    ).resolves.toBeDefined();
   });
 
   it("passes the accepted gitConfig keys as -c flags and refuses anything else", async () => {

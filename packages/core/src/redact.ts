@@ -25,13 +25,26 @@
  * startup. The built-in list covers well-known provider shapes plus the `tmpx_` prefix.
  */
 
+import { AsyncLocalStorage } from "node:async_hooks";
 import { isSensitiveEnvName } from "./secrets.ts";
 
 const REDACTED = "***";
 
+/**
+ * The most literals `registerSecret` keeps. Past it the oldest registration is dropped (a
+ * re-registered value counts as new), so a host that registers per run cannot grow the
+ * registry, or the per-line scan over it, without bound. A one-shot process registers a
+ * handful; a host that needs more should scope them with `withSecrets`, which has no cap
+ * because its values leave when the scope ends.
+ */
+export const MAX_REGISTERED_SECRETS = 1024;
+
 // Literal secret values to scrub on sight — the sink-independent companion to
 // core.setSecret, seeded by mint/auth code that already registers with @actions/core.
+// Insertion-ordered, which is what the eviction above relies on.
 const registeredSecrets = new Set<string>();
+// the literals each open `withSecrets` scope holds, so `registerScopedSecret` can add to it
+const currentScope = new AsyncLocalStorage<string[]>();
 // values held only while a `withSecrets` scope is open, with how many scopes hold each
 const scopedSecrets = new Map<string, number>();
 // the same values, longest first, rebuilt lazily after a registration
@@ -57,31 +70,63 @@ function literalsOf(value: string): string[] {
  * any string; values under 8 chars are ignored so we never scrub a common substring.
  * Complements `core.setSecret` (call both) — this one also masks on stderr/local sinks.
  *
- * The registration lasts for the life of the process and cannot be withdrawn. A long-lived
+ * The registration lasts for the life of the process and cannot be withdrawn, up to
+ * {@link MAX_REGISTERED_SECRETS} literals, past which the oldest is dropped. A long-lived
  * host that mints a credential per run or per tenant should use `withSecrets` instead, so
  * the registry does not grow with every run and a later run does not consult an earlier
  * one's secrets.
  */
 export function registerSecret(value: string | undefined | null): void {
   if (typeof value !== "string") return;
-  for (const literal of literalsOf(value)) registeredSecrets.add(literal);
+  for (const literal of literalsOf(value)) {
+    registeredSecrets.delete(literal);
+    registeredSecrets.add(literal);
+  }
+  while (registeredSecrets.size > MAX_REGISTERED_SECRETS) {
+    registeredSecrets.delete(registeredSecrets.values().next().value as string);
+  }
   orderedSecrets = null;
+}
+
+/** Hold `literals` in the scoped registry, one more time each. */
+function holdScoped(literals: readonly string[]): void {
+  for (const literal of literals) scopedSecrets.set(literal, (scopedSecrets.get(literal) ?? 0) + 1);
+  orderedSecrets = null;
+}
+
+/**
+ * Register a secret for as long as the innermost open `withSecrets` scope lasts, or for the
+ * life of the process (as `registerSecret`) when no scope is open. This is what a value
+ * that is only known inside a scope (sanitised from a per-run env, minted mid-run) should
+ * be masked with, so a long-lived host that wraps each run in `withSecrets` keeps none of
+ * them afterwards.
+ */
+export function registerScopedSecret(value: string | undefined | null): void {
+  const scope = currentScope.getStore();
+  if (!scope) {
+    registerSecret(value);
+    return;
+  }
+  if (typeof value !== "string") return;
+  const literals = literalsOf(value);
+  holdScoped(literals);
+  scope.push(...literals);
 }
 
 /**
  * Mask `values` for the duration of `fn` (awaited, if it returns a promise) and withdraw
  * them afterwards, even when `fn` throws. A value also registered with `registerSecret`,
- * or held by an overlapping scope, stays masked until that registration ends.
+ * or held by an overlapping scope, stays masked until that registration ends. Values that
+ * code inside `fn` registers with `registerScopedSecret` are withdrawn with this scope.
  */
 export async function withSecrets<T>(
   values: readonly (string | undefined | null)[],
   fn: () => T | Promise<T>,
 ): Promise<T> {
   const held = values.flatMap((value) => (typeof value === "string" ? literalsOf(value) : []));
-  for (const literal of held) scopedSecrets.set(literal, (scopedSecrets.get(literal) ?? 0) + 1);
-  orderedSecrets = null;
+  holdScoped(held);
   try {
-    return await fn();
+    return await currentScope.run(held, fn);
   } finally {
     for (const literal of held) {
       const left = (scopedSecrets.get(literal) ?? 1) - 1;

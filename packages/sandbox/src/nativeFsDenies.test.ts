@@ -468,6 +468,21 @@ describe("runnerWorkDirWriteDenyClaude", () => {
     );
   });
 
+  it("keeps native writes out of a RUNNER_TOOL_CACHE that is not beside `_temp` (hosted runners)", () => {
+    const entries = runnerWorkDirWriteDenyClaude(TEMP, "/opt/hostedtoolcache");
+    expect(claudeDenies(entries, "Write", "/opt/hostedtoolcache/node/24.0.0/x64/bin/node")).toBe(
+      true,
+    );
+    expect(claudeDenies(entries, "Write", `${TEMP}/_runner_file_commands/set_env_1`)).toBe(true);
+    expect(claudeDenies(entries, "Write", "/opt/other/x")).toBe(false);
+    expect(runnerWorkDirWriteDenyClaude(undefined, "C:\\hostedtoolcache\\windows")).toContain(
+      "Write(//c/hostedtoolcache/windows/**)",
+    );
+    // a root or a bare drive would deny the in-repo fix too, so it is ignored
+    expect(runnerWorkDirWriteDenyClaude(undefined, "/")).toEqual([]);
+    expect(runnerWorkDirWriteDenyClaude(undefined, "C:\\")).toEqual([]);
+  });
+
   it("leaves the checkout and the rest of RUNNER_TEMP writable, and never denies a read", () => {
     const entries = runnerWorkDirWriteDenyClaude(TEMP);
     expect(claudeDenies(entries, "Write", "/home/runner/work/repo/repo/main.tf")).toBe(false);
