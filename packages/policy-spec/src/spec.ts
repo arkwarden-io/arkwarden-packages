@@ -108,7 +108,8 @@ export interface PolicyRuleSpec {
  *  2. EVERY evaluation of a pattern in this module — the self-test and `valueSatisfies` —
  *     runs in a `node:vm` context under a hard time budget ({@link MATCH_BUDGET_MS}), which
  *     V8 enforces by interrupting the running regex. A pattern that exceeds it is refused
- *     ("too slow to evaluate"), remembered, and not run again. Enforcement itself is RE2
+ *     ("too slow to evaluate"); one that exceeds it on a second try as well is remembered and
+ *     not run again, so a single stall of the process does not condemn it. Enforcement itself is RE2
  *     and linear; this budget protects the JavaScript side, which has no time limit.
  * The pattern length (512) and the subject length (4096) are capped as well.
  *
@@ -527,22 +528,38 @@ function matchWithinBudget(pattern: string, value: string, budget: MatchBudget):
     budget.slow = true;
     return false;
   }
+  const first = timedTest(re, value, budget);
+  if (first.outcome !== "slow") return first.outcome;
+  // One timeout is as likely a stall of this process (a GC pause, paging, a saturated worker)
+  // as a slow pattern, and the limit is wall-clock, so it cannot tell them apart. Remembering it
+  // would make a pattern that answers in well under a millisecond violate for the life of the
+  // process, so the test runs once more and the verdict is remembered only when that times out
+  // too. A test cut short by what was left of the evaluation's allowance says nothing about the
+  // value, so it is neither retried nor remembered.
+  if (first.fullLimit && budget.remainingMs > 0) {
+    const second = timedTest(re, value, budget);
+    if (second.outcome !== "slow") return second.outcome;
+    if (second.fullLimit) rememberSlow(memoKey);
+  }
+  budget.slow = true;
+  return false;
+}
+
+/** One test, charged to the evaluation's allowance; `fullLimit` when it had the whole per-value limit. */
+function timedTest(
+  re: RegExp,
+  value: string,
+  budget: MatchBudget,
+): { outcome: boolean | "slow"; fullLimit: boolean } {
   const timeoutMs = Math.min(MATCH_BUDGET_MS, Math.ceil(budget.remainingMs));
   const started = performance.now();
   const outcome = testWithinBudget(re, value, timeoutMs);
   budget.remainingMs -= performance.now() - started;
-  if (outcome === "slow") {
-    budget.slow = true;
-    // a test cut short by what was left of the evaluation's allowance says nothing about the
-    // value, so only one that used the whole per-value limit is remembered
-    if (timeoutMs === MATCH_BUDGET_MS) rememberSlow(memoKey);
-    return false;
-  }
-  return outcome;
+  return { outcome, fullLimit: timeoutMs === MATCH_BUDGET_MS };
 }
 
 /**
- * Pattern and value pairs that used the whole per-value limit, so a rule repeated over the same
+ * Pattern and value pairs that used the whole per-value limit twice running, so a rule repeated over the same
  * value (a list that repeats it, the next evaluation of the same manifest) costs one timeout and
  * not one each. The pair is the key, never the pattern alone: slowness depends on the value, and
  * a hostile value must not make the pattern violate for the values and tenants that share it.
