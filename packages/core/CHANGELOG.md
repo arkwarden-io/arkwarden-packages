@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/arkwarden-io/arkwarden-packages/compare/core-v0.3.0...core-v0.3.1) (2026-12-12)
+
+
+### Features
+
+* **core:** pass the Azure Pipelines and GitLab CI job context through the restricted env ([#46](https://github.com/arkwarden-io/arkwarden-packages/issues/46)) ([ea7dc85](https://github.com/arkwarden-io/arkwarden-packages/commit/ea7dc85f38071717888722b98b1b1850448dec7582312160de90d5bc9e041132))
+
 ## [0.3.0](https://github.com/arkwarden-io/arkwarden-packages/compare/core-v0.2.3...core-v0.3.0) (2026-12-12)
 
 
