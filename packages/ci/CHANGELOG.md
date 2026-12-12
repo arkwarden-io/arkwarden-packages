@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.3.0](https://github.com/arkwarden-io/arkwarden-packages/compare/ci-v0.2.4...ci-v0.3.0) (2026-12-12)
+
+
+### ⚠ BREAKING CHANGES
+
+* **sandbox,attest:** real paths and safe I/O within the cwd, a required verifier pin, and process-group, proxy and secret-registry fixes ([#42](https://github.com/arkwarden-io/arkwarden-packages/issues/42))
+
+### Features
+
+* **sandbox,attest:** real paths and safe I/O within the cwd, a required verifier pin, and process-group, proxy and secret-registry fixes ([#42](https://github.com/arkwarden-io/arkwarden-packages/issues/42)) ([1a53647](https://github.com/arkwarden-io/arkwarden-packages/commit/1a536478fab6939f1b23aff7b9787011124c3163d55daf9e8645ba191ef6ec19))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @arkwarden/core bumped to 0.3.0
+    * @arkwarden/sandbox bumped to 0.3.0
+
 ## [0.2.4](https://github.com/arkwarden-io/arkwarden-packages/compare/ci-v0.2.3...ci-v0.2.4) (2026-12-11)
 
 
