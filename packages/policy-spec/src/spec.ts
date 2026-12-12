@@ -113,6 +113,13 @@ export interface PolicyRuleSpec {
  *     and linear; this budget protects the JavaScript side, which has no time limit.
  * The pattern length (512) and the subject length (4096) are capped as well.
  *
+ * A value the budget or the length cap stopped is not compliant and not non-compliant: it could
+ * not be checked. {@link evaluateSpec} still reports it as `violates: true`, so a consumer that
+ * reads only `violates` fails closed as it always did, and adds `undetermined` (see
+ * {@link Undetermined}) so one that knows the field can say "could not check" instead of
+ * "non-compliant". A real failure on another value of the same rule wins: the verdict is then an
+ * ordinary violation with its own reason, and `undetermined` is not set.
+ *
  * The engine (arkwarden-refactor `src/mcp/terraform/policyAuthor.ts`) imports this
  * check from this package rather than keeping a copy, and
  * `contracts/policy-rule-selftest.json` pins the behaviour from both sides. A change
@@ -465,10 +472,18 @@ interface MatchBudget {
   exhausted: boolean;
   /** a value longer than {@link MAX_MATCH_SUBJECT} was refused */
   tooLong: boolean;
+  /** why the latest test gave no answer, or null when it answered (or was never run) */
+  last: Undetermined | null;
 }
 
 function newMatchBudget(): MatchBudget {
-  return { remainingMs: EVALUATION_BUDGET_MS, slow: false, exhausted: false, tooLong: false };
+  return {
+    remainingMs: EVALUATION_BUDGET_MS,
+    slow: false,
+    exhausted: false,
+    tooLong: false,
+    last: null,
+  };
 }
 // One context for every evaluation. Creating one costs about as much as a few thousand tests,
 // and the script only reads two globals that are reset after each call. Made on the first
@@ -517,15 +532,18 @@ function matchWithinBudget(pattern: string, value: string, budget: MatchBudget):
   if (!re) return false;
   if (value.length > MAX_MATCH_SUBJECT) {
     budget.tooLong = true;
+    budget.last = "too_long";
     return false;
   }
   if (budget.remainingMs <= 0) {
     budget.slow = budget.exhausted = true;
+    budget.last = "too_slow";
     return false;
   }
   const memoKey = `${pattern}\u0000${value}`;
   if (slowTests.has(memoKey)) {
     budget.slow = true;
+    budget.last = "too_slow";
     return false;
   }
   const first = timedTest(re, value, budget);
@@ -542,6 +560,7 @@ function matchWithinBudget(pattern: string, value: string, budget: MatchBudget):
     if (second.fullLimit) rememberSlow(memoKey);
   }
   budget.slow = true;
+  budget.last = "too_slow";
   return false;
 }
 
@@ -577,6 +596,24 @@ function rememberSlow(key: string): void {
 
 const SLOW_PATTERN_MESSAGE = `operator 'matches' pattern is too slow to evaluate (over ${MATCH_BUDGET_MS} ms on one value, or ${EVALUATION_BUDGET_MS} ms across a rule's values) — simplify it: avoid repeats that overlap, such as \`.*.*\`, and anchor it with ^`;
 const TOO_LONG_MESSAGE = `operator 'matches' cannot be checked against a value longer than ${MAX_MATCH_SUBJECT} characters, so it counts as violating`;
+
+/**
+ * Why a `matches` rule could not be checked: a test ran past its time budget (or the
+ * evaluation's allowance was spent before it ran), or the value was longer than
+ * {@link MAX_MATCH_SUBJECT}. Neither says anything about whether the value complies.
+ */
+export type Undetermined = "too_slow" | "too_long";
+
+/**
+ * The exact text of each {@link Undetermined} outcome: the `reason` of an undetermined
+ * verdict, and the error `validateSpec` returns when an author's own example could not be
+ * checked. `validateSpec` returns plain strings, so this is how a caller tells "pattern too
+ * slow" apart from every other refusal: `errors.includes(UNDETERMINED_MESSAGES.too_slow)`.
+ */
+export const UNDETERMINED_MESSAGES: Readonly<Record<Undetermined, string>> = {
+  too_slow: SLOW_PATTERN_MESSAGE,
+  too_long: TOO_LONG_MESSAGE,
+};
 
 /** Compiled `matches` patterns, keyed by source — `valueSatisfies` runs once per
  *  resolved value and recompiling for each was pure waste. */
@@ -790,10 +827,21 @@ function clipForReason(text: string): string {
   return text.length > 200 ? `${text.slice(0, 200)}…` : text;
 }
 
-type SpecVerdict = { violates: boolean; reason: string };
+export type SpecVerdict = {
+  /** True for a violation AND for a verdict that could not be reached (`undetermined`), so a
+   *  caller that reads only this field fails closed. */
+  violates: boolean;
+  reason: string;
+  /** Set only when no value genuinely failed and at least one could not be checked. `violates`
+   *  is then true and `reason` is the matching {@link UNDETERMINED_MESSAGES} entry. When both
+   *  kinds stopped values, `too_slow` is reported. */
+  undetermined?: Undetermined;
+};
 
 /** Evaluate a spec against ONE resource's planned values. Universal over the
- *  resolved values: a list where one element is wrong is a violation. */
+ *  resolved values: a list where one element is wrong is a violation. A value
+ *  that could not be checked counts against the rule too, but is reported as
+ *  {@link SpecVerdict.undetermined} unless a real failure is also present. */
 export function evaluateSpec(spec: PolicyRuleSpec, values: unknown): SpecVerdict {
   const resolved = resolvePath(values, spec.attribute, {
     keepEmptyList: spec.operator === "non_empty",
@@ -810,19 +858,30 @@ export function evaluateSpec(spec: PolicyRuleSpec, values: unknown): SpecVerdict
         };
   }
   const budget = newMatchBudget();
-  const bad = resolved.filter((v) => !satisfiesWithin(spec, v, budget));
-  if (bad.length > 0 && budget.slow) return { violates: true, reason: SLOW_PATTERN_MESSAGE };
-  if (bad.length > 0 && budget.tooLong) return { violates: true, reason: TOO_LONG_MESSAGE };
-  if (bad.length === 0)
+  const bad: unknown[] = [];
+  const unchecked: Undetermined[] = [];
+  for (const v of resolved) {
+    budget.last = null;
+    if (satisfiesWithin(spec, v, budget)) continue;
+    if (budget.last) unchecked.push(budget.last);
+    else bad.push(v);
+  }
+  if (bad.length === 0 && unchecked.length === 0)
     return {
       violates: false,
       reason: `all ${resolved.length} value(s) satisfy ${spec.operator}`,
     };
+  if (bad.length === 0) {
+    const undetermined = unchecked.includes("too_slow") ? "too_slow" : "too_long";
+    return { violates: true, reason: UNDETERMINED_MESSAGES[undetermined], undetermined };
+  }
+  const alsoUnchecked =
+    unchecked.length > 0 ? `; ${unchecked.length} more value(s) could not be checked` : "";
   return {
     violates: true,
     reason: `${bad.length} of ${resolved.length} value(s) fail ${spec.operator}: ${bad
       .map((v) => clipForReason(JSON.stringify(v)))
-      .join(", ")}`,
+      .join(", ")}${alsoUnchecked}`,
   };
 }
 
@@ -968,6 +1027,8 @@ type SelfTestCase = {
   actual: boolean;
   passed: boolean;
   reason: string;
+  /** Copied from the case's verdict: the fixture could not be checked. */
+  undetermined?: Undetermined;
 };
 
 export type SelfTestReport = {
@@ -978,6 +1039,12 @@ export type SelfTestReport = {
   cases: SelfTestCase[];
   /** The vacuity check. A rule that denies nothing is not a rule. */
   denies_something: boolean;
+  /** Set when any case could not be checked (`too_slow` first), so a caller can say "the
+   *  pattern is too slow to check" instead of "the rule fails its own fixture". `passed` and
+   *  `denies_something` are computed as before and do not look at it: a violating fixture
+   *  that could not be checked still counts as denied, so a caller that wants the strict
+   *  reading should treat a report with this field as not passed. */
+  undetermined?: Undetermined;
 };
 
 export function selfTestSpec(spec: PolicyRuleSpec): SelfTestReport {
@@ -990,13 +1057,21 @@ export function selfTestSpec(spec: PolicyRuleSpec): SelfTestReport {
       actual: verdict.violates,
       passed: verdict.violates === fixture.expect_violation,
       reason: verdict.reason,
+      ...(verdict.undetermined && { undetermined: verdict.undetermined }),
     });
   }
   const denies_something = cases.some((c) => c.actual);
+  const kinds = cases.map((c) => c.undetermined);
+  const undetermined = kinds.includes("too_slow")
+    ? "too_slow"
+    : kinds.includes("too_long")
+      ? "too_long"
+      : undefined;
   return {
     passed: cases.every((c) => c.passed) && denies_something,
     cases,
     denies_something,
+    ...(undetermined && { undetermined }),
   };
 }
 

@@ -5,6 +5,8 @@ import {
   MAX_MATCH_SUBJECT,
   nestValue,
   type PolicyRuleSpec,
+  selfTestSpec,
+  UNDETERMINED_MESSAGES,
   validateSpec,
   valueSatisfies,
 } from "./spec.ts";
@@ -130,5 +132,88 @@ describe("a timeout that repeats", () => {
         example_violating: "c".repeat(MAX_MATCH_SUBJECT),
       }).join("\n"),
     ).toContain("too slow to evaluate");
+  });
+});
+
+describe("a value that could not be checked", () => {
+  it("is undetermined, and still violates, when only slowness blocked the verdict", () => {
+    const spec: PolicyRuleSpec = { ...base, attribute: "rules.algo", value: "^und-ok$" };
+    stalls.pending = 2;
+    const verdict = evaluateSpec(spec, { rules: [{ algo: "und-ok-1" }, { algo: "und-ok" }] });
+    // the first value timed out twice; the second, tested for real, is compliant
+    expect(verdict.violates).toBe(true);
+    expect(verdict.undetermined).toBe("too_slow");
+    expect(verdict.reason).toBe(UNDETERMINED_MESSAGES.too_slow);
+  });
+
+  it("is undetermined, and still violates, when only length blocked the verdict", () => {
+    const spec: PolicyRuleSpec = { ...base, attribute: "rules.algo", value: "^a+$" };
+    const verdict = evaluateSpec(spec, {
+      rules: [{ algo: "a".repeat(MAX_MATCH_SUBJECT + 1) }, { algo: "aaa" }],
+    });
+    expect(verdict.violates).toBe(true);
+    expect(verdict.undetermined).toBe("too_long");
+    expect(verdict.reason).toBe(UNDETERMINED_MESSAGES.too_long);
+  });
+
+  it("gives way to a real violation, which keeps its own reason", () => {
+    const spec: PolicyRuleSpec = { ...base, attribute: "rules.algo", value: "^und-real$" };
+    stalls.pending = 2;
+    const verdict = evaluateSpec(spec, {
+      rules: [{ algo: "und-real" }, { algo: "und-wrong" }],
+    });
+    expect(verdict.violates).toBe(true);
+    expect(verdict.undetermined).toBeUndefined();
+    expect(verdict.reason).toContain('1 of 2 value(s) fail matches: "und-wrong"');
+    expect(verdict.reason).toContain("1 more value(s) could not be checked");
+    expect(verdict.reason).not.toContain("too slow to evaluate");
+  });
+
+  it("gives way to a real violation alongside a value too long to check", () => {
+    const spec: PolicyRuleSpec = { ...base, attribute: "rules.algo", value: "^a+$" };
+    const verdict = evaluateSpec(spec, {
+      rules: [{ algo: "a".repeat(MAX_MATCH_SUBJECT + 1) }, { algo: "b" }],
+    });
+    expect(verdict.violates).toBe(true);
+    expect(verdict.undetermined).toBeUndefined();
+    expect(verdict.reason).toContain('1 of 2 value(s) fail matches: "b"');
+    expect(verdict.reason).not.toContain(`longer than ${MAX_MATCH_SUBJECT}`);
+  });
+
+  it("is surfaced by the self-test, on the case and on the report", () => {
+    const spec: PolicyRuleSpec = {
+      ...base,
+      value: "^und-self$",
+      example_compliant: "und-self",
+      example_violating: "und-other",
+    };
+    stalls.pending = 2; // the compliant fixture runs first
+    const report = selfTestSpec(spec);
+    const compliant = report.cases.find((c) => c.kind === "compliant");
+    expect(compliant?.actual).toBe(true);
+    expect(compliant?.passed).toBe(false);
+    expect(compliant?.undetermined).toBe("too_slow");
+    expect(report.cases.find((c) => c.kind === "violating")?.undetermined).toBeUndefined();
+    expect(report.undetermined).toBe("too_slow");
+    expect(report.passed).toBe(false);
+  });
+
+  it("is surfaced by validateSpec as a distinct, recognisable error", () => {
+    const slow: PolicyRuleSpec = {
+      ...base,
+      value: "^und-val$",
+      example_compliant: "und-val",
+      example_violating: "und-nope",
+    };
+    stalls.pending = 2;
+    expect(validateSpec(slow)).toEqual([UNDETERMINED_MESSAGES.too_slow]);
+
+    const long: PolicyRuleSpec = {
+      ...base,
+      value: "^a+$",
+      example_compliant: "a",
+      example_violating: "a".repeat(MAX_MATCH_SUBJECT + 1),
+    };
+    expect(validateSpec(long)).toEqual([UNDETERMINED_MESSAGES.too_long]);
   });
 });
