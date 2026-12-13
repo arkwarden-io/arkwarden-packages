@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { connect, createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -179,6 +179,22 @@ describe("vetConnectTarget", () => {
     });
     expect(verdict.allowed).toBe(false);
   });
+
+  it.each([
+    "a b.example.com:443",
+    "a_b.example.com:443",
+    "a/b.example.com:443",
+    ".example.com:443",
+    "a..b.example.com:443",
+  ])(
+    "refuses %j as not a plain hostname, though a wildcard entry would match it, and never resolves it",
+    async (authority) => {
+      const resolve = resolver({});
+      const verdict = await vetConnectTarget(authority, { hosts: HOSTS, resolve });
+      expect(verdict).toMatchObject({ allowed: false, reason: "bad-target", host: "" });
+      expect(resolve.calls).toEqual([]);
+    },
+  );
 
   it("refuses an allow-listed name that resolves to a private address (rebinding)", async () => {
     for (const address of ["10.0.0.5", "127.0.0.1", "169.254.169.254", "::1", "fd00:ec2::254"]) {
@@ -445,6 +461,23 @@ describe("startEgressProxy", () => {
         connect(socketPath).once("error", resolve);
       });
       expect(["ENOENT", "ECONNREFUSED"]).toContain(error.code);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("listens on a socket only its owner can connect to", async () => {
+    // a bound socket takes 0777 less the umask (0755 under the usual 022): the proxy narrows it
+    const dir = mkdtempSync(join(tmpdir(), "sbx-egress-test-"));
+    try {
+      const socketPath = join(dir, "p.sock");
+      const proxy = await startEgressProxy({ socketPath, hosts: HOSTS });
+      try {
+        expect(statSync(socketPath).isSocket()).toBe(true);
+        expect(statSync(socketPath).mode & 0o777).toBe(0o600);
+      } finally {
+        await proxy.close();
+      }
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
