@@ -418,8 +418,10 @@ describe("$async subprocess primitive", () => {
         return false;
       }
     };
+    // up to 10s: the grandchild sleeps 30s, so it is still a kill that is proven, and a
+    // loaded host (a mutation run starts several suites at once) can take over 2s to reap it
     const gone = async (pid: number): Promise<boolean> => {
-      for (let i = 0; i < 40; i++) {
+      for (let i = 0; i < 200; i++) {
         if (!alive(pid)) return true;
         await new Promise((r) => setTimeout(r, 50));
       }
@@ -501,9 +503,19 @@ describe("$async subprocess primitive", () => {
 describe("gitExecAsync", () => {
   it("runs git with the same isolation as gitExec", async () => {
     await expect(gitExecAsync(["--version"], { log: false })).resolves.toMatch(/^git version/);
-    await expect(
-      gitExecAsync(["config", "--get-all", "safe.directory"], { log: false }),
-    ).resolves.toBe(process.cwd());
+    // a repository of its own rather than the process cwd, which is not a repository root
+    // in every run (Stryker runs the suite from a sandbox copy with no `.git`)
+    const base = mkdtempSync(join(tmpdir(), "gitexec-async-root-"));
+    try {
+      mkdirSync(join(base, ".git"));
+      const sub = join(base, "packages", "web");
+      mkdirSync(sub, { recursive: true });
+      await expect(
+        gitExecAsync(["config", "--get-all", "safe.directory"], { log: false, cwd: sub }),
+      ).resolves.toBe(base);
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
   });
 });
 

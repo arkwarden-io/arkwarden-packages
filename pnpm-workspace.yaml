@@ -28,3 +28,15 @@ allowBuilds:
 # release-age gate above cannot see it. If a legitimate dependency trips this, exempt that
 # exact version with `trustPolicyExclude` and say why here, as allowBuilds does.
 trustPolicy: no-downgrade
+
+# Patches applied to a dependency at install time. Each one is a reviewed edit of
+# third-party code; pnpm refuses an install whose patch no longer applies, which is
+# the reminder to drop it once upstream fixes the bug.
+#   @stryker-mutator/vitest-runner@10.0.0 — the runner joins suite and test names
+#     with a space to build each mutant's `testNamePattern`, while Vitest 5 matches it
+#     against `fullTestName`, joined with " > ". Unpatched, no test matches, every
+#     test is skipped and every mutant "survives" (0.00%, "Ran 0.00 tests per
+#     mutant"), with no warning. The patch changes the two joins. Same patch as
+#     arkwarden-refactor carries; see docs/DEVELOPMENT.md.
+patchedDependencies:
+  '@stryker-mutator/vitest-runner@10.0.0': patches/@stryker-mutator__vitest-runner@10.0.0.patch
