@@ -6,5 +6,5 @@
   "packages/report-contract": "0.2.3",
   "packages/sandbox": "0.3.1",
   "packages/crosswalk": "0.2.2",
-  "packages/policy-spec": "0.2.4"
+  "packages/policy-spec": "0.2.5"
 }
