@@ -131,7 +131,9 @@ and the record of hidden credential files (`sandbox/workspaceCredentials`).
 That is deliberate for the intended shape, one host per process (a GitHub Action run, a CLI, a
 server). Two hosts in one process would see each other's secrets and loggers. If a second consumer
 needs that, add a factory next to the variable rather than reaching around it, and reset the
-variable in tests.
+variable in tests. The sandbox host is stricter: `setSandboxHost` takes one host per process, and a
+second, different one throws rather than replace the first (the same object again is a no-op).
+`resetSandboxHost` is the test seam and nothing else calls it.
 
 ## Licensing
 

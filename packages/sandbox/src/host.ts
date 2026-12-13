@@ -19,7 +19,9 @@
  *
  * Nothing here has a default that stands in for the host: a sandboxed launch, the shell's home,
  * the shell's environment and a proxy's socket directory all throw until a host is set. One host
- * per process, like the logger (see "Process-wide state" in docs/DEVELOPMENT.md).
+ * per process, like the logger (see "Process-wide state" in docs/DEVELOPMENT.md), and unlike
+ * the logger it cannot be replaced: a second, different host throws, so a module that installs
+ * its own cannot swap out the first one's credential lists.
  *
  * What the host passes only ever adds to the sandbox. The generic credential cover (the files
  * `CREDENTIAL_POINTER_VARS` point at, the well-known credential files in the workspaces, the
@@ -145,8 +147,19 @@ function names(list: unknown, field: string): readonly string[] {
   return Object.freeze([...list]);
 }
 
-/** Install the host's part of the sandbox. Call once at start-up, before any sandboxed command. */
+/**
+ * Install the host's part of the sandbox. Call once at start-up, before any sandboxed command.
+ * Setting the same host object again does nothing (a module that installs it may be reached
+ * twice); setting a different one throws and keeps the first, since a host that could be
+ * replaced could be replaced with one that hides less. An equal copy is a different host.
+ */
 export function setSandboxHost(host: SandboxHost): void {
+  if (installed !== undefined) {
+    if (host === installed) return;
+    throw new Error(
+      "the sandbox already has a host: setSandboxHost may be called once per process",
+    );
+  }
   // a caller the types did not hold may have left it out: refused below, never defaulted
   const given: Partial<HostCredentialEnv> = host.credentialEnv ?? {};
   const credentials: HostCredentialEnv = Object.freeze({

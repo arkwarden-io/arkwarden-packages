@@ -27,9 +27,40 @@ describe("the sandbox host", () => {
     expect(() => getSandboxHost()).toThrow("the sandbox has no host");
   });
 
-  it("is replaced by the next one set", () => {
+  it("refuses a second, different host, and keeps the first one and its credentials", () => {
+    const first = { ...base, credentialEnv: { names: ["FIRST_NAME"], pointers: ["FIRST_FILE"] } };
+    setSandboxHost(first);
+    // an equal copy is a different host: what it is now says nothing about what it will be
+    for (const next of [{ ...base, label: "other" }, { ...first }]) {
+      expect(() => setSandboxHost(next)).toThrow(
+        "the sandbox already has a host: setSandboxHost may be called once per process",
+      );
+    }
+    expect(getSandboxHost()).toBe(first);
+    expect(hostCredentialEnv()).toEqual({ names: ["FIRST_NAME"], pointers: ["FIRST_FILE"] });
+  });
+
+  it("takes the same host again as a no-op, its credentials as first copied", () => {
+    const names = ["MY_TOOL_CLIENT_ID"];
+    const host = { ...base, credentialEnv: { names, pointers: [] } };
+    setSandboxHost(host);
+    names.push("ADDED_LATER");
+    expect(() => setSandboxHost(host)).not.toThrow();
+    expect(getSandboxHost()).toBe(host);
+    expect(hostCredentialEnv().names).toEqual(["MY_TOOL_CLIENT_ID"]);
+  });
+
+  it("refuses a second host before it reads the new one's lists", () => {
+    setSandboxHost(base);
+    expect(() =>
+      setSandboxHost({ ...base, credentialEnv: undefined } as unknown as SandboxHost),
+    ).toThrow("the sandbox already has a host");
+  });
+
+  it("may be set again after resetSandboxHost, the seam tests use", () => {
     const next = { ...base, label: "other" };
     setSandboxHost(base);
+    resetSandboxHost();
     setSandboxHost(next);
     expect(getSandboxHost()).toBe(next);
   });
@@ -90,6 +121,7 @@ describe("requireHostTempDir", () => {
   it("throws a generic error when the host has none, an empty string included", () => {
     setSandboxHost(base);
     expect(() => requireHostTempDir()).toThrow("the sandbox host has no temp dir for this run");
+    resetSandboxHost();
     setSandboxHost({ ...base, tempDir: () => "" });
     expect(() => requireHostTempDir()).toThrow("the sandbox host has no temp dir for this run");
   });
@@ -101,6 +133,7 @@ describe("requireHostTempDir", () => {
       requireTempDir: () => "/tmp/required",
     });
     expect(requireHostTempDir()).toBe("/tmp/required");
+    resetSandboxHost();
     setSandboxHost({
       ...base,
       tempDir: () => "/tmp/ignored",
