@@ -40,7 +40,7 @@ import { ancestorsOf, SEAL_FAILED_STATUS, shSingleQuote, within } from "./seal.t
 
 /**
  * Environment variables that hold the path of a credential file or directory. A host adds the
- * ones its own tools read (`credentialCover`).
+ * ones its own tools read (`SandboxHost.credentialEnv.pointers`); it cannot take one away.
  */
 export const CREDENTIAL_POINTER_VARS: readonly string[] = [
   // Google: the file `google-github-actions/auth` writes, and gcloud's own overrides
@@ -244,8 +244,9 @@ export interface CredentialCover {
 /**
  * The credential cover of a sandbox whose host adds `hostPointers`: the variables its own tools
  * read a credential file's path from, which no generic list can know. They are read and hidden
- * like `CREDENTIAL_POINTER_VARS`, after them. Required, so a host cannot leave them out by
- * omission; the list is copied, so a later change to the caller's array changes nothing.
+ * like `CREDENTIAL_POINTER_VARS`, after them, never in place of them. The runner and `shellEnv`
+ * build it from the installed host's `credentialEnv.pointers`, so a host does not call it; the
+ * list is copied, so a later change to the caller's array changes nothing.
  */
 export function credentialCover(hostPointers: readonly string[]): CredentialCover {
   const pointers = [...CREDENTIAL_POINTER_VARS, ...hostPointers];

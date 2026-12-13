@@ -1,6 +1,7 @@
 import { setEnvAllowlist } from "@arkwarden/core/secrets";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { createShellEnv, isPublishCredentialName } from "./shellEnv.ts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { type HostCredentialEnv, resetSandboxHost, setSandboxHost } from "./host.ts";
+import { isPublishCredentialName, shellEnv } from "./shellEnv.ts";
 
 /** a host's own credential variables, as a model provider's federation would have them */
 const HOST_NAMES = [
@@ -14,11 +15,19 @@ const HOST_NAMES = [
 /** a credential document under a name the shared secret patterns do not recognise */
 const HOST_DOCUMENT = "TEST_HOST_SERVICE_ACCOUNT_JSON";
 
-/** the environment as a host binds it: its names, a document, and its token file */
-const shellEnv = createShellEnv({
+/** the credentials as a host names them: its names, a document, and its token file */
+const HOST: HostCredentialEnv = {
   names: [...HOST_NAMES, HOST_DOCUMENT],
   pointers: ["TEST_HOST_IDENTITY_TOKEN_FILE"],
-});
+};
+
+/** install a host whose own credential variables are `credentialEnv`, in place of any other */
+function installHost(credentialEnv: HostCredentialEnv): void {
+  resetSandboxHost();
+  setSandboxHost({ label: "test-host", tempDir: () => undefined, credentialEnv });
+}
+
+beforeEach(() => installHost(HOST));
 
 /** every GitHub and registry credential the shell must never see */
 const CREDENTIALS = [
@@ -47,6 +56,7 @@ const CREDENTIALS = [
 ];
 
 afterEach(() => {
+  resetSandboxHost();
   vi.unstubAllEnvs();
   setEnvAllowlist("");
 });
@@ -154,7 +164,7 @@ describe("shellEnv credential documents", () => {
   });
 });
 
-describe("createShellEnv", () => {
+describe("shellEnv, given the host's credential variables", () => {
   const FEDERATION = HOST_NAMES;
 
   function stubHostVars(names: readonly string[]): void {
@@ -164,29 +174,51 @@ describe("createShellEnv", () => {
     setEnvAllowlist(names.join("\n"));
   }
 
+  it("throws until a host is set: no environment is made without the host's names", () => {
+    resetSandboxHost();
+    expect(() => shellEnv("restricted")).toThrow("the sandbox has no host");
+    expect(() => shellEnv("inherit")).toThrow("the sandbox has no host");
+  });
+
   it("drops the host's names and pointers in both modes, whatever their case, allow-listed or not", () => {
     stubHostVars(["MY_AGENT_RULE", "MY_AGENT_TOKEN_PATH"]);
-    const env = createShellEnv({ names: ["my_agent_rule"], pointers: ["My_Agent_Token_Path"] });
+    installHost({ names: ["my_agent_rule"], pointers: ["My_Agent_Token_Path"] });
     for (const mode of ["restricted", "inherit"] as const) {
-      const got = env(mode);
+      const got = shellEnv(mode);
       expect(got, mode).not.toHaveProperty("MY_AGENT_RULE");
       expect(got, mode).not.toHaveProperty("MY_AGENT_TOKEN_PATH");
       expect(JSON.stringify(got)).not.toContain("canary-host-value");
       expect(got.PATH).toBe("/usr/bin");
     }
-    expect(env("inherit").TF_IN_AUTOMATION).toBe("1");
+    expect(shellEnv("inherit").TF_IN_AUTOMATION).toBe("1");
   });
 
   it("keeps what the host does not name: an empty host still drops every generic credential", () => {
     stubAll();
     stubHostVars(["MY_AGENT_RULE"]);
-    setEnvAllowlist([...CREDENTIALS, "MY_AGENT_RULE", "AWS_SHARED_CREDENTIALS_FILE"].join("\n"));
+    setEnvAllowlist(
+      [
+        ...CREDENTIALS,
+        "MY_AGENT_RULE",
+        "AWS_SHARED_CREDENTIALS_FILE",
+        "TF_CLI_CONFIG_FILE",
+        "ARM_OIDC_TOKEN_FILE_PATH",
+      ].join("\n"),
+    );
     vi.stubEnv("AWS_SHARED_CREDENTIALS_FILE", "/work/creds");
-    const env = createShellEnv({ names: [], pointers: [] });
+    vi.stubEnv("TF_CLI_CONFIG_FILE", "/work/terraformrc");
+    vi.stubEnv("ARM_OIDC_TOKEN_FILE_PATH", "/work/oidc-token");
+    installHost({ names: [], pointers: [] });
     for (const mode of ["restricted", "inherit"] as const) {
-      const got = env(mode);
+      const got = shellEnv(mode);
       for (const name of CREDENTIALS) expect(got, `${mode} ${name}`).not.toHaveProperty(name);
-      expect(got, mode).not.toHaveProperty("AWS_SHARED_CREDENTIALS_FILE");
+      for (const pointer of [
+        "AWS_SHARED_CREDENTIALS_FILE",
+        "TF_CLI_CONFIG_FILE",
+        "ARM_OIDC_TOKEN_FILE_PATH",
+      ]) {
+        expect(got, `${mode} ${pointer}`).not.toHaveProperty(pointer);
+      }
       // a variable only the host knows is a credential is the host's to name
       expect(got.MY_AGENT_RULE, mode).toBe("canary-host-value");
     }
@@ -194,36 +226,35 @@ describe("createShellEnv", () => {
 
   it("drops a host pointer that is not in `names`, and a name that is not a pointer", () => {
     stubHostVars(["ONLY_A_NAME", "ONLY_A_POINTER"]);
-    const env = createShellEnv({ names: ["ONLY_A_NAME"], pointers: ["ONLY_A_POINTER"] });
-    expect(env("inherit")).not.toHaveProperty("ONLY_A_NAME");
-    expect(env("inherit")).not.toHaveProperty("ONLY_A_POINTER");
+    installHost({ names: ["ONLY_A_NAME"], pointers: ["ONLY_A_POINTER"] });
+    expect(shellEnv("inherit")).not.toHaveProperty("ONLY_A_NAME");
+    expect(shellEnv("inherit")).not.toHaveProperty("ONLY_A_POINTER");
   });
 
-  it("takes the host's lists as they were when it was made", () => {
+  it("takes the host's lists as they were when the host was set", () => {
     stubHostVars(["MY_AGENT_RULE", "MY_AGENT_TOKEN_PATH"]);
     const names = ["MY_AGENT_RULE"];
     const pointers = ["MY_AGENT_TOKEN_PATH"];
-    const env = createShellEnv({ names, pointers });
+    installHost({ names, pointers });
     names.length = 0;
     pointers.length = 0;
-    expect(env("inherit")).not.toHaveProperty("MY_AGENT_RULE");
-    expect(env("inherit")).not.toHaveProperty("MY_AGENT_TOKEN_PATH");
+    expect(shellEnv("inherit")).not.toHaveProperty("MY_AGENT_RULE");
+    expect(shellEnv("inherit")).not.toHaveProperty("MY_AGENT_TOKEN_PATH");
   });
 
   it("is what a host binds: its shellEnv drops exactly the federation variables on top", () => {
     stubAll();
     stubHostVars(FEDERATION);
     setEnvAllowlist([...CREDENTIALS, ...FEDERATION].join("\n"));
-    const bound = createShellEnv({
-      names: [...FEDERATION, HOST_DOCUMENT],
-      pointers: ["TEST_HOST_IDENTITY_TOKEN_FILE"],
-    });
-    const bare = createShellEnv({ names: [], pointers: [] });
-    for (const mode of ["restricted", "inherit"] as const) {
-      expect(shellEnv(mode), mode).toEqual(bound(mode));
-      const dropped = Object.keys(bare(mode)).filter((name) => !(name in shellEnv(mode)));
+    const modes = ["restricted", "inherit"] as const;
+    installHost({ names: [], pointers: [] });
+    const bare = modes.map((mode) => shellEnv(mode));
+    installHost(HOST);
+    modes.forEach((mode, at) => {
+      const bound = shellEnv(mode);
+      const dropped = Object.keys(bare[at] ?? {}).filter((name) => !(name in bound));
       expect(dropped.sort(), mode).toEqual([...FEDERATION].sort());
-    }
+    });
   });
 });
 

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
   getSandboxHost,
+  hostCredentialEnv,
   requireHostTempDir,
   resetSandboxHost,
   type SandboxHost,
@@ -10,7 +11,7 @@ import {
 const base: SandboxHost = {
   label: "test-host",
   tempDir: () => undefined,
-  credentialHideCommands: () => "",
+  credentialEnv: { names: [], pointers: [] },
 };
 
 afterEach(() => resetSandboxHost());
@@ -31,6 +32,48 @@ describe("the sandbox host", () => {
     setSandboxHost(base);
     setSandboxHost(next);
     expect(getSandboxHost()).toBe(next);
+  });
+});
+
+describe("the host's credential variables", () => {
+  it("throw without a host", () => {
+    expect(() => hostCredentialEnv()).toThrow("the sandbox has no host");
+  });
+
+  it("are the host's lists, copied when it is set, so a later change to them changes nothing", () => {
+    const names = ["MY_TOOL_CLIENT_ID"];
+    const pointers = ["MY_TOOL_TOKEN_FILE"];
+    setSandboxHost({ ...base, credentialEnv: { names, pointers } });
+    names.push("ADDED");
+    pointers.length = 0;
+    expect(hostCredentialEnv()).toEqual({
+      names: ["MY_TOOL_CLIENT_ID"],
+      pointers: ["MY_TOOL_TOKEN_FILE"],
+    });
+    expect(Object.isFrozen(hostCredentialEnv())).toBe(true);
+    expect(Object.isFrozen(hostCredentialEnv().names)).toBe(true);
+    expect(Object.isFrozen(hostCredentialEnv().pointers)).toBe(true);
+  });
+
+  it("are refused, and no host set, when either is not a list of names", () => {
+    const bad: unknown[] = [
+      undefined,
+      {},
+      { names: [] },
+      { pointers: [] },
+      { names: "A", pointers: [] },
+      { names: [], pointers: [1] },
+      { names: [null], pointers: [] },
+    ];
+    for (const credentialEnv of bad) {
+      expect(
+        () => setSandboxHost({ ...base, credentialEnv } as unknown as SandboxHost),
+        JSON.stringify(credentialEnv),
+      ).toThrow(
+        /^the sandbox host's credentialEnv\.(names|pointers) is not a list of variable names$/,
+      );
+      expect(() => getSandboxHost()).toThrow("the sandbox has no host");
+    }
   });
 });
 

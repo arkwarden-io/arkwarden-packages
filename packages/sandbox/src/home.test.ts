@@ -17,7 +17,11 @@ afterEach(() => {
 });
 
 function install(tempDir: string | undefined): void {
-  setSandboxHost({ label: "test-host", tempDir: () => tempDir, credentialHideCommands: () => "" });
+  setSandboxHost({
+    label: "test-host",
+    tempDir: () => tempDir,
+    credentialEnv: { names: [], pointers: [] },
+  });
 }
 
 describe("shellHomeEnv", () => {

@@ -36,11 +36,10 @@ const OPT_OUT_HINT =
 async function load() {
   vi.resetModules();
   const { setSandboxHost } = await import("./host.ts");
-  const { credentialCover } = await import("./workspaceCredentials.ts");
   setSandboxHost({
     label: "test-host",
     tempDir: () => process.env.TEST_HOST_TEMP_DIR || undefined,
-    credentialHideCommands: credentialCover([]).credentialHideCommands,
+    credentialEnv: { names: [], pointers: [] },
     networkOptOutHint: OPT_OUT_HINT,
   });
   const network = await import("./network.ts");

@@ -1,4 +1,5 @@
 import { resolveEnv } from "@arkwarden/core/secrets";
+import { hostCredentialEnv } from "./host.ts";
 import { credentialCover } from "./workspaceCredentials.ts";
 
 /**
@@ -19,9 +20,9 @@ import { credentialCover } from "./workspaceCredentials.ts";
  * helper), which the sandbox's mounts and the file-tool denies are for. The variables that
  * point at such a file (`GOOGLE_APPLICATION_CREDENTIALS`, `AWS_SHARED_CREDENTIALS_FILE`, ...)
  * are dropped here too, and the files themselves are hidden (`workspaceCredentials.ts`).
- * The variables the host's own tools authenticate with go the same way (`HostCredentialEnv`),
- * and so do the host's own names for a CI token or a credential document: the generic list
- * holds only the names a CI host or registry defines.
+ * The variables the host's own tools authenticate with go the same way (the installed host's
+ * `credentialEnv`, see `host.ts`), and so do the host's own names for a CI token or a
+ * credential document: the generic list holds only the names a CI host or registry defines.
  */
 const PUBLISH_CREDENTIAL_NAME = new RegExp(
   `^(?:${[
@@ -62,38 +63,22 @@ export function isPublishCredentialName(name: string): boolean {
 }
 
 /**
- * The credential variables a host adds to the sandbox's own lists: the ones its tools read,
- * which no generic list can know (a model provider's federation ids, the path of the token
- * file it exchanges, a credential document under a name the shared secret patterns do not
- * recognise, such as a `*_JSON` service-account key). Both are matched whole and
- * case-insensitively.
+ * The env for the sandboxed shell and everything run in its sandbox: `resolveEnv(mode)` minus
+ * every GitHub and registry credential, every credential pointer (the generic ones and the
+ * installed host's), and the host's own credential names. Read from the host set with
+ * `setSandboxHost` at each call, so it is the same list the runner's credential cover is made
+ * from; throws until a host is set, so no environment is made without the host's names.
  */
-export interface HostCredentialEnv {
-  /** Variables dropped from every sandboxed environment. */
-  readonly names: readonly string[];
-  /**
-   * Variables whose value is the path of a credential file or directory: dropped too, and
-   * what they point at is hidden from the sandbox (`credentialCover`).
-   */
-  readonly pointers: readonly string[];
-}
-
-/**
- * The env for the sandboxed shell, given the host's own credential variables: `resolveEnv`
- * minus every GitHub and registry credential, every credential pointer, and `host`'s. `host` is required, so no environment is made without them; its lists are copied.
- */
-export function createShellEnv(
-  host: HostCredentialEnv,
-): (mode: "inherit" | "restricted") => Record<string, string | undefined> {
+export function shellEnv(mode: "inherit" | "restricted"): Record<string, string | undefined> {
+  const host = hostCredentialEnv();
   const { isCredentialPointerName } = credentialCover(host.pointers);
   const hostNames = new Set(host.names.map((name) => name.toUpperCase()));
-  return (mode) =>
-    Object.fromEntries(
-      Object.entries(resolveEnv(mode)).filter(
-        ([name]) =>
-          !isPublishCredentialName(name) &&
-          !isCredentialPointerName(name) &&
-          !hostNames.has(name.toUpperCase()),
-      ),
-    );
+  return Object.fromEntries(
+    Object.entries(resolveEnv(mode)).filter(
+      ([name]) =>
+        !isPublishCredentialName(name) &&
+        !isCredentialPointerName(name) &&
+        !hostNames.has(name.toUpperCase()),
+    ),
+  );
 }

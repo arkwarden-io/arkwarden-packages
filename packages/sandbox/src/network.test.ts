@@ -103,7 +103,7 @@ describe("the shell's network, as the host words it", () => {
     setSandboxHost({
       label: "test-host",
       tempDir: () => undefined,
-      credentialHideCommands: () => "",
+      credentialEnv: { names: [], pointers: [] },
       ...host,
     });
   }

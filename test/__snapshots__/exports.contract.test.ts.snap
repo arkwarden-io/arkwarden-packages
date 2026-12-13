@@ -405,6 +405,7 @@ exports[`published export surface > @arkwarden/sandbox/home 1`] = `
 exports[`published export surface > @arkwarden/sandbox/host 1`] = `
 [
   "getSandboxHost",
+  "hostCredentialEnv",
   "requireHostTempDir",
   "resetSandboxHost",
   "setSandboxHost",
@@ -519,8 +520,8 @@ exports[`published export surface > @arkwarden/sandbox/shell 1`] = `
 
 exports[`published export surface > @arkwarden/sandbox/shellEnv 1`] = `
 [
-  "createShellEnv",
   "isPublishCredentialName",
+  "shellEnv",
 ]
 `;
 

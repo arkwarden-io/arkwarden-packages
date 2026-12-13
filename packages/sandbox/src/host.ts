@@ -9,31 +9,52 @@
  *
  * ```ts
  * import { setSandboxHost } from "@arkwarden/sandbox/host";
- * import { credentialCover } from "@arkwarden/sandbox/workspaceCredentials";
  *
- * const cover = credentialCover(["MY_TOOL_TOKEN_FILE"]);
  * setSandboxHost({
  *   label: "my-product",
  *   tempDir: () => process.env.MY_PRODUCT_TEMP_DIR || undefined,
- *   credentialHideCommands: cover.credentialHideCommands,
+ *   credentialEnv: { names: ["MY_TOOL_CLIENT_ID"], pointers: ["MY_TOOL_TOKEN_FILE"] },
  * });
  * ```
  *
- * Nothing here has a default that stands in for the host: a sandboxed launch, the shell's home
- * and a proxy's socket directory all throw until a host is set, so a host that forgot cannot get
- * a sandbox without its own credential cover. One host per process, like the logger (see
- * "Process-wide state" in docs/DEVELOPMENT.md).
+ * Nothing here has a default that stands in for the host: a sandboxed launch, the shell's home,
+ * the shell's environment and a proxy's socket directory all throw until a host is set. One host
+ * per process, like the logger (see "Process-wide state" in docs/DEVELOPMENT.md).
+ *
+ * What the host passes only ever adds to the sandbox. The generic credential cover (the files
+ * `CREDENTIAL_POINTER_VARS` point at, the well-known credential files in the workspaces, the
+ * home's credential directories) is applied by the runner itself on every launch; the host
+ * names the variables its own tools read on top (`credentialEnv`), once, and both the shell's
+ * environment (`shellEnv`) and the cover are derived from that one list.
  *
  * The parameters that replace what used to be product constants are the fields of
  * {@link SandboxHost}: `label` (the product's name in a message), `tempDir` / `requireTempDir`
  * (the run's own temp dir, which the product used to read from its own environment variable),
  * `dataDirs` (the product's own secret store on disk), `sealedPaths` and `hiddenPaths` (the
- * agent harness's assets and private directories), `credentialHideCommands` (the product's
- * credential pointers), `homeCredentialPaths` (the credential files its tools keep in the
+ * agent harness's assets and private directories), `credentialEnv` (the product's credential
+ * variables and pointers), `homeCredentialPaths` (the credential files its tools keep in the
  * runner's home) and the message hooks of the shell's network.
  */
 import type { RefusalReason } from "./egressProxy.ts";
 import type { HomeCredentialPaths } from "./seal.ts";
+
+/**
+ * The credential variables a host adds to the sandbox's own lists: the ones its tools read,
+ * which no generic list can know (a model provider's federation ids, the path of the token
+ * file it exchanges, a credential document under a name the shared secret patterns do not
+ * recognise, such as a `*_JSON` service-account key). Both are matched whole and
+ * case-insensitively, and both only add: the generic lists always apply.
+ */
+export interface HostCredentialEnv {
+  /** Variables dropped from every sandboxed environment. */
+  readonly names: readonly string[];
+  /**
+   * Variables whose value is the path of a credential file or directory: dropped too, and
+   * what they point at is hidden from every sandboxed command (`credentialCover`), after the
+   * generic `CREDENTIAL_POINTER_VARS`. Not repeated in `names`.
+   */
+  readonly pointers: readonly string[];
+}
 
 export interface SandboxHost {
   /**
@@ -76,15 +97,12 @@ export interface SandboxHost {
    */
   hiddenPaths?(tempDir: string): readonly string[];
   /**
-   * The commands that hide every credential file from a sandboxed command: the
-   * `credentialHideCommands` of `credentialCover(hostPointers)` (`workspaceCredentials.ts`), with
-   * the variables the host's own tools read a credential file's path from. Required.
+   * The credential variables the host's own tools read (see {@link HostCredentialEnv}).
+   * Required, so a host cannot leave them out by omission; `{ names: [], pointers: [] }` is a
+   * host with none. They are copied when the host is set, so a later change to the arrays
+   * changes nothing.
    */
-  credentialHideCommands(
-    env: NodeJS.ProcessEnv,
-    workspaces: readonly string[],
-    mount: string,
-  ): string;
+  readonly credentialEnv: HostCredentialEnv;
   /**
    * The credential directories and files the host's own tools keep under the runner's real
    * home, as paths relative to it (a tool's credential directory, its config file with a token
@@ -116,10 +134,27 @@ export interface SandboxHost {
 }
 
 let installed: SandboxHost | undefined;
+/** The installed host's `credentialEnv`, as it was when the host was set. */
+let installedCredentials: HostCredentialEnv | undefined;
+
+/** `list` copied and frozen, or a throw naming `field` when it is not a list of names. */
+function names(list: unknown, field: string): readonly string[] {
+  if (!Array.isArray(list) || !list.every((name) => typeof name === "string")) {
+    throw new Error(`the sandbox host's credentialEnv.${field} is not a list of variable names`);
+  }
+  return Object.freeze([...list]);
+}
 
 /** Install the host's part of the sandbox. Call once at start-up, before any sandboxed command. */
 export function setSandboxHost(host: SandboxHost): void {
+  // a caller the types did not hold may have left it out: refused below, never defaulted
+  const given: Partial<HostCredentialEnv> = host.credentialEnv ?? {};
+  const credentials: HostCredentialEnv = Object.freeze({
+    names: names(given.names, "names"),
+    pointers: names(given.pointers, "pointers"),
+  });
   installed = host;
+  installedCredentials = credentials;
 }
 
 /** The installed host; throws when there is none, so nothing is sandboxed without it. */
@@ -141,7 +176,20 @@ export function requireHostTempDir(): string {
   return dir;
 }
 
-/** Test seam: forget the installed host. */
+/**
+ * The installed host's credential variables, as they were when it was set; throws when there is
+ * no host. The one list both the shell's environment and the credential cover are made from.
+ */
+export function hostCredentialEnv(): HostCredentialEnv {
+  getSandboxHost();
+  return installedCredentials as HostCredentialEnv;
+}
+
+/**
+ * Forget the installed host, so the next `setSandboxHost` may set another. For tests only: a
+ * host calls `setSandboxHost` once and never this.
+ */
 export function resetSandboxHost(): void {
   installed = undefined;
+  installedCredentials = undefined;
 }

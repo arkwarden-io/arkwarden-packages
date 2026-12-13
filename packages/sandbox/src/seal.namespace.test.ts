@@ -19,9 +19,7 @@ import {
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createShellEnv } from "./shellEnv.ts";
 import { findTrustedBinary } from "./trustedBinary.ts";
-import { credentialCover } from "./workspaceCredentials.ts";
 
 /** can this machine start the real sandbox: `sudo -n unshare` with the privilege drop? */
 function realSandboxAvailable(): boolean {
@@ -94,7 +92,7 @@ async function runInSandbox(command: string, cwd: string): Promise<string> {
     label: "test-host",
     tempDir: () => process.env.TEST_HOST_TEMP_DIR || undefined,
     sealedPaths: () => [policy],
-    credentialHideCommands: credentialCover([]).credentialHideCommands,
+    credentialEnv: { names: [], pointers: [] },
   });
   const network = await import("./network.ts");
   network.configureShellNetwork({ mode: "open", hosts: [] });
@@ -102,7 +100,7 @@ async function runInSandbox(command: string, cwd: string): Promise<string> {
   expect(shell.getSandboxMethod()).not.toBe("none");
   const result = await shell.runSandboxed({
     command,
-    env: createShellEnv({ names: [], pointers: [] })("restricted"),
+    env: (await import("./shellEnv.ts")).shellEnv("restricted"),
     cwd,
     timeout: 30_000,
   });

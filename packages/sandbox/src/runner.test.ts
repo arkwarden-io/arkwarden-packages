@@ -102,7 +102,6 @@ let bareHost = false;
 async function loadShell(): Promise<ShellModule> {
   vi.resetModules();
   const { setSandboxHost } = await import("./host.ts");
-  const { credentialCover } = await import("./workspaceCredentials.ts");
   setSandboxHost({
     label: "test-host",
     tempDir: () => process.env.TEST_HOST_TEMP_DIR || undefined,
@@ -118,7 +117,7 @@ async function loadShell(): Promise<ShellModule> {
           sealedPaths: hostAssets,
           hiddenPaths: hostPrivateDirs,
         }),
-    credentialHideCommands: credentialCover(HOST_CREDENTIALS.pointers).credentialHideCommands,
+    credentialEnv: HOST_CREDENTIALS,
     ...hostOverrides,
   });
   const network = await import("./network.ts");
@@ -140,9 +139,7 @@ async function runCommand(
     mode?: "restricted" | "enabled";
   },
 ): Promise<import("./runner.ts").SandboxedRun> {
-  const env = shell.createShellEnv(HOST_CREDENTIALS)(
-    params.mode === "enabled" ? "inherit" : "restricted",
-  );
+  const env = shell.shellEnv(params.mode === "enabled" ? "inherit" : "restricted");
   return shell.runSandboxed({
     command: params.command,
     env,
@@ -155,7 +152,7 @@ async function runCommand(
 function startCommand(shell: ShellModule, command: string) {
   return shell.startBackground({
     command,
-    env: shell.createShellEnv(HOST_CREDENTIALS)("restricted"),
+    env: shell.shellEnv("restricted"),
     cwd: shell.resolveShellWorkingDirectory(undefined),
   });
 }
@@ -837,6 +834,26 @@ describe("sandbox command construction", () => {
 
     expect(script).toContain(`'/usr/bin/mount' --bind /dev/null '${token}'`);
     expect(script.indexOf(`--bind /dev/null '${token}'`)).toBeLessThan(script.indexOf(" ls"));
+  });
+
+  it("hides the generic credential files for a host that names no credential of its own", async () => {
+    vi.stubEnv("CI", "true");
+    const creds = join(tempDir, "gha-creds-abc.json");
+    const npmrc = join(tempDir, "npmrc");
+    const terraformrc = join(tempDir, "terraformrc");
+    const token = join(tempDir, "identity-token");
+    for (const file of [creds, npmrc, terraformrc, token]) writeFileSync(file, "x");
+    vi.stubEnv("NPM_CONFIG_USERCONFIG", npmrc);
+    vi.stubEnv("TF_CLI_CONFIG_FILE", terraformrc);
+    vi.stubEnv("TEST_HOST_IDENTITY_TOKEN_FILE", token);
+    hostOverrides = { credentialEnv: { names: [], pointers: [] } };
+    const script = await sandboxScript();
+
+    for (const file of [creds, npmrc, terraformrc]) {
+      expect(script).toContain(`'/usr/bin/mount' --bind /dev/null '${file}'`);
+    }
+    // a pointer only this host's tools read is the host's to name
+    expect(script).not.toContain(`'${token}'`);
   });
 
   it("hides the credential files the host names under the runner's home, as it hides its own", async () => {

@@ -81,11 +81,10 @@ type ShellModule = typeof import("./runner.ts") & typeof import("./shellEnv.ts")
 async function loadShell(): Promise<ShellModule> {
   vi.resetModules();
   const { setSandboxHost } = await import("./host.ts");
-  const { credentialCover } = await import("./workspaceCredentials.ts");
   setSandboxHost({
     label: "test-host",
     tempDir: () => process.env.TEST_HOST_TEMP_DIR || undefined,
-    credentialHideCommands: credentialCover([]).credentialHideCommands,
+    credentialEnv: { names: [], pointers: [] },
   });
   const network = await import("./network.ts");
   network.configureShellNetwork({ mode: "open", hosts: [] });
@@ -98,7 +97,7 @@ async function runLs(shell: ShellModule): Promise<void> {
   cp.spawn.mockReturnValue(proc);
   const result = shell.runSandboxed({
     command: "ls",
-    env: shell.createShellEnv({ names: [], pointers: [] })("restricted"),
+    env: shell.shellEnv("restricted"),
     cwd: shell.resolveShellWorkingDirectory(undefined),
     timeout: shell.resolveShellTimeout(undefined),
   });

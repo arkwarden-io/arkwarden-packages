@@ -15,8 +15,9 @@
  * error), `tempDir` / `requireTempDir` (the run's temp dir, which held the product's own
  * environment variable), `dataDirs` (the product's on-disk secret store, covered with a tmpfs),
  * `sealedPaths` and `hiddenPaths` (the agent harness's files and private directories),
- * `credentialHideCommands` (the product's credential pointers) and `networkOptOutHint` (how
- * a product's users opt out of the allow-list, added to the refusal).
+ * `credentialEnv` (the product's credential pointers, hidden on top of the generic ones, which
+ * the runner always hides itself) and `networkOptOutHint` (how a product's users opt out of
+ * the allow-list, added to the refusal).
  */
 import { type ChildProcess, type StdioOptions, spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -37,7 +38,7 @@ import { errorMessage } from "@arkwarden/core/errors";
 import { log } from "@arkwarden/core/logger";
 import { packageManagerBinDir } from "@arkwarden/core/packageManager";
 import { privateHomeDirs, privateHomeEnv, shellHomeEnv } from "./home.ts";
-import { getSandboxHost, requireHostTempDir } from "./host.ts";
+import { getSandboxHost, hostCredentialEnv, requireHostTempDir } from "./host.ts";
 import {
   announceOpenShellNetwork,
   egressBoundIdentity,
@@ -68,6 +69,7 @@ import {
   writeToolOutputFile,
 } from "./seal.ts";
 import { TRUSTED_PATH, trustedBinary } from "./trustedBinary.ts";
+import { credentialCover } from "./workspaceCredentials.ts";
 
 /**
  * Is this a CI run (GitHub Actions, Azure Pipelines, GitLab CI, or any runner that sets
@@ -526,8 +528,13 @@ function buildFsMounts(repoDir: string, bins: { mount: string }): string {
     tempDir ? hideCommands(host.hiddenPaths?.(tempDir) ?? [], bins.mount) : "",
     // after the seals, so the read-only mounts below the home survive in its copy
     homeSealCommands(process.env.HOME, workspaces, bins.mount, host.homeCredentialPaths),
-    // after the home, so the covers sit on top of its mounts (workspaceCredentials.ts)
-    host.credentialHideCommands(process.env, workspaces, bins.mount),
+    // after the home, so the covers sit on top of its mounts (workspaceCredentials.ts): the
+    // generic cover always, with the host's own pointers added to it, never in place of it
+    credentialCover(hostCredentialEnv().pointers).credentialHideCommands(
+      process.env,
+      workspaces,
+      bins.mount,
+    ),
   ]
     .filter(Boolean)
     .join(" ");
