@@ -428,9 +428,13 @@ export const providers = {
         displayName: "MiniMax M2.5",
         resolve: "opencode/minimax-m2.5",
       },
+      // Zen stopped serving gpt-5-nano (December 2026). Its only successor,
+      // gpt-5.4-nano, costs more than GPT-6 Luna and OpenAI's own listing
+      // deprecates it, so a stored pin folds forward to Luna like gpt-mini.
       "gpt-5-nano": {
         displayName: "GPT Nano",
         resolve: "opencode/gpt-5-nano",
+        fallback: "opencode/gpt-luna",
       },
       "mimo-v2-pro-free": {
         displayName: "MiMo V2 Pro",
