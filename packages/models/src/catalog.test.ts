@@ -151,6 +151,11 @@ describe("resolveCliModel", () => {
     expect(resolveCliModel("openrouter/gpt-mini")).toBe("openrouter/openai/gpt-6-luna");
   });
 
+  // Zen stopped serving gpt-5-nano; a stored pin keeps resolving, onto Luna.
+  it("folds Zen's retired gpt-5-nano forward onto Luna", () => {
+    expect(resolveCliModel("opencode/gpt-5-nano")).toBe("opencode/gpt-6-luna");
+  });
+
   it("keeps Zen's Opus on the Sonnet fallback until a run completes through it", () => {
     expect(resolveCliModel("opencode/claude-opus")).toBe("opencode/claude-sonnet-5-5");
   });
@@ -200,8 +205,8 @@ describe("fallback kinds", () => {
 
   // Every redirect that is left is a decision, and this list is where it is recorded: a
   // renamed tier (gpt, gpt-mini, gpt-5.4 fold onto Sol / Luna), OpenAI's o3 and Moonshot's
-  // K2 (each retired by the vendor's own listing), OpenRouter's o4-mini, the two free Zen
-  // models, and Zen's Opus with its review date. A new entry, or a model
+  // K2 (each retired by the vendor's own listing), OpenRouter's o4-mini, Zen's gpt-5-nano
+  // (Zen stopped serving it), the two free Zen models, and Zen's Opus with its review date. A new entry, or a model
   // whose vendor retired it and that stays in the catalogue, has to be argued here.
   it("keeps only the redirects that were decided", () => {
     const redirected = modelAliases
@@ -216,6 +221,7 @@ describe("fallback kinds", () => {
       "openai/o3",
       "opencode/claude-opus",
       "opencode/gpt",
+      "opencode/gpt-5-nano",
       "opencode/gpt-5.4",
       "opencode/gpt-mini",
       "opencode/mimo-v2-pro-free",
