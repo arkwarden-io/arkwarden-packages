@@ -37,6 +37,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { errorMessage } from "@arkwarden/core/errors";
 import { log } from "@arkwarden/core/logger";
 import { packageManagerBinDir } from "@arkwarden/core/packageManager";
+import { isolatedGitEnv } from "./gitExec.ts";
 import { privateHomeDirs, privateHomeEnv, shellHomeEnv } from "./home.ts";
 import { getSandboxHost, hostCredentialEnv, requireHostTempDir } from "./host.ts";
 import {
@@ -83,20 +84,6 @@ export function isCiRun(): boolean {
     process.env.GITLAB_CI === "true"
   );
 }
-
-/**
- * The environment of the host's own `git rev-parse`, run outside the sandbox to find the
- * repository: no global or system config, no `-c` parameters from the environment, and every
- * directory safe (the checkout may belong to another user).
- */
-const SAFE_GIT_ENV: Readonly<Record<string, string>> = {
-  GIT_CONFIG_GLOBAL: "/dev/null",
-  GIT_CONFIG_NOSYSTEM: "1",
-  GIT_CONFIG_PARAMETERS: "",
-  GIT_CONFIG_COUNT: "1",
-  GIT_CONFIG_KEY_0: "safe.directory",
-  GIT_CONFIG_VALUE_0: "*",
-};
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 const MIN_TIMEOUT_MS = 1_000;
@@ -640,7 +627,9 @@ function hostGitPaths(): string[] {
         ["rev-parse", "--absolute-git-dir", "--git-common-dir", "--show-toplevel"],
         {
           cwd,
-          env: { ...process.env, ...SAFE_GIT_ENV },
+          // no global or system config, no `-c` from the environment, and every directory
+          // safe (the checkout may belong to another user)
+          env: { ...process.env, ...isolatedGitEnv() },
           stdio: ["ignore", "pipe", "ignore"],
           encoding: "utf-8",
         },
@@ -686,7 +675,7 @@ export function resolveRepoRoot(): string {
     try {
       root = spawnSync(git, ["rev-parse", "--show-toplevel"], {
         cwd,
-        env: { ...process.env, ...SAFE_GIT_ENV },
+        env: { ...process.env, ...isolatedGitEnv() },
         stdio: ["ignore", "pipe", "ignore"],
         encoding: "utf-8",
       }).stdout?.trim();

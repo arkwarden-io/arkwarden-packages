@@ -35,6 +35,11 @@
         "import": "./dist/exitHandler.js",
         "default": "./dist/exitHandler.js"
       },
+      "./gitExec": {
+        "types": "./dist/gitExec.d.ts",
+        "import": "./dist/gitExec.js",
+        "default": "./dist/gitExec.js"
+      },
       "./glob": {
         "types": "./dist/glob.d.ts",
         "import": "./dist/glob.js",
@@ -138,6 +143,12 @@
       "types": "./dist/exitHandler.d.ts",
       "import": "./dist/exitHandler.js",
       "default": "./dist/exitHandler.js"
+    },
+    "./gitExec": {
+      "@arkwarden/source": "./src/gitExec.ts",
+      "types": "./dist/gitExec.d.ts",
+      "import": "./dist/gitExec.js",
+      "default": "./dist/gitExec.js"
     },
     "./glob": {
       "@arkwarden/source": "./src/glob.ts",

@@ -1285,7 +1285,18 @@ describe("sandbox command construction", () => {
     expect(cp.spawnSync).toHaveBeenCalledWith(
       "/usr/bin/git",
       ["rev-parse", "--show-toplevel"],
-      expect.objectContaining({ encoding: "utf-8" }),
+      // the host's own git, outside the sandbox, reads no user, system or environment config
+      expect.objectContaining({
+        encoding: "utf-8",
+        env: expect.objectContaining({
+          GIT_CONFIG_GLOBAL: "/dev/null",
+          GIT_CONFIG_NOSYSTEM: "1",
+          GIT_CONFIG_PARAMETERS: "",
+          GIT_CONFIG_COUNT: "1",
+          GIT_CONFIG_KEY_0: "safe.directory",
+          GIT_CONFIG_VALUE_0: "*",
+        }),
+      }),
     );
   });
 
@@ -1308,6 +1319,20 @@ describe("sandbox command construction", () => {
     const script = ((cp.spawn.mock.calls[0] ?? [])[1] as string[])[5] ?? "";
     expect(script).toContain("--bind '/work/repo/.git' '/work/repo/.git'");
     expect(script).toContain("-o remount,bind,ro '/work/repo/.git'");
+    expect(cp.spawnSync).toHaveBeenCalledWith(
+      "/usr/bin/git",
+      ["rev-parse", "--absolute-git-dir", "--git-common-dir", "--show-toplevel"],
+      expect.objectContaining({
+        env: expect.objectContaining({
+          GIT_CONFIG_GLOBAL: "/dev/null",
+          GIT_CONFIG_NOSYSTEM: "1",
+          GIT_CONFIG_PARAMETERS: "",
+          GIT_CONFIG_COUNT: "1",
+          GIT_CONFIG_KEY_0: "safe.directory",
+          GIT_CONFIG_VALUE_0: "*",
+        }),
+      }),
+    );
   });
 
   it("falls back to process.cwd() when the git probe yields nothing", async () => {

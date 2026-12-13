@@ -386,6 +386,16 @@ exports[`published export surface > @arkwarden/sandbox/exitHandler 1`] = `
 ]
 `;
 
+exports[`published export surface > @arkwarden/sandbox/gitExec 1`] = `
+[
+  "GIT_ISOLATION_ENV",
+  "GIT_PROGRAM_CONFIG",
+  "GIT_TRANSPORT_ENV",
+  "createGitExec",
+  "isolatedGitEnv",
+]
+`;
+
 exports[`published export surface > @arkwarden/sandbox/glob 1`] = `
 [
   "globToRegex",

@@ -17,7 +17,8 @@ There is no root import. Import each module by its subpath, for example `@arkwar
 | Subpath | Provides |
 | --- | --- |
 | `@arkwarden/sandbox/subprocess` | `spawn`, a supervised child process with timeouts, output caps and process-group kill. |
-| `@arkwarden/sandbox/shell` | `$` and `$async`, safe command runners that filter secrets from the environment, and `gitExec`, a git runner that ignores user and system git configuration. |
+| `@arkwarden/sandbox/shell` | `$` and `$async`, safe command runners that filter secrets from the environment, and the git pins `gitExec` builds on. |
+| `@arkwarden/sandbox/gitExec` | `createGitExec`, the host's own git: no user or system configuration, no program the repository's configuration names (hooks, fsmonitor, per-name filter, diff and merge drivers), https only. |
 | `@arkwarden/sandbox/activity` | The default idle-timeout constants used by `spawn`. |
 | `@arkwarden/sandbox/exitHandler` | Registration of handlers that run on `SIGINT` and `SIGTERM`. |
 | `@arkwarden/sandbox/glob` | A small glob compiler and allow-list and deny-list checks for relative paths. |
@@ -93,9 +94,16 @@ console.log(file, head);
 
 - `$(cmd, args, options?)` runs a command synchronously and returns trimmed stdout.
 - `$async(cmd, args, options?)` is the same without blocking the event loop.
-- `gitExec(args, options?)` and `gitExecAsync(args, options?)` run git with user and system configuration switched off.
+- `gitExec(args, options?)` and `gitExecAsync(args, options?)` run git with user and system configuration switched off. Deprecated: use `createGitExec` from `gitExec`, which also neutralises the per-name drivers and the transports.
 - `gitRepositoryRoot(cwd)` finds the repository root without running git.
 - `GIT_CONFIG_ISOLATION_ENV`, `GIT_PROGRAM_PINS` (the `-c` pins for keys that make git run a program, without `core.hooksPath`), `DEFAULT_TIMEOUT_MS` and `DEFAULT_MAX_BUFFER` are the defaults they use.
+
+`gitExec`
+
+- `createGitExec({ program })` returns `{ gitExec, gitExecAsync, repositoryDriverConfig }` bound to the host's git. `program()` is asked at each call for the executable to run (an absolute path from a directory the run's shell cannot write, on a CI run), and may throw to refuse the call.
+- `gitExec(args, options?)` and `gitExecAsync(args, options?)` run git with no user, system or environment configuration, the program keys pinned (`GIT_PROGRAM_CONFIG`), every per-name driver the repository defines neutralised, `--no-ext-diff --no-textconv` on `diff`, `log` and `show`, and `GIT_TRANSPORT_ENV` (https only, no proxy program). `options.config` sets keys for the call, under the pinned ones; `options.env` goes on top.
+- `repositoryDriverConfig(cwd?)` is the driver neutralisation alone, for a caller that spawns git itself.
+- `isolatedGitEnv({ env?, config? })` is the environment of one isolated call: `GIT_ISOLATION_ENV`, `safe.directory=*` and `config` as `GIT_CONFIG_*` entries, then `env`. The runner's own `git rev-parse` uses it.
 
 `exitHandler`
 
@@ -153,7 +161,7 @@ console.log(file, head);
 - Output retention is capped. Once a stream passes `maxRetainedBytes`, only the tail is kept, prefixed with a truncation note. Use `retain: "none"` if you only read the streaming callbacks.
 - Tracked children are killed on `SIGINT`, `SIGTERM` and process exit.
 - `$` removes secret-bearing variables from the child environment unless you pass `env: "inherit"`. What it echoes to the host log has secrets masked and any line that starts with `::` or `##vso[` given a leading zero-width space, so output from a checkout cannot act as a CI runner command. It blocks the event loop while it runs, so use `$async` for anything that can take long. On a timeout or an output overflow it throws instead of returning truncated output, and on POSIX it kills the command's whole process group first, as `$async` does (on Windows, only the direct child).
-- `gitExec` ignores `~/.gitconfig` and system configuration, which can otherwise run programs or rewrite remotes. The repository's own `.git/config` is still read, but the keys that run a program (`core.fsmonitor`, `core.hooksPath`, `core.sshCommand`, `credential.helper`, `core.askPass`, `core.pager`) are pinned on the command line, and `core.gitProxy`, which git reads from the first place that sets it so a flag cannot override it, is switched off through an empty `GIT_PROXY_COMMAND` (which is in `GIT_CONFIG_ISOLATION_ENV`); the `git://` transport is refused. A config or hook an agent planted does not run in the host. Programs named by `filter.<name>`, `diff.<name>`, `merge.<name>` or `diff.external` are not neutralised: deny agent writes to `.git/config` and `.gitattributes`.
+- `shell`'s `gitExec` ignores `~/.gitconfig` and system configuration, which can otherwise run programs or rewrite remotes. The repository's own `.git/config` is still read, but the keys that run a program (`core.fsmonitor`, `core.hooksPath`, `core.sshCommand`, `credential.helper`, `core.askPass`, `core.pager`) are pinned on the command line, and `core.gitProxy`, which git reads from the first place that sets it so a flag cannot override it, is switched off through an empty `GIT_PROXY_COMMAND` (which is in `GIT_CONFIG_ISOLATION_ENV`); the `git://` transport is refused. A config or hook an agent planted does not run in the host. Programs named by `filter.<name>`, `diff.<name>`, `merge.<name>` or `diff.external` are not neutralised there: deny agent writes to `.git/config` and `.gitattributes`, or use `createGitExec`, which reads the repository's drivers before each call and replaces them. That read and the call are two steps, so a configuration that changes between them is not covered, nor is an alias, which only runs when its name is the subcommand.
 - `resolveWithinCwd` follows symlinks and refuses any path that leaves the workspace, including a symlink that points outside it. This fails closed on purpose. It returns the real path, not the lexical one: a lexical path is re-resolved at open time, so a concurrent writer could swap a directory for a link after the check. Use `openWithinCwd` and `writeFileWithinCwd` to do the I/O, since even the real path can be raced if a real directory is replaced; they refuse a final-component symlink and re-check the directory.
 - `globToRegex` is deliberately a small subset (`**`, `*`, `?`) that avoids pathological backtracking, and the matching helpers in `pathMatch.ts` are written as self-contained functions so that `writeGateSource` can embed their source in scripts that run without module resolution.
 - `publishWritePolicy` is best effort: a failure is logged as a warning and not thrown. Keep an independent check that fails closed.
