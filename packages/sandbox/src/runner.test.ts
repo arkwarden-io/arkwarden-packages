@@ -1293,6 +1293,11 @@ describe("sandbox command construction", () => {
   it("falls back to process.cwd() when the git probe yields nothing", async () => {
     vi.stubEnv("CI", "true");
     vi.stubEnv("GITHUB_WORKSPACE", "");
+    // a repository of its own, not whatever the test process happens to run in (a copy of
+    // this repository without `.git`, such as Stryker's sandbox or an unpacked tarball)
+    const repo = join(tempDir, "cwd-repo");
+    mkdirSync(join(repo, ".git"), { recursive: true });
+    vi.spyOn(process, "cwd").mockReturnValue(repo);
     cp.spawnSync.mockImplementation((cmd: string) => {
       if (cmd.endsWith("/git")) return { status: 128, stdout: undefined };
       return { status: 0 };
@@ -1306,7 +1311,7 @@ describe("sandbox command construction", () => {
     proc.emit("exit", 0);
     await resultP;
     const args = (cp.spawn.mock.calls[0] ?? [])[1] as string[];
-    expect(args[5] ?? "").toContain(".git");
+    expect(args[5] ?? "").toContain(`-o remount,bind,ro '${repo}/.git'`);
   });
 });
 
