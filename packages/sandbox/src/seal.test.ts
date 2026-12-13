@@ -133,6 +133,7 @@ describe("homeSealCommands", () => {
       "/home/runner",
       ["/home/runner/work/repo/repo", "/home/runner/work/_temp"],
       MOUNT,
+      {},
       exists,
     );
     const at = (needle: string) => script.indexOf(needle);
@@ -149,7 +150,7 @@ describe("homeSealCommands", () => {
   });
 
   it("covers the credential directories and files under the home so the shell cannot read them", () => {
-    const script = homeSealCommands("/home/runner", ["/home/runner/work/repo"], MOUNT, exists);
+    const script = homeSealCommands("/home/runner", ["/home/runner/work/repo"], MOUNT, {}, exists);
     for (const dir of [".config", ".aws", ".azure", ".docker", ".kube", ".ssh", ".gnupg"]) {
       expect(script).toContain(
         `[ ! -d '/home/runner/${dir}' ] || '${MOUNT}' -t tmpfs -o ro tmpfs '/home/runner/${dir}'`,
@@ -168,11 +169,84 @@ describe("homeSealCommands", () => {
     expect(script).toContain("so the shell was not started");
   });
 
+  it("leaves Terraform's credential files to the host: the generic lists name none", () => {
+    const script = homeSealCommands("/home/runner", ["/home/runner/work/repo"], MOUNT, {}, exists);
+    expect(script).not.toContain(".terraformrc");
+    expect(script).not.toContain(".terraform.d");
+    expect(script).not.toMatch(/terraform/i);
+  });
+
+  it("covers the host's own credential directories and files exactly as it covers its own", () => {
+    const host = {
+      dirs: [".terraform.d", ".tool/state", ".aws", ".terraform.d"],
+      files: [".terraformrc", ".npmrc", ".terraformrc"],
+    };
+    const script = homeSealCommands(
+      "/home/runner",
+      ["/home/runner/work/repo"],
+      MOUNT,
+      host,
+      exists,
+    );
+    const builtIn = homeSealCommands("/home/runner", ["/home/runner/work/repo"], MOUNT, {}, exists);
+    for (const dir of [".terraform.d", ".tool/state"]) {
+      expect(script).toContain(
+        `[ ! -d '/home/runner/${dir}' ] || '${MOUNT}' -t tmpfs -o ro tmpfs '/home/runner/${dir}' 2>/dev/null || { echo 'the sandbox could not hide /home/runner/${dir} from the shell, so the shell was not started' >&2; exit 125; };`,
+      );
+    }
+    expect(script).toContain(
+      `[ ! -f '/home/runner/.terraformrc' ] || '${MOUNT}' --bind /dev/null '/home/runner/.terraformrc' 2>/dev/null || { echo 'the sandbox could not hide /home/runner/.terraformrc from the shell, so the shell was not started' >&2; exit 125; };`,
+    );
+    // the built-in covers are all still there, in front, and a repeated name is covered once
+    expect(script.startsWith(builtIn)).toBe(true);
+    for (const once of [
+      "tmpfs '/home/runner/.aws'",
+      "tmpfs '/home/runner/.terraform.d'",
+      "/dev/null '/home/runner/.npmrc'",
+      "/dev/null '/home/runner/.terraformrc'",
+    ]) {
+      expect(script.split(once), once).toHaveLength(2);
+    }
+    // a host's directory is covered as a directory and its file as a file, never the other way
+    expect(script).not.toContain("--bind /dev/null '/home/runner/.terraform.d'");
+    expect(script).not.toContain("tmpfs -o ro tmpfs '/home/runner/.terraformrc'");
+  });
+
+  it("does not cover a host's credential path that holds or contains a workspace", () => {
+    const script = homeSealCommands(
+      "/home/runner",
+      ["/home/runner/.tool/work", "/home/runner/.secrets"],
+      MOUNT,
+      { dirs: [".tool", ".secrets/inner"], files: [".toolrc"] },
+      exists,
+    );
+    expect(script).not.toContain("tmpfs -o ro tmpfs '/home/runner/.tool'");
+    expect(script).not.toContain("tmpfs -o ro tmpfs '/home/runner/.secrets/inner'");
+    expect(script).toContain("--bind /dev/null '/home/runner/.toolrc'");
+  });
+
+  it("refuses a host's name that is not a path inside the home, whatever the home", () => {
+    for (const name of ["", ".", "..", "../x", "a/../../x", "/etc/passwd"]) {
+      for (const host of [{ dirs: [name] }, { files: [name] }]) {
+        for (const home of ["/home/runner", undefined]) {
+          expect(() => homeSealCommands(home, [], MOUNT, host, exists), name).toThrow(
+            `the sandbox host's home credential path ${JSON.stringify(name)} is not a path inside the home`,
+          );
+        }
+      }
+    }
+    // a name that normalises inside the home is taken as written
+    expect(
+      homeSealCommands("/home/runner", [], MOUNT, { files: ["a/../.toolrc"] }, exists),
+    ).toContain("--bind /dev/null '/home/runner/.toolrc'");
+  });
+
   it("does not cover a credential path that holds or contains a workspace", () => {
     const script = homeSealCommands(
       "/home/runner",
       ["/home/runner/.config/work", "/home/runner/.ssh"],
       MOUNT,
+      {},
       exists,
     );
     expect(script).not.toContain("tmpfs -o ro tmpfs '/home/runner/.config'");
@@ -181,22 +255,22 @@ describe("homeSealCommands", () => {
   });
 
   it("leaves a workspace outside the home alone", () => {
-    const script = homeSealCommands("/home/runner", ["/github/workspace"], MOUNT, exists);
+    const script = homeSealCommands("/home/runner", ["/github/workspace"], MOUNT, {}, exists);
     expect(script).not.toContain("/github/workspace");
     expect(script).not.toContain("remount,bind,rw");
   });
 
   it("does nothing for a home that is unset, relative, `/`, missing, or itself a workspace", () => {
-    expect(homeSealCommands(undefined, [], MOUNT, exists)).toBe("");
-    expect(homeSealCommands("", [], MOUNT, exists)).toBe("");
-    expect(homeSealCommands("home/runner", [], MOUNT, exists)).toBe("");
-    expect(homeSealCommands("/", [], MOUNT, exists)).toBe("");
-    expect(homeSealCommands("/home/runner", [], MOUNT, () => false)).toBe("");
-    expect(homeSealCommands("/home/runner/", ["/home/runner"], MOUNT, exists)).toBe("");
+    expect(homeSealCommands(undefined, [], MOUNT, {}, exists)).toBe("");
+    expect(homeSealCommands("", [], MOUNT, {}, exists)).toBe("");
+    expect(homeSealCommands("home/runner", [], MOUNT, {}, exists)).toBe("");
+    expect(homeSealCommands("/", [], MOUNT, {}, exists)).toBe("");
+    expect(homeSealCommands("/home/runner", [], MOUNT, {}, () => false)).toBe("");
+    expect(homeSealCommands("/home/runner/", ["/home/runner"], MOUNT, {}, exists)).toBe("");
   });
 
   it("accepts a trailing slash on the home", () => {
-    expect(homeSealCommands("/home/runner/", [], MOUNT, exists)).toContain(
+    expect(homeSealCommands("/home/runner/", [], MOUNT, {}, exists)).toContain(
       `--rbind '/home/runner' '/home/runner'`,
     );
   });

@@ -6,6 +6,7 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -836,6 +837,39 @@ describe("sandbox command construction", () => {
 
     expect(script).toContain(`'/usr/bin/mount' --bind /dev/null '${token}'`);
     expect(script.indexOf(`--bind /dev/null '${token}'`)).toBeLessThan(script.indexOf(" ls"));
+  });
+
+  it("hides the credential files the host names under the runner's home, as it hides its own", async () => {
+    vi.stubEnv("CI", "true");
+    const home = mkdtempSync(join(tmpdir(), "sbx-runner-home-"));
+    try {
+      mkdirSync(join(home, ".terraform.d"));
+      mkdirSync(join(home, ".aws"));
+      writeFileSync(join(home, ".terraformrc"), "x");
+      vi.stubEnv("HOME", home);
+      const generic = await sandboxScript();
+      expect(generic).toContain(`'/usr/bin/mount' -t tmpfs -o ro tmpfs '${join(home, ".aws")}'`);
+      expect(generic).not.toContain(".terraform");
+      cp.spawn.mockClear();
+
+      hostOverrides = {
+        homeCredentialPaths: { dirs: [".terraform.d"], files: [".terraformrc"] },
+      };
+      const script = await sandboxScript();
+      const dir = join(home, ".terraform.d");
+      const file = join(home, ".terraformrc");
+      expect(script).toContain(
+        `[ ! -d '${dir}' ] || '/usr/bin/mount' -t tmpfs -o ro tmpfs '${dir}'`,
+      );
+      expect(script).toContain(`[ ! -f '${file}' ] || '/usr/bin/mount' --bind /dev/null '${file}'`);
+      // after the home is read-only, and before the command is reached
+      expect(script.indexOf(`tmpfs '${dir}'`)).toBeGreaterThan(
+        script.indexOf(`-o remount,bind,ro '${home}'`),
+      );
+      expect(script.indexOf(`--bind /dev/null '${file}'`)).toBeLessThan(script.indexOf(" ls"));
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 
   it("lets the host make what it seals before anything else is sealed, empty ones included", async () => {

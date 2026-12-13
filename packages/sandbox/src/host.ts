@@ -29,9 +29,11 @@
  * (the run's own temp dir, which the product used to read from its own environment variable),
  * `dataDirs` (the product's own secret store on disk), `sealedPaths` and `hiddenPaths` (the
  * agent harness's assets and private directories), `credentialHideCommands` (the product's
- * credential pointers) and the message hooks of the shell's network.
+ * credential pointers), `homeCredentialPaths` (the credential files its tools keep in the
+ * runner's home) and the message hooks of the shell's network.
  */
 import type { RefusalReason } from "./egressProxy.ts";
+import type { HomeCredentialPaths } from "./seal.ts";
 
 export interface SandboxHost {
   /**
@@ -82,6 +84,16 @@ export interface SandboxHost {
     workspaces: readonly string[],
     mount: string,
   ): string;
+  /**
+   * The credential directories and files the host's own tools keep under the runner's real
+   * home, as paths relative to it (a tool's credential directory, its config file with a token
+   * in it), which no generic list can know. Every launch covers them on top of the built-in
+   * ones (`homeSealCommands` in `seal.ts`: git's, npm's, pip's, curl's and the cloud CLIs'),
+   * exactly the same way: a directory with an empty read-only tmpfs, a file with `/dev/null`,
+   * a path that holds or sits inside a workspace left alone, and one that exists but cannot be
+   * covered ending the launch. A path that is not inside the home refuses the launch.
+   */
+  readonly homeCredentialPaths?: HomeCredentialPaths;
   /**
    * What the host adds, after a space, to the refusal of a command that cannot be held to the
    * allow-list on this runner: how its users opt out. Nothing is added without it.

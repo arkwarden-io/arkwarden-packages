@@ -525,7 +525,7 @@ function buildFsMounts(repoDir: string, bins: { mount: string }): string {
     // read-only; the host's own processes run outside this namespace and still read them
     tempDir ? hideCommands(host.hiddenPaths?.(tempDir) ?? [], bins.mount) : "",
     // after the seals, so the read-only mounts below the home survive in its copy
-    homeSealCommands(process.env.HOME, workspaces, bins.mount),
+    homeSealCommands(process.env.HOME, workspaces, bins.mount, host.homeCredentialPaths),
     // after the home, so the covers sit on top of its mounts (workspaceCredentials.ts)
     host.credentialHideCommands(process.env, workspaces, bins.mount),
   ]

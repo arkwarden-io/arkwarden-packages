@@ -492,7 +492,8 @@ export function reenterCommand(cwd: string): string {
  * Directories and files under the runner's real home that hold credentials a step may have
  * left there: the CLIs' config (`gh`, gcloud and the rest live in `.config`), the cloud
  * credentials, the container and cluster configs, ssh and gpg keys, and the plain-text
- * credential files of git, npm, pip, Terraform and curl.
+ * credential files of git, npm, pip and curl. The host adds the ones its own tools write
+ * (`HomeCredentialPaths`).
  */
 const HOME_HIDDEN_DIRS = [
   ".config",
@@ -502,41 +503,61 @@ const HOME_HIDDEN_DIRS = [
   ".kube",
   ".ssh",
   ".gnupg",
-  ".terraform.d",
 ] as const;
-const HOME_HIDDEN_FILES = [
-  ".netrc",
-  ".npmrc",
-  ".pypirc",
-  ".git-credentials",
-  ".terraformrc",
-] as const;
+const HOME_HIDDEN_FILES = [".netrc", ".npmrc", ".pypirc", ".git-credentials"] as const;
+
+/**
+ * Credential directories and files under the runner's home that a host adds to the built-in
+ * ones: those its own tools write, which no generic list can know. Each is a path relative to
+ * the home (`.tool.d`, `.config/tool/credentials`), covered exactly like the built-in ones.
+ */
+export interface HomeCredentialPaths {
+  /** Directories, each covered with an empty read-only tmpfs. */
+  readonly dirs?: readonly string[];
+  /** Files, each covered with `/dev/null`. */
+  readonly files?: readonly string[];
+}
+
+/** `name` as a path inside a home, or a throw: a cover meant for the home must stay in it. */
+function homeRelative(name: string): string {
+  const path = normalize(name);
+  if (isAbsolute(name) || path === "." || path === ".." || path.startsWith("../")) {
+    throw new Error(
+      `the sandbox host's home credential path ${JSON.stringify(name)} is not a path inside the home; refusing to start the shell`,
+    );
+  }
+  return path;
+}
 
 /**
  * The commands that make the runner's real home directory read-only for the shell, which
  * has a home of its own (see `shellHomeEnv`). What a command writes into the runner's home
- * is what the host's unsandboxed spawns read afterwards (`~/.gitconfig`, `~/.terraformrc`,
- * `~/.checkov.yaml`, `~/.tflint.hcl`, a pipx venv under `~/.local`), and the same user owns
- * all of it. The home is bound onto itself recursively and remounted read-only (the top
- * mount only, so the mounts below it keep their own flags), then each workspace inside it
- * (the checkout and the run's temp dir, which sit under the home on a hosted runner) is
- * bound recursively again and remounted writable. Run it after `sealCommands`, so the seals
- * below the home survive in the copy. Empty for a home that is not an absolute directory
- * path, is `/`, is itself a workspace, or does not exist.
+ * is what the host's unsandboxed spawns read afterwards (`~/.gitconfig`, a tool's own config
+ * file, a pipx venv under `~/.local`), and the same user owns all of it. The home is bound
+ * onto itself recursively and remounted read-only (the top mount only, so the mounts below it
+ * keep their own flags), then each workspace inside it (the checkout and the run's temp dir,
+ * which sit under the home on a hosted runner) is bound recursively again and remounted
+ * writable. Run it after `sealCommands`, so the seals below the home survive in the copy.
+ * Empty for a home that is not an absolute directory path, is `/`, is itself a workspace, or
+ * does not exist.
  *
  * Read-only is not enough for what a step left there to be read: the shell can still send
  * what it reads to an allowed host. The credential directories and files of
- * `HOME_HIDDEN_DIRS` / `HOME_HIDDEN_FILES` are therefore covered by an empty read-only
- * tmpfs (or `/dev/null`) after the home is sealed, so the shell sees nothing in them. The
- * shell has a home of its own and uses none of them. A path that holds or sits inside a
- * workspace is left alone, and one that exists but cannot be covered ends the launch.
+ * `HOME_HIDDEN_DIRS` / `HOME_HIDDEN_FILES`, then the host's (`hostPaths`), are therefore
+ * covered by an empty read-only tmpfs (or `/dev/null`) after the home is sealed, so the shell
+ * sees nothing in them. The shell has a home of its own and uses none of them. A path that
+ * holds or sits inside a workspace is left alone, and one that exists but cannot be covered
+ * ends the launch. A host path that is not inside the home throws, whatever the home.
  */
 export function homeSealCommands(
   home: string | undefined,
   workspaces: readonly string[],
   mount: string,
+  hostPaths: HomeCredentialPaths = {},
   exists: (path: string) => boolean = isDirectory,
 ): string {
+  const hostDirs = (hostPaths.dirs ?? []).map(homeRelative);
+  const hostFiles = (hostPaths.files ?? []).map(homeRelative);
   if (!home || !isAbsolute(home)) return "";
   const root = normalize(home).replace(/\/+$/, "");
   if (root === "" || root === sep || !exists(root)) return "";
@@ -574,6 +595,13 @@ export function homeSealCommands(
     `{ [ ! -w ${q} ] || { echo ${message} >&2; exit ${SEAL_FAILED_STATUS}; }; };`,
     ...HOME_HIDDEN_DIRS.flatMap((name) => hide(name, "dir")),
     ...HOME_HIDDEN_FILES.flatMap((name) => hide(name, "file")),
+    // the host's own, each once and never one the built-in lists already cover
+    ...[...new Set(hostDirs)]
+      .filter((name) => !(HOME_HIDDEN_DIRS as readonly string[]).includes(name))
+      .flatMap((name) => hide(name, "dir")),
+    ...[...new Set(hostFiles)]
+      .filter((name) => !(HOME_HIDDEN_FILES as readonly string[]).includes(name))
+      .flatMap((name) => hide(name, "file")),
   ].join(" ");
 }
 
@@ -609,7 +637,7 @@ function isDirectory(path: string): boolean {
 
 /**
  * The directories `pipx` installs tools into, from the environment: the venvs
- * (`PIPX_HOME`, where a scanner such as Checkov keeps its code) and the shims
+ * (`PIPX_HOME`, where a Python tool the host runs keeps its code) and the shims
  * (`PIPX_BIN_DIR`). The host's own spawns run what is in them, so the shell must not be
  * able to write there. An entry that is not an existing directory, or sits inside a
  * workspace, is skipped.

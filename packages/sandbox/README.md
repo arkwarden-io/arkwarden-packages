@@ -137,7 +137,7 @@ console.log(file, head);
 
 `host`, `runner` and the rest of the sandbox
 
-- Call `setSandboxHost(host)` once before any sandboxed command. `host` names `label`, `tempDir()` and `credentialHideCommands` (from `credentialCover(pointers)`), and may name `requireTempDir`, `dataDirs`, `sealedPaths(tempDir)`, `hiddenPaths(tempDir)`, `networkOptOutHint` and the network's message hooks. A launch, the shell's home and a proxy all throw until a host is set.
+- Call `setSandboxHost(host)` once before any sandboxed command. `host` names `label`, `tempDir()` and `credentialHideCommands` (from `credentialCover(pointers)`), and may name `requireTempDir`, `dataDirs`, `sealedPaths(tempDir)`, `hiddenPaths(tempDir)`, `homeCredentialPaths` (the credential directories and files its own tools keep in the runner's home), `networkOptOutHint` and the network's message hooks. A launch, the shell's home and a proxy all throw until a host is set.
 - `configureShellNetwork(policy)` sets the allow-list. Until it is called nothing is allowed; `{ mode: "open" }` is the only way to run with the runner's network.
 - `runSandboxed({ command, env, cwd, timeout })` resolves with the exit code and the output (its tail past `captureLimit`), and `capOutput` cuts that to what a reader is shown, saving the rest under the temp dir; build `env` with `createShellEnv({ names, pointers })(mode)`, where `names` are the host's own credential variables. `startBackground` and `killBackground` run a long-lived command in the same sandbox.
 - In CI a command is refused when the runner has no sandbox (none as root, either), and when it cannot be given its own network namespace unless the policy is `open`. Outside CI there is no sandbox and the command runs directly.

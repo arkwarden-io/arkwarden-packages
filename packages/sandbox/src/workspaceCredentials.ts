@@ -52,17 +52,15 @@ export const CREDENTIAL_POINTER_VARS: readonly string[] = [
   "AWS_SHARED_CREDENTIALS_FILE",
   "AWS_CONFIG_FILE",
   "AWS_WEB_IDENTITY_TOKEN_FILE",
-  // Azure and the azurerm provider's federated token
+  // Azure
   "AZURE_CONFIG_DIR",
   "AZURE_FEDERATED_TOKEN_FILE",
-  "ARM_OIDC_TOKEN_FILE_PATH",
-  // cluster, container, GitHub CLI, npm and Terraform client configs
+  // cluster, container, GitHub CLI and npm client configs
   "KUBECONFIG",
   "DOCKER_CONFIG",
   "GH_CONFIG_DIR",
   "NPM_CONFIG_USERCONFIG",
   "NPM_CONFIG_GLOBALCONFIG",
-  "TF_CLI_CONFIG_FILE",
 ];
 
 /** Base names of credential files, wherever in a workspace they sit. */
