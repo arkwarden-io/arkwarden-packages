@@ -1315,6 +1315,42 @@ describe("sandbox command construction", () => {
   });
 });
 
+describe("a runner with no host", () => {
+  /** a fresh runner whose host was never set, under `policy` */
+  async function loadHostless(
+    policy: import("./allowList.ts").ShellNetworkPolicy,
+  ): Promise<typeof import("./runner.ts")> {
+    vi.resetModules();
+    const network = await import("./network.ts");
+    network.configureShellNetwork(policy);
+    return import("./runner.ts");
+  }
+
+  it("starts nothing in CI, whatever the network, until a host is set", async () => {
+    vi.stubEnv("CI", "true");
+    // every probe passes: the sandbox and the network namespace are both there to be had
+    cp.spawnSync.mockReturnValue({ status: 0 });
+    const command = { command: "ls", env: { PATH: "/usr/bin" }, cwd: tempDir, timeout: 1000 };
+    for (const mode of ["allowlist", "open"] as const) {
+      const shell = await loadHostless({ mode, hosts: ["example.com"] });
+      expect(shell.getSandboxMethod()).toBe("unshare");
+      await expect(shell.runSandboxed(command), mode).rejects.toThrow("the sandbox has no host");
+      await expect(shell.runSandboxed({ ...command, network: "none" }), mode).rejects.toThrow(
+        "the sandbox has no host",
+      );
+      await expect(shell.startBackground(command), mode).rejects.toThrow("the sandbox has no host");
+      expect(() => shell.runSandboxedOfflineSync({ ...command, maxBuffer: 1024 }), mode).toThrow(
+        "the sandbox has no host",
+      );
+    }
+    // nothing was launched: no command, and no probe of a launch either
+    expect(cp.spawn).not.toHaveBeenCalled();
+    for (const [program] of cp.spawnSync.mock.calls) {
+      expect(program).toBe("/usr/bin/unshare");
+    }
+  });
+});
+
 describe("the git directories sealed without a trusted git", () => {
   /** run one command in CI under `unshare` from `cwd`; the script it was launched with, or the result. */
   async function launchFrom(cwd: string) {
