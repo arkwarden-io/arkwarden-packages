@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.4](https://github.com/arkwarden-io/arkwarden-packages/compare/models-v0.2.3...models-v0.2.4) (2026-12-13)
+
+
+### Bug Fixes
+
+* **models:** fold Zen's retired gpt-5-nano forward onto GPT Luna ([#52](https://github.com/arkwarden-io/arkwarden-packages/issues/52)) ([5db2110](https://github.com/arkwarden-io/arkwarden-packages/commit/5db2110910ca5153021f2dc0b61d6635b8c62c06ea845f20189bbaae5503c195))
+
 ## [0.2.3](https://github.com/arkwarden-io/arkwarden-packages/compare/models-v0.2.2...models-v0.2.3) (2026-12-11)
 
 
