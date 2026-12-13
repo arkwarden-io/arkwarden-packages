@@ -1,6 +1,6 @@
 # @arkwarden/sandbox
 
-Process supervision and path-safety primitives for running untrusted or long-lived commands: bounded `spawn` with wall-clock and idle timeouts, a safe shell helper, workspace path confinement and a glob matcher for allow and deny lists.
+Process supervision and path-safety primitives for running untrusted or long-lived commands: bounded `spawn` with wall-clock and idle timeouts, a safe shell helper, workspace path confinement, a glob matcher for allow and deny lists, and a namespace runner that seals what an untrusted command must not change and holds its network to an allow-list.
 
 ## Install
 
@@ -25,6 +25,16 @@ There is no root import. Import each module by its subpath, for example `@arkwar
 | `@arkwarden/sandbox/writePolicy` | The record a write-gate script reads and an in-place publisher for it. |
 | `@arkwarden/sandbox/writeGateSource` | Dependency-free source text of the helpers a standalone write-gate script embeds. |
 | `@arkwarden/sandbox/nativeFsDenies` | Deny-rule tables for the permission formats of Claude Code and OpenCode that protect `.git` internals and credential files. |
+| `@arkwarden/sandbox/host` | `setSandboxHost`, the one place a host gives the sandbox what only it knows: its run's temp dir, the paths to seal or hide, its credential cover and its wording. |
+| `@arkwarden/sandbox/runner` | `runSandboxed`, `runSandboxedOfflineSync` and `startBackground`: a command in its own PID, mount and (in CI) network namespace, with the git directories, tool installs and host paths sealed read-only and credential files hidden. |
+| `@arkwarden/sandbox/seal` | The shell fragments the runner builds a launch from: read-only seals that refuse to start the command when one does not take, tmpfs covers, the private home. |
+| `@arkwarden/sandbox/network` | The shell's network: the allow-list policy, the egress proxies a command reaches through a relay in its namespace, and what they refused. |
+| `@arkwarden/sandbox/egressProxy` | `startEgressProxy`, a CONNECT proxy on a unix socket that tunnels only to allow-listed hosts with public addresses. |
+| `@arkwarden/sandbox/allowList` | The `ShellNetworkPolicy` type and the parsing and validation of allow-list hosts. |
+| `@arkwarden/sandbox/shellEnv` | `createShellEnv`, the environment of a sandboxed command, with every credential stripped whatever the allow-list says. |
+| `@arkwarden/sandbox/workspaceCredentials` | `credentialCover`, which finds credential files in the workspaces and in the paths the environment points at, and hides them from a launch. |
+| `@arkwarden/sandbox/home` | The sandboxed shell's own home directory and the environment that points at it. |
+| `@arkwarden/sandbox/trustedBinary` | `trustedBinary` and `findTrustedBinary`, which resolve a program only from root-owned system directories; `requireTrustedBinary`, which throws when there is none; and `findBinaryOutsideRoots`, the first copy on `PATH` outside directories a sandboxed command can write. |
 
 ## Usage
 
@@ -124,6 +134,14 @@ console.log(file, head);
 
 - `GIT_NATIVE_WRITE_DENY_CLAUDE`, `GIT_NATIVE_READ_DENY_CLAUDE`, `GIT_NATIVE_WRITE_DENY_OPENCODE` and `GIT_NATIVE_READ_DENY_OPENCODE` are the tables.
 - `harnessTmpdirWriteDenyClaude`, `harnessPrivateDirDenyClaude`, `runnerHomeWriteDenyClaude`, `runnerHomeReadDenyClaude` and `runnerWorkDirWriteDenyClaude` build deny lists from a directory you supply. `runnerWorkDirWriteDenyClaude(runnerTemp, runnerToolCache?)` also takes `RUNNER_TOOL_CACHE`, which on hosted runners is not beside `_temp`.
+
+`host`, `runner` and the rest of the sandbox
+
+- Call `setSandboxHost(host)` once before any sandboxed command. `host` names `label`, `tempDir()` and `credentialHideCommands` (from `credentialCover(pointers)`), and may name `requireTempDir`, `dataDirs`, `sealedPaths(tempDir)`, `hiddenPaths(tempDir)`, `networkOptOutHint` and the network's message hooks. A launch, the shell's home and a proxy all throw until a host is set.
+- `configureShellNetwork(policy)` sets the allow-list. Until it is called nothing is allowed; `{ mode: "open" }` is the only way to run with the runner's network.
+- `runSandboxed({ command, env, cwd, timeout })` resolves with the exit code and the output (its tail past `captureLimit`), and `capOutput` cuts that to what a reader is shown, saving the rest under the temp dir; build `env` with `createShellEnv({ names, pointers })(mode)`, where `names` are the host's own credential variables. `startBackground` and `killBackground` run a long-lived command in the same sandbox.
+- In CI a command is refused when the runner has no sandbox (none as root, either), and when it cannot be given its own network namespace unless the policy is `open`. Outside CI there is no sandbox and the command runs directly.
+- `refusedEgress()` and `shellNetworkUnavailable()` are what a host reports at the end of a run; the wording is the host's.
 
 ## Notes
 

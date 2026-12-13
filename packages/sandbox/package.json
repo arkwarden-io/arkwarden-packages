@@ -1,7 +1,7 @@
 {
   "name": "@arkwarden/sandbox",
   "version": "0.3.1",
-  "description": "Process supervision: bounded spawn with wall-clock and activity timeouts, process-group kill, signal teardown, and a safe synchronous shell primitive.",
+  "description": "Process supervision and the sandbox around an untrusted command: bounded spawn with wall-clock and activity timeouts, process-group kill, signal teardown, a safe synchronous shell primitive, and a namespace runner with read-only seals and an egress allow-list proxy.",
   "license": "AGPL-3.0-only",
   "author": "Gabriel Ignat",
   "repository": {
@@ -20,6 +20,16 @@
         "import": "./dist/activity.js",
         "default": "./dist/activity.js"
       },
+      "./allowList": {
+        "types": "./dist/allowList.d.ts",
+        "import": "./dist/allowList.js",
+        "default": "./dist/allowList.js"
+      },
+      "./egressProxy": {
+        "types": "./dist/egressProxy.d.ts",
+        "import": "./dist/egressProxy.js",
+        "default": "./dist/egressProxy.js"
+      },
       "./exitHandler": {
         "types": "./dist/exitHandler.d.ts",
         "import": "./dist/exitHandler.js",
@@ -30,25 +40,65 @@
         "import": "./dist/glob.js",
         "default": "./dist/glob.js"
       },
+      "./home": {
+        "types": "./dist/home.d.ts",
+        "import": "./dist/home.js",
+        "default": "./dist/home.js"
+      },
+      "./host": {
+        "types": "./dist/host.d.ts",
+        "import": "./dist/host.js",
+        "default": "./dist/host.js"
+      },
       "./nativeFsDenies": {
         "types": "./dist/nativeFsDenies.d.ts",
         "import": "./dist/nativeFsDenies.js",
         "default": "./dist/nativeFsDenies.js"
+      },
+      "./network": {
+        "types": "./dist/network.d.ts",
+        "import": "./dist/network.js",
+        "default": "./dist/network.js"
       },
       "./pathSafety": {
         "types": "./dist/pathSafety.d.ts",
         "import": "./dist/pathSafety.js",
         "default": "./dist/pathSafety.js"
       },
+      "./runner": {
+        "types": "./dist/runner.d.ts",
+        "import": "./dist/runner.js",
+        "default": "./dist/runner.js"
+      },
+      "./seal": {
+        "types": "./dist/seal.d.ts",
+        "import": "./dist/seal.js",
+        "default": "./dist/seal.js"
+      },
       "./shell": {
         "types": "./dist/shell.d.ts",
         "import": "./dist/shell.js",
         "default": "./dist/shell.js"
       },
+      "./shellEnv": {
+        "types": "./dist/shellEnv.d.ts",
+        "import": "./dist/shellEnv.js",
+        "default": "./dist/shellEnv.js"
+      },
       "./subprocess": {
         "types": "./dist/subprocess.d.ts",
         "import": "./dist/subprocess.js",
         "default": "./dist/subprocess.js"
+      },
+      "./trustedBinary": {
+        "types": "./dist/trustedBinary.d.ts",
+        "import": "./dist/trustedBinary.js",
+        "default": "./dist/trustedBinary.js"
+      },
+      "./workspaceCredentials": {
+        "types": "./dist/workspaceCredentials.d.ts",
+        "import": "./dist/workspaceCredentials.js",
+        "default": "./dist/workspaceCredentials.js"
       },
       "./writeGateSource": {
         "types": "./dist/writeGateSource.d.ts",
@@ -71,6 +121,18 @@
       "import": "./dist/activity.js",
       "default": "./dist/activity.js"
     },
+    "./allowList": {
+      "@arkwarden/source": "./src/allowList.ts",
+      "types": "./dist/allowList.d.ts",
+      "import": "./dist/allowList.js",
+      "default": "./dist/allowList.js"
+    },
+    "./egressProxy": {
+      "@arkwarden/source": "./src/egressProxy.ts",
+      "types": "./dist/egressProxy.d.ts",
+      "import": "./dist/egressProxy.js",
+      "default": "./dist/egressProxy.js"
+    },
     "./exitHandler": {
       "@arkwarden/source": "./src/exitHandler.ts",
       "types": "./dist/exitHandler.d.ts",
@@ -83,11 +145,29 @@
       "import": "./dist/glob.js",
       "default": "./dist/glob.js"
     },
+    "./home": {
+      "@arkwarden/source": "./src/home.ts",
+      "types": "./dist/home.d.ts",
+      "import": "./dist/home.js",
+      "default": "./dist/home.js"
+    },
+    "./host": {
+      "@arkwarden/source": "./src/host.ts",
+      "types": "./dist/host.d.ts",
+      "import": "./dist/host.js",
+      "default": "./dist/host.js"
+    },
     "./nativeFsDenies": {
       "@arkwarden/source": "./src/nativeFsDenies.ts",
       "types": "./dist/nativeFsDenies.d.ts",
       "import": "./dist/nativeFsDenies.js",
       "default": "./dist/nativeFsDenies.js"
+    },
+    "./network": {
+      "@arkwarden/source": "./src/network.ts",
+      "types": "./dist/network.d.ts",
+      "import": "./dist/network.js",
+      "default": "./dist/network.js"
     },
     "./pathSafety": {
       "@arkwarden/source": "./src/pathSafety.ts",
@@ -95,17 +175,47 @@
       "import": "./dist/pathSafety.js",
       "default": "./dist/pathSafety.js"
     },
+    "./runner": {
+      "@arkwarden/source": "./src/runner.ts",
+      "types": "./dist/runner.d.ts",
+      "import": "./dist/runner.js",
+      "default": "./dist/runner.js"
+    },
+    "./seal": {
+      "@arkwarden/source": "./src/seal.ts",
+      "types": "./dist/seal.d.ts",
+      "import": "./dist/seal.js",
+      "default": "./dist/seal.js"
+    },
     "./shell": {
       "@arkwarden/source": "./src/shell.ts",
       "types": "./dist/shell.d.ts",
       "import": "./dist/shell.js",
       "default": "./dist/shell.js"
     },
+    "./shellEnv": {
+      "@arkwarden/source": "./src/shellEnv.ts",
+      "types": "./dist/shellEnv.d.ts",
+      "import": "./dist/shellEnv.js",
+      "default": "./dist/shellEnv.js"
+    },
     "./subprocess": {
       "@arkwarden/source": "./src/subprocess.ts",
       "types": "./dist/subprocess.d.ts",
       "import": "./dist/subprocess.js",
       "default": "./dist/subprocess.js"
+    },
+    "./trustedBinary": {
+      "@arkwarden/source": "./src/trustedBinary.ts",
+      "types": "./dist/trustedBinary.d.ts",
+      "import": "./dist/trustedBinary.js",
+      "default": "./dist/trustedBinary.js"
+    },
+    "./workspaceCredentials": {
+      "@arkwarden/source": "./src/workspaceCredentials.ts",
+      "types": "./dist/workspaceCredentials.d.ts",
+      "import": "./dist/workspaceCredentials.js",
+      "default": "./dist/workspaceCredentials.js"
     },
     "./writeGateSource": {
       "@arkwarden/source": "./src/writeGateSource.ts",

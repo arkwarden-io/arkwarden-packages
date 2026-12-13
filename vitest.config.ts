@@ -65,6 +65,14 @@ export default defineConfig({
         // failure mode nobody tests. Floors just under the measured values.
         "packages/sandbox/src/subprocess.ts": { branches: 74 },
         "packages/sandbox/src/shell.ts": { branches: 73 },
+        // the namespace runner, its seals and the egress proxy hold an LLM's commands in
+        // customer CI. Floors just under the values measured as an unprivileged user without
+        // passwordless sudo (91.5 / 88.0 / 88.5 / 87.9): as root there is no sandbox, and the
+        // tests that need one fail by design.
+        "packages/sandbox/src/runner.ts": { branches: 91 },
+        "packages/sandbox/src/seal.ts": { branches: 87 },
+        "packages/sandbox/src/network.ts": { branches: 88 },
+        "packages/sandbox/src/egressProxy.ts": { branches: 87 },
       },
     },
   },

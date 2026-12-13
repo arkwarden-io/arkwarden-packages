@@ -1,0 +1,311 @@
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join, relative } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  findBinaryOutsideRoots,
+  findTrustedBinary,
+  isRootControlled,
+  requireTrustedBinary,
+  TRUSTED_DIRS,
+  TRUSTED_PATH,
+  type TrustProbe,
+  trustedBinary,
+} from "./trustedBinary.ts";
+
+// The real thing trusts directories root owns. A test cannot be root, so it builds a tree
+// owned by whoever runs it and says that owner is the one to trust; what the checks then
+// have to catch is a directory or file that someone ELSE (or everyone) may write. Above
+// the test's own directory (/tmp, /) the host's real answer is not the point, so those
+// are taken to be in order.
+const me = process.getuid?.() ?? 0;
+
+let work: string;
+let probe: TrustProbe;
+
+beforeEach(() => {
+  work = realpathSync(mkdtempSync(join(tmpdir(), "sbx-trusted-")));
+  chmodSync(work, 0o755);
+  const root = work;
+  probe = {
+    rootUid: me,
+    stat: (path) =>
+      path.startsWith(root)
+        ? statSync(path)
+        : { uid: me, mode: 0o755, isFile: () => false, isDirectory: () => true },
+  };
+});
+afterEach(() => {
+  rmSync(work, { recursive: true, force: true });
+});
+
+function program(dir: string, name: string, mode = 0o755): string {
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, name);
+  writeFileSync(file, "#!/bin/sh\nexit 0\n");
+  chmodSync(file, mode);
+  return file;
+}
+
+describe("the standard trusted directories", () => {
+  it("are root-owned system directories and nothing under /usr/local or a home", () => {
+    expect(TRUSTED_DIRS).toEqual(["/usr/sbin", "/usr/bin", "/sbin", "/bin"]);
+    expect(TRUSTED_PATH).toBe("/usr/sbin:/usr/bin:/sbin:/bin");
+  });
+});
+
+describe("findTrustedBinary", () => {
+  it("finds a program in a directory that only its owner can change", () => {
+    const dir = join(work, "bin");
+    const file = program(dir, "sudo");
+    chmodSync(dir, 0o755);
+    expect(findTrustedBinary("sudo", { dirs: [dir], probe })).toBe(file);
+  });
+
+  it("skips a world-writable directory, even when its program is in order", () => {
+    const planted = join(work, "usr-local-bin");
+    program(planted, "sudo");
+    chmodSync(planted, 0o777);
+    expect(findTrustedBinary("sudo", { dirs: [planted], probe })).toBeUndefined();
+  });
+
+  it("skips a group-writable directory", () => {
+    const dir = join(work, "shared");
+    program(dir, "unshare");
+    chmodSync(dir, 0o775);
+    expect(findTrustedBinary("unshare", { dirs: [dir], probe })).toBeUndefined();
+  });
+
+  it("skips a program anyone else may write", () => {
+    const dir = join(work, "bin");
+    program(dir, "setpriv", 0o777);
+    chmodSync(dir, 0o755);
+    expect(findTrustedBinary("setpriv", { dirs: [dir], probe })).toBeUndefined();
+  });
+
+  it("skips a directory whose parent is writable, because that directory could be renamed away", () => {
+    const parent = join(work, "writable-parent");
+    mkdirSync(parent);
+    const dir = join(parent, "bin");
+    program(dir, "mount");
+    chmodSync(dir, 0o755);
+    chmodSync(parent, 0o777);
+    expect(findTrustedBinary("mount", { dirs: [dir], probe })).toBeUndefined();
+  });
+
+  it("skips a program owned by someone else", () => {
+    const dir = join(work, "bin");
+    program(dir, "umount");
+    chmodSync(dir, 0o755);
+    // as far as the check is concerned root is a different user than the file's owner
+    expect(
+      findTrustedBinary("umount", { dirs: [dir], probe: { rootUid: me + 1 } }),
+    ).toBeUndefined();
+  });
+
+  it("skips a file that is not executable, and a directory with the name", () => {
+    const dir = join(work, "bin");
+    program(dir, "env", 0o644);
+    mkdirSync(join(dir, "bash"));
+    chmodSync(dir, 0o755);
+    expect(findTrustedBinary("env", { dirs: [dir], probe })).toBeUndefined();
+    expect(findTrustedBinary("bash", { dirs: [dir], probe })).toBeUndefined();
+  });
+
+  it("takes the first trusted directory that has the program, passing over a planted one before it", () => {
+    const planted = join(work, "a-planted");
+    program(planted, "sudo");
+    chmodSync(planted, 0o777);
+    const real = join(work, "b-real");
+    const file = program(real, "sudo");
+    chmodSync(real, 0o755);
+    expect(findTrustedBinary("sudo", { dirs: [planted, real], probe })).toBe(file);
+  });
+
+  it("follows a symlink to a program that is itself in order, and returns the name that was looked up", () => {
+    const dir = join(work, "bin");
+    const target = program(join(work, "libexec"), "busybox");
+    chmodSync(join(work, "libexec"), 0o755);
+    mkdirSync(dir, { recursive: true });
+    symlinkSync(target, join(dir, "unshare"));
+    chmodSync(dir, 0o755);
+    expect(findTrustedBinary("unshare", { dirs: [dir], probe })).toBe(join(dir, "unshare"));
+  });
+
+  it("refuses a symlink into a directory anyone can write", () => {
+    const open = join(work, "open");
+    const target = program(open, "evil");
+    chmodSync(open, 0o777);
+    const dir = join(work, "bin");
+    mkdirSync(dir);
+    symlinkSync(target, join(dir, "sudo"));
+    chmodSync(dir, 0o755);
+    expect(findTrustedBinary("sudo", { dirs: [dir], probe })).toBeUndefined();
+  });
+
+  it.each(["", ".", "..", "../sudo", "bin/sudo", "/usr/bin/sudo"])(
+    "does not take %j as a program name",
+    (name) => {
+      expect(findTrustedBinary(name, { dirs: [work], probe })).toBeUndefined();
+    },
+  );
+
+  it("finds nothing for a program that is not there", () => {
+    expect(findTrustedBinary("no-such-program-here", { dirs: [work], probe })).toBeUndefined();
+  });
+});
+
+describe("isRootControlled", () => {
+  it("is false for a path that does not exist", () => {
+    expect(isRootControlled(join(work, "missing"), probe)).toBe(false);
+  });
+
+  it("is true for a directory only the trusted owner can change, and false once anyone can", () => {
+    const dir = join(work, "closed");
+    mkdirSync(dir);
+    chmodSync(dir, 0o755);
+    expect(isRootControlled(dir, probe)).toBe(true);
+    chmodSync(dir, 0o777);
+    expect(isRootControlled(dir, probe)).toBe(false);
+  });
+
+  it("is false when any ancestor can be written by others", () => {
+    const outer = join(work, "outer");
+    const inner = join(outer, "inner");
+    mkdirSync(inner, { recursive: true });
+    chmodSync(inner, 0o755);
+    chmodSync(outer, 0o775);
+    expect(isRootControlled(inner, probe)).toBe(false);
+  });
+});
+
+describe("the programs a shell on this machine would actually use", () => {
+  it("resolves bash in a standard directory, or nothing", () => {
+    const bash = findTrustedBinary("bash");
+    if (bash !== undefined) {
+      expect(TRUSTED_DIRS.some((dir) => bash.startsWith(`${dir}/`))).toBe(true);
+    }
+  });
+});
+
+describe("trustedBinary", () => {
+  it("answers as findTrustedBinary does, and the same each time", () => {
+    expect(trustedBinary("bash")).toBe(findTrustedBinary("bash"));
+    expect(trustedBinary("bash")).toBe(trustedBinary("bash"));
+    expect(trustedBinary("no-such-program-here")).toBeUndefined();
+    expect(trustedBinary("no-such-program-here")).toBeUndefined();
+  });
+});
+
+describe("requireTrustedBinary", () => {
+  it("names the program it could not find, and does not fall back to PATH", () => {
+    expect(() => requireTrustedBinary("no-such-program-here")).toThrow(
+      /no-such-program-here was not found in a root-owned directory/,
+    );
+  });
+
+  it.skipIf(trustedBinary("sh") === undefined)(
+    "returns the root-owned copy when there is one",
+    () => {
+      expect(requireTrustedBinary("sh")).toBe(trustedBinary("sh"));
+    },
+  );
+});
+
+describe("findBinaryOutsideRoots", () => {
+  function tool(dir: string, name: string): string {
+    return program(dir, name);
+  }
+
+  it("passes over a PATH entry inside the checkout and takes the real one after it", () => {
+    const repo = join(work, "repo");
+    const planted = join(repo, "node_modules", ".bin");
+    tool(planted, "some-tool");
+    const real = tool(join(work, "tools"), "some-tool");
+    const path = `${planted}:${join(work, "tools")}`;
+    expect(findBinaryOutsideRoots("some-tool", path, [repo], probe)).toBe(real);
+  });
+
+  it("passes over a relative entry, an entry that holds a root, and a program that links into a root", () => {
+    const repo = join(work, "repo2");
+    mkdirSync(repo, { recursive: true });
+    const inside = tool(join(repo, "bin"), "other-tool");
+    const linkDir = join(work, "links");
+    mkdirSync(linkDir);
+    symlinkSync(inside, join(linkDir, "other-tool"));
+    expect(
+      findBinaryOutsideRoots("other-tool", `bin:${work}:${linkDir}`, [repo], probe),
+    ).toBeUndefined();
+  });
+
+  it("passes over a relative entry, even with no roots", () => {
+    const dir = join(work, "rel");
+    tool(dir, "some-tool");
+    const entry = relative(process.cwd(), dir);
+    expect(entry.startsWith("/")).toBe(false);
+    expect(findBinaryOutsideRoots("some-tool", entry, [], probe)).toBeUndefined();
+    expect(findBinaryOutsideRoots("some-tool", dir, [], probe)).toBe(join(dir, "some-tool"));
+  });
+
+  it("passes over an entry that holds a root, though the program in it is outside the root", () => {
+    const repo = join(work, "repo3");
+    mkdirSync(repo, { recursive: true });
+    tool(work, "some-tool");
+    expect(findBinaryOutsideRoots("some-tool", work, [repo], probe)).toBeUndefined();
+    expect(findBinaryOutsideRoots("some-tool", work, [], probe)).toBe(join(work, "some-tool"));
+  });
+
+  it("passes over a program that links into a root from an entry outside it", () => {
+    const repo = join(work, "repo4");
+    const inside = tool(join(repo, "bin"), "some-tool");
+    const linkDir = join(work, "links4");
+    mkdirSync(linkDir);
+    symlinkSync(inside, join(linkDir, "some-tool"));
+    expect(findBinaryOutsideRoots("some-tool", linkDir, [repo], probe)).toBeUndefined();
+    expect(findBinaryOutsideRoots("some-tool", linkDir, [], probe)).toBe(
+      join(linkDir, "some-tool"),
+    );
+  });
+
+  it("treats a root as a directory, not a prefix: a sibling with a longer name is outside it", () => {
+    const repo = join(work, "repo5");
+    mkdirSync(repo, { recursive: true });
+    const sibling = join(work, "repo5-tools");
+    const real = tool(sibling, "some-tool");
+    expect(findBinaryOutsideRoots("some-tool", sibling, [repo], probe)).toBe(real);
+    expect(findBinaryOutsideRoots("some-tool", sibling, [`${repo}/`], probe)).toBe(real);
+  });
+
+  it("skips a copy that is not an executable file and takes the next entry's", () => {
+    const first = join(work, "first");
+    program(first, "some-tool", 0o644);
+    mkdirSync(join(work, "dir-entry", "some-tool"), { recursive: true });
+    const real = tool(join(work, "second"), "some-tool");
+    const path = `${first}:${join(work, "dir-entry")}:${join(work, "second")}`;
+    expect(findBinaryOutsideRoots("some-tool", path, [], probe)).toBe(real);
+  });
+
+  it("takes only a bare program name, never a path", () => {
+    tool(join(work, "nested", "sub"), "some-tool");
+    expect(
+      findBinaryOutsideRoots("sub/some-tool", join(work, "nested"), [], probe),
+    ).toBeUndefined();
+    expect(
+      findTrustedBinary("sub/some-tool", { dirs: [join(work, "nested")], probe }),
+    ).toBeUndefined();
+  });
+
+  it("finds nothing when no entry outside the roots has the program", () => {
+    expect(findBinaryOutsideRoots("some-tool", undefined, [work], probe)).toBeUndefined();
+    expect(findBinaryOutsideRoots("../some-tool", work, [], probe)).toBeUndefined();
+  });
+});

@@ -121,10 +121,13 @@ the unmutated code there, so it can neither kill nor wrongly keep a mutant.
 
 ## Process-wide state
 
-Six pieces of state are module-level variables, so they are shared by everything in one process
+Some state is held in module-level variables, so it is shared by everything in one process
 (and by every test in one vitest worker): the logger (`core/logger`), the user env allow-list
 (`core/secrets`), the registered secrets and token prefixes (`core/redact`), the git binary
-fingerprint and the auth server (`ci/gitAuth`) and the OIDC token fetcher (`attest/keylessOidc`).
+fingerprint and the auth server (`ci/gitAuth`), the OIDC token fetcher (`attest/keylessOidc`),
+the sandbox host (`sandbox/host`), the shell's network policy, its proxies and what they refused
+(`sandbox/network`), the probed sandbox method and the background processes (`sandbox/runner`)
+and the record of hidden credential files (`sandbox/workspaceCredentials`).
 That is deliberate for the intended shape, one host per process (a GitHub Action run, a CLI, a
 server). Two hosts in one process would see each other's secrets and loggers. If a second consumer
 needs that, add a factory next to the variable rather than reaching around it, and reset the
@@ -197,12 +200,14 @@ something — a brand constant or an injected dependency.
 import { setLogger } from "@arkwarden/core/logger";
 import { registerTokenPrefix } from "@arkwarden/core/redact";
 import { setOidcTokenFetcher } from "@arkwarden/attest/keylessOidc";
+import { setSandboxHost } from "@arkwarden/sandbox/host";
 import { TOKEN_PREFIX } from "#app/brand";
 import { log } from "#app/utils/log";
 
 setLogger(log);                    // packages log through the host's logger
 registerTokenPrefix(TOKEN_PREFIX); // "akw_" tokens masked by shape
 setOidcTokenFetcher((aud) => fetchOidcIdToken(readOidcCreds()!, aud));
+setSandboxHost(sandboxHost);       // the product's part of the sandbox (temp dir, seals, wording)
 ```
 
 Consumers depend on the **published** packages as ordinary semver ranges resolved from
