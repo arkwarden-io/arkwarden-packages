@@ -250,7 +250,8 @@ interface EgressProxyOptions {
   /**
    * The name of the allow-list's owner in the status line a client prints for a refusal:
    * `Refused by the <label> shell network allow-list (<reason>)`. Without it the line reads
-   * `Refused by the shell network allow-list (<reason>)`.
+   * `Refused by the shell network allow-list (<reason>)`. Printable ASCII only: any other
+   * character refuses the start.
    */
   label?: string;
   /** called once per request that was refused. */
@@ -291,6 +292,14 @@ function refuseTunnel(
 
 /** Start the proxy on `socketPath` (owner-only). Resolves once it is listening. */
 export async function startEgressProxy(opts: EgressProxyOptions): Promise<EgressProxy> {
+  // the label goes into a status line as it is: Node throws on a character a reason phrase
+  // cannot carry (outside any handler, ending the process), and a line break would forge a
+  // header in the raw CONNECT answer. Printable ASCII only, refused before anything listens.
+  if (opts.label !== undefined && !/^[\x20-\x7e]*$/.test(opts.label)) {
+    throw new Error(
+      `the egress proxy's label ${JSON.stringify(opts.label)} is not printable ASCII; refusing to start it`,
+    );
+  }
   const refused = new Map<string, RefusedHost>();
   const tunnels = new Set<Socket>();
   let allowedTunnels = 0;

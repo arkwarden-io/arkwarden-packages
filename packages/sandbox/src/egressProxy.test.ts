@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { connect, createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -446,6 +446,57 @@ describe("startEgressProxy", () => {
       });
       expect(["ENOENT", "ECONNREFUSED"]).toContain(error.code);
     } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses a label a status line cannot carry, before it listens", async () => {
+    // a plain-http request puts the label in the reason phrase: Node throws on a character it
+    // cannot send there, outside any handler, which ended the host's process; a line break
+    // would split the raw CONNECT answer into a header of the label's own
+    const dir = mkdtempSync(join(tmpdir(), "sbx-egress-test-"));
+    try {
+      for (const label of ["Ark\u2713Warden", "Ark\r\nX-Injected: 1", "Ark\tWarden"]) {
+        const socketPath = join(dir, "p.sock");
+        await expect(
+          startEgressProxy({ socketPath, hosts: HOSTS, label }),
+          JSON.stringify(label),
+        ).rejects.toThrow("the egress proxy's label");
+        expect(existsSync(socketPath)).toBe(false);
+      }
+      const proxy = await startEgressProxy({
+        socketPath: join(dir, "ok.sock"),
+        hosts: HOSTS,
+        label: "Ark Warden-2 (CI)",
+      });
+      await proxy.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("answers a plain-http request with the label in its status line", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "sbx-egress-test-"));
+    const socketPath = join(dir, "p.sock");
+    const proxy = await startEgressProxy({ socketPath, hosts: HOSTS, label: "my-product" });
+    try {
+      const answer = await new Promise<string>((resolve, reject) => {
+        const socket = connect(socketPath);
+        let received = "";
+        socket.on("connect", () =>
+          socket.write("GET http://example.com/ HTTP/1.1\r\nHost: example.com\r\n\r\n"),
+        );
+        socket.on("data", (chunk) => {
+          received += chunk.toString();
+        });
+        socket.on("error", reject);
+        socket.on("close", () => resolve(received));
+      });
+      expect(answer.split("\r\n")[0]).toBe(
+        "HTTP/1.1 403 Refused by the my-product shell network allow-list (plain-http)",
+      );
+    } finally {
+      await proxy.close();
       rmSync(dir, { recursive: true, force: true });
     }
   });

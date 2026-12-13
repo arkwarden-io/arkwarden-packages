@@ -39,7 +39,8 @@ export interface SandboxHost {
   /**
    * The product's name, as a sandboxed command and its egress proxy print it: the prefix of the
    * error a command's network relay prints when it does not start, and the owner named in a
-   * refused tunnel's status line.
+   * refused tunnel's status line. Printable ASCII: a proxy with any other character in its
+   * label does not start, so the shell's network is refused.
    */
   readonly label: string;
   /**
