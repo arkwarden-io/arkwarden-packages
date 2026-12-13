@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.5](https://github.com/arkwarden-io/arkwarden-packages/compare/policy-spec-v0.2.4...policy-spec-v0.2.5) (2026-12-13)
+
+
+### Features
+
+* **policy-spec:** report a matches value that could not be checked ([#51](https://github.com/arkwarden-io/arkwarden-packages/issues/51)) ([1dd916f](https://github.com/arkwarden-io/arkwarden-packages/commit/1dd916fedf1a84d8df6e5c17af68b55e3ce396549b8ce679e8b7911c4e53e1dc))
+
+
+### Bug Fixes
+
+* **policy-spec:** retry a matches timeout before remembering it ([#49](https://github.com/arkwarden-io/arkwarden-packages/issues/49)) ([7ba6d65](https://github.com/arkwarden-io/arkwarden-packages/commit/7ba6d652cb75b3c4f724b2eb97676e9b1442ec3ebec658da4421b23453f99431))
+
 ## [0.2.4](https://github.com/arkwarden-io/arkwarden-packages/compare/policy-spec-v0.2.3...policy-spec-v0.2.4) (2026-12-11)
 
 
