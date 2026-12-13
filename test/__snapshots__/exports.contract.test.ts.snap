@@ -295,6 +295,7 @@ exports[`published export surface > @arkwarden/policy-spec/spec 1`] = `
   "AUTHORED_RULE_PREFIX",
   "MAX_MATCH_SUBJECT",
   "POLICY_OPERATORS",
+  "UNDETERMINED_MESSAGES",
   "authoredRuleId",
   "buildFixtures",
   "evaluateSpec",

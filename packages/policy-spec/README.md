@@ -67,9 +67,10 @@ console.log(authoredRuleId(rule.id), verdict.violates, verdict.reason);
 `spec`
 
 - `PolicyRuleSpec` is the rule: `id`, `title`, `source_requirement`, `resource_type`, `attribute`, `operator`, `value`, `when_absent`, `severity`, `theme`, `message` and optional examples.
-- `validateSpec(spec)` returns a list of error messages, empty when the rule is valid.
-- `evaluateSpec(spec, values)` returns `{ violates, reason }` for one resource's planned values.
-- `selfTestSpec(spec)` runs the rule against generated fixtures and returns a `SelfTestReport`.
+- `validateSpec(spec)` returns a list of error messages, empty when the rule is valid. When an author's `matches` example could not be checked, the error is exactly `UNDETERMINED_MESSAGES.too_slow` or `UNDETERMINED_MESSAGES.too_long`, so a caller can tell "pattern too slow" apart from other refusals.
+- `evaluateSpec(spec, values)` returns a `SpecVerdict`, `{ violates, reason, undetermined? }`, for one resource's planned values. See "Couldn't check" below.
+- `selfTestSpec(spec)` runs the rule against generated fixtures and returns a `SelfTestReport`. A case whose fixture could not be checked carries `undetermined`, and so does the report.
+- `Undetermined` is `"too_slow" | "too_long"`, and `UNDETERMINED_MESSAGES` maps each to its message.
 - `buildFixtures(spec, values?)` builds those fixtures: compliant, violating, absent and, for `non_empty`, empty.
 - `resolvePath(root, path, options?)` and `valueSatisfies(spec, value)` are the lower-level pieces of evaluation.
 - `nestValue(path, leaf)` builds the nested object a dotted path implies.
@@ -89,9 +90,28 @@ console.log(authoredRuleId(rule.id), verdict.violates, verdict.reason);
 - `selfTestSpec` passes only if every fixture behaves as expected and the rule can deny something. A rule that agrees with every fixture by never firing does not pass.
 - `validateSpec` requires a `source_requirement`, so each rule carries the sentence it came from, and a `theme` from `@arkwarden/crosswalk/themes`.
 - Comparison operators are type-guarded. A string is never ordered against a number.
-- `matches` patterns are screened before use. Patterns that are too long, that use syntax RE2 reads differently from JavaScript, or that nest quantifiers inside repeated groups are refused. Evaluation has a time budget: 100 ms per value and 500 ms across all the values one rule resolves in a single `evaluateSpec` call. A value that exceeds it, and any value left once the allowance is spent, counts as a violation. Nothing is remembered between calls, so a slow value does not make the pattern fail for other values. `matches` rules must supply `example_compliant` and `example_violating`.
+- `matches` patterns are screened before use. Patterns that are too long, that use syntax RE2 reads differently from JavaScript, or that nest quantifiers inside repeated groups are refused. Evaluation has a time budget: 100 ms per value and 500 ms across all the values one rule resolves in a single `evaluateSpec` call. A value that exceeds it, and any value left once the allowance is spent, counts as a violation, reported as undetermined (see below). A pattern and value pair that times out twice running is remembered and not run again, but only for that value, so a slow value does not make the pattern fail for other values. `matches` rules must supply `example_compliant` and `example_violating`.
 - The `spec` module uses `node:vm` to evaluate patterns, so import `operators` instead where only the list is needed in a browser.
 - Rules apply to one resource's planned values at a time. There are no cross-resource conditions.
+
+## Couldn't check
+
+A `matches` value can stop evaluation without an answer: the test runs past its time budget, or the value is longer than `MAX_MATCH_SUBJECT`. That is neither compliant nor non-compliant, so the verdict says so:
+
+- `violates` is still `true`, so code that reads only `violates` fails closed as before.
+- `undetermined` is `"too_slow"` or `"too_long"` and `reason` is the matching `UNDETERMINED_MESSAGES` entry. When both happened, `"too_slow"` is reported.
+- `undetermined` is set only when no value genuinely failed. If another value of the same rule really fails, the verdict is an ordinary violation with its own reason, which ends with how many more values could not be checked, and `undetermined` is not set.
+
+```ts
+const verdict = evaluateSpec(rule, values);
+if (verdict.undetermined) {
+  // could not evaluate: show it as such, and decide whether it blocks
+} else if (verdict.violates) {
+  // non-compliant
+}
+```
+
+`SelfTestReport.passed` and `denies_something` are computed as before and do not look at `undetermined`. A violating fixture that could not be checked still counts as denied, so treat a report with `undetermined` set as not passed if you want the strict reading.
 
 ## Versioning
 
