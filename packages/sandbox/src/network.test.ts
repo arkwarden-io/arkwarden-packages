@@ -261,6 +261,12 @@ describe("the shell's network, as the host words it", () => {
     }
   });
 
+  it("takes an empty temp dir from the host as none, never the process's working directory", () => {
+    install({ tempDir: () => "" });
+    const dir = egressSocketDir();
+    expect(dir.startsWith(join(tmpdir(), "egress-"))).toBe(true);
+  });
+
   it("removes the socket directory and the bound file on reset", async () => {
     install();
     const dir = egressSocketDir();

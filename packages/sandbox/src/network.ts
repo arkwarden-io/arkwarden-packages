@@ -149,7 +149,8 @@ let unavailable: string | undefined;
 
 /** a short, owner-only directory for the socket; unix socket paths top out near 108 bytes. */
 function socketDir(): string {
-  const base = getSandboxHost().tempDir() ?? tmpdir();
+  // an empty temp dir is none, as the home and the runner take it: never the working directory
+  const base = getSandboxHost().tempDir() || tmpdir();
   const dir = mkdtempSync(join(base, "egress-"));
   if (join(dir, "proxy.sock").length <= 100) return dir;
   rmSync(dir, { recursive: true, force: true });
