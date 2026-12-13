@@ -518,9 +518,13 @@ export interface HomeCredentialPaths {
   readonly files?: readonly string[];
 }
 
-/** `name` as a path inside a home, or a throw: a cover meant for the home must stay in it. */
+/**
+ * `name` as a path inside a home, or a throw: a cover meant for the home must stay in it. A
+ * trailing slash is dropped: `[ -f 'x/' ]` is false for a file, so a file named that way would
+ * never be covered, and a directory named that way would be covered twice.
+ */
 function homeRelative(name: string): string {
-  const path = normalize(name);
+  const path = normalize(name).replace(/\/+$/, "");
   if (isAbsolute(name) || path === "." || path === ".." || path.startsWith("../")) {
     throw new Error(
       `the sandbox host's home credential path ${JSON.stringify(name)} is not a path inside the home; refusing to start the shell`,

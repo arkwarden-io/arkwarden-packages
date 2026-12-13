@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
@@ -239,6 +240,41 @@ describe("homeSealCommands", () => {
     expect(
       homeSealCommands("/home/runner", [], MOUNT, { files: ["a/../.toolrc"] }, exists),
     ).toContain("--bind /dev/null '/home/runner/.toolrc'");
+  });
+
+  it("covers a host's file named with a trailing slash, which `[ -f ]` would never match", () => {
+    const home = mkdtempSync(join(tmpdir(), "sbx-home-slash-"));
+    try {
+      writeFileSync(join(home, ".toolrc"), "token");
+      mkdirSync(join(home, ".tool.d"));
+      // a stand-in for mount: records what it was asked to cover, and succeeds
+      const log = join(home, "mounts.log");
+      const mount = join(home, "mount.sh");
+      writeFileSync(mount, `#!/bin/sh\necho "$@" >> '${log}'\n`, { mode: 0o755 });
+      const script = homeSealCommands(
+        home,
+        [],
+        mount,
+        { dirs: [".tool.d/", ".ssh//"], files: [".toolrc/", "./.toolrc//"] },
+        exists,
+      );
+      const file = join(home, ".toolrc");
+      const dir = join(home, ".tool.d");
+      // each is covered once, by its own name, and a built-in name is not covered twice
+      expect(script.split(`--bind /dev/null '${file}'`)).toHaveLength(2);
+      expect(script.split(`tmpfs '${dir}'`)).toHaveLength(2);
+      expect(script.split(`tmpfs '${join(home, ".ssh")}'`)).toHaveLength(2);
+      expect(script).not.toContain(`${file}/`);
+      // and the guard in front of the file's cover really lets the cover run
+      const at = script.indexOf(`[ ! -f '${file}' ]`);
+      expect(at).toBeGreaterThanOrEqual(0);
+      const cover = script.slice(at, script.indexOf("exit 125; };", at) + "exit 125; };".length);
+      const run = spawnSync("bash", ["-c", cover], { encoding: "utf8" });
+      expect(run.status).toBe(0);
+      expect(readFileSync(log, "utf8")).toContain(`--bind /dev/null ${file}`);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 
   it("does not cover a credential path that holds or contains a workspace", () => {
