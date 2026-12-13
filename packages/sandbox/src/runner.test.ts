@@ -843,21 +843,24 @@ describe("sandbox command construction", () => {
     vi.stubEnv("CI", "true");
     const home = mkdtempSync(join(tmpdir(), "sbx-runner-home-"));
     try {
-      mkdirSync(join(home, ".terraform.d"));
+      mkdirSync(join(home, ".tool.d"));
       mkdirSync(join(home, ".aws"));
-      writeFileSync(join(home, ".terraformrc"), "x");
+      writeFileSync(join(home, ".toolrc"), "x");
       vi.stubEnv("HOME", home);
       const generic = await sandboxScript();
       expect(generic).toContain(`'/usr/bin/mount' -t tmpfs -o ro tmpfs '${join(home, ".aws")}'`);
-      expect(generic).not.toContain(".terraform");
+      // Terraform's are built in, so a host that names none still gets them covered
+      expect(generic).toContain(`tmpfs -o ro tmpfs '${join(home, ".terraform.d")}'`);
+      expect(generic).toContain(`--bind /dev/null '${join(home, ".terraformrc")}'`);
+      expect(generic).not.toContain(".tool");
       cp.spawn.mockClear();
 
       hostOverrides = {
-        homeCredentialPaths: { dirs: [".terraform.d"], files: [".terraformrc"] },
+        homeCredentialPaths: { dirs: [".tool.d"], files: [".toolrc"] },
       };
       const script = await sandboxScript();
-      const dir = join(home, ".terraform.d");
-      const file = join(home, ".terraformrc");
+      const dir = join(home, ".tool.d");
+      const file = join(home, ".toolrc");
       expect(script).toContain(
         `[ ! -d '${dir}' ] || '/usr/bin/mount' -t tmpfs -o ro tmpfs '${dir}'`,
       );

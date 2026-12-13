@@ -89,10 +89,11 @@ export interface SandboxHost {
    * The credential directories and files the host's own tools keep under the runner's real
    * home, as paths relative to it (a tool's credential directory, its config file with a token
    * in it), which no generic list can know. Every launch covers them on top of the built-in
-   * ones (`homeSealCommands` in `seal.ts`: git's, npm's, pip's, curl's and the cloud CLIs'),
-   * exactly the same way: a directory with an empty read-only tmpfs, a file with `/dev/null`,
-   * a path that holds or sits inside a workspace left alone, and one that exists but cannot be
-   * covered ending the launch. A path that is not inside the home refuses the launch.
+   * ones (`homeSealCommands` in `seal.ts`: git's, npm's, pip's, Terraform's, curl's and the
+   * cloud CLIs'), exactly the same way: a directory with an empty read-only tmpfs, a file with
+   * `/dev/null`, a path that holds or sits inside a workspace left alone, and one that exists
+   * but cannot be covered ending the launch. A path that is not inside the home refuses the
+   * launch. The built-in ones are covered whatever the host names.
    */
   readonly homeCredentialPaths?: HomeCredentialPaths;
   /**

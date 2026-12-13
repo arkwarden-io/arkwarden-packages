@@ -492,8 +492,8 @@ export function reenterCommand(cwd: string): string {
  * Directories and files under the runner's real home that hold credentials a step may have
  * left there: the CLIs' config (`gh`, gcloud and the rest live in `.config`), the cloud
  * credentials, the container and cluster configs, ssh and gpg keys, and the plain-text
- * credential files of git, npm, pip and curl. The host adds the ones its own tools write
- * (`HomeCredentialPaths`).
+ * credential files of git, npm, pip, Terraform and curl. The host adds the ones its own tools
+ * write (`HomeCredentialPaths`); it cannot take one of these away.
  */
 const HOME_HIDDEN_DIRS = [
   ".config",
@@ -503,8 +503,15 @@ const HOME_HIDDEN_DIRS = [
   ".kube",
   ".ssh",
   ".gnupg",
+  ".terraform.d",
 ] as const;
-const HOME_HIDDEN_FILES = [".netrc", ".npmrc", ".pypirc", ".git-credentials"] as const;
+const HOME_HIDDEN_FILES = [
+  ".netrc",
+  ".npmrc",
+  ".pypirc",
+  ".git-credentials",
+  ".terraformrc",
+] as const;
 
 /**
  * Credential directories and files under the runner's home that a host adds to the built-in

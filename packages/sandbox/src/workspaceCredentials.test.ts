@@ -303,33 +303,35 @@ describe("credentialCover", () => {
     ).toEqual(["/t/a"]);
   });
 
-  it("leaves Terraform's and its azurerm provider's pointers to the host", () => {
+  it("reads Terraform's and its azurerm provider's pointers with no host naming them", () => {
     const bare = credentialCover([]);
     for (const name of ["TF_CLI_CONFIG_FILE", "ARM_OIDC_TOKEN_FILE_PATH"]) {
-      expect(CREDENTIAL_POINTER_VARS, name).not.toContain(name);
-      expect(bare.isCredentialPointerName(name), name).toBe(false);
+      expect(CREDENTIAL_POINTER_VARS, name).toContain(name);
+      expect(bare.isCredentialPointerName(name), name).toBe(true);
+      expect(bare.isCredentialPointerName(name.toLowerCase()), name).toBe(true);
     }
-    expect(CREDENTIAL_POINTER_VARS.filter((name) => /^(?:TF|ARM)_/.test(name))).toEqual([]);
   });
 
-  it("hides a host's Terraform pointers exactly as it hides the generic ones", () => {
+  it("hides what Terraform's pointers name exactly as it hides the other generic ones", () => {
     const config = join(temp, "terraformrc");
     const token = join(temp, "azure-oidc-token");
     const kube = join(temp, "kubeconfig");
     for (const file of [config, token, kube]) writeFileSync(file, "x");
     const env = { TF_CLI_CONFIG_FILE: config, ARM_OIDC_TOKEN_FILE_PATH: token, KUBECONFIG: kube };
-    const bare = credentialCover([]).credentialHideCommands(env, [repo], MOUNT);
-    expect(covers(bare, config, "file")).toBe(false);
-    expect(covers(bare, token, "file")).toBe(false);
-    resetCredentialRecord();
-    const cover = credentialCover(["TF_CLI_CONFIG_FILE", "ARM_OIDC_TOKEN_FILE_PATH"]);
-    expect(cover.isCredentialPointerName("tf_cli_config_file")).toBe(true);
-    const script = cover.credentialHideCommands(env, [repo], MOUNT);
+    const script = credentialCover([]).credentialHideCommands(env, [repo], MOUNT);
     for (const file of [config, token, kube]) {
       expect(script).toContain(
         `[ ! -e '${file}' ] || '${MOUNT}' --bind /dev/null '${file}' 2>/dev/null || { echo 'the sandbox could not hide ${file} from the shell, so the shell was not started' >&2; exit 125; };`,
       );
     }
+    // a host that names one again changes nothing: it is covered once
+    resetCredentialRecord();
+    const again = credentialCover(["TF_CLI_CONFIG_FILE"]).credentialHideCommands(
+      env,
+      [repo],
+      MOUNT,
+    );
+    expect(again.split(`--bind /dev/null '${config}'`)).toHaveLength(2);
   });
 
   it("is what a host binds: its token file on top of the generic list", () => {

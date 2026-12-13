@@ -152,12 +152,21 @@ describe("homeSealCommands", () => {
 
   it("covers the credential directories and files under the home so the shell cannot read them", () => {
     const script = homeSealCommands("/home/runner", ["/home/runner/work/repo"], MOUNT, {}, exists);
-    for (const dir of [".config", ".aws", ".azure", ".docker", ".kube", ".ssh", ".gnupg"]) {
+    for (const dir of [
+      ".config",
+      ".aws",
+      ".azure",
+      ".docker",
+      ".kube",
+      ".ssh",
+      ".gnupg",
+      ".terraform.d",
+    ]) {
       expect(script).toContain(
         `[ ! -d '/home/runner/${dir}' ] || '${MOUNT}' -t tmpfs -o ro tmpfs '/home/runner/${dir}'`,
       );
     }
-    for (const file of [".netrc", ".npmrc", ".git-credentials"]) {
+    for (const file of [".netrc", ".npmrc", ".pypirc", ".git-credentials", ".terraformrc"]) {
       expect(script).toContain(
         `[ ! -f '/home/runner/${file}' ] || '${MOUNT}' --bind /dev/null '/home/runner/${file}'`,
       );
@@ -170,17 +179,20 @@ describe("homeSealCommands", () => {
     expect(script).toContain("so the shell was not started");
   });
 
-  it("leaves Terraform's credential files to the host: the generic lists name none", () => {
+  it("covers Terraform's credential directory and CLI config with no host naming them", () => {
     const script = homeSealCommands("/home/runner", ["/home/runner/work/repo"], MOUNT, {}, exists);
-    expect(script).not.toContain(".terraformrc");
-    expect(script).not.toContain(".terraform.d");
-    expect(script).not.toMatch(/terraform/i);
+    expect(script).toContain(
+      `[ ! -d '/home/runner/.terraform.d' ] || '${MOUNT}' -t tmpfs -o ro tmpfs '/home/runner/.terraform.d' 2>/dev/null || { echo 'the sandbox could not hide /home/runner/.terraform.d from the shell, so the shell was not started' >&2; exit 125; };`,
+    );
+    expect(script).toContain(
+      `[ ! -f '/home/runner/.terraformrc' ] || '${MOUNT}' --bind /dev/null '/home/runner/.terraformrc' 2>/dev/null || { echo 'the sandbox could not hide /home/runner/.terraformrc from the shell, so the shell was not started' >&2; exit 125; };`,
+    );
   });
 
   it("covers the host's own credential directories and files exactly as it covers its own", () => {
     const host = {
-      dirs: [".terraform.d", ".tool/state", ".aws", ".terraform.d"],
-      files: [".terraformrc", ".npmrc", ".terraformrc"],
+      dirs: [".tool.d", ".tool/state", ".aws", ".terraform.d", ".tool.d"],
+      files: [".toolrc", ".npmrc", ".terraformrc", ".toolrc"],
     };
     const script = homeSealCommands(
       "/home/runner",
@@ -190,27 +202,29 @@ describe("homeSealCommands", () => {
       exists,
     );
     const builtIn = homeSealCommands("/home/runner", ["/home/runner/work/repo"], MOUNT, {}, exists);
-    for (const dir of [".terraform.d", ".tool/state"]) {
+    for (const dir of [".tool.d", ".tool/state"]) {
       expect(script).toContain(
         `[ ! -d '/home/runner/${dir}' ] || '${MOUNT}' -t tmpfs -o ro tmpfs '/home/runner/${dir}' 2>/dev/null || { echo 'the sandbox could not hide /home/runner/${dir} from the shell, so the shell was not started' >&2; exit 125; };`,
       );
     }
     expect(script).toContain(
-      `[ ! -f '/home/runner/.terraformrc' ] || '${MOUNT}' --bind /dev/null '/home/runner/.terraformrc' 2>/dev/null || { echo 'the sandbox could not hide /home/runner/.terraformrc from the shell, so the shell was not started' >&2; exit 125; };`,
+      `[ ! -f '/home/runner/.toolrc' ] || '${MOUNT}' --bind /dev/null '/home/runner/.toolrc' 2>/dev/null || { echo 'the sandbox could not hide /home/runner/.toolrc from the shell, so the shell was not started' >&2; exit 125; };`,
     );
     // the built-in covers are all still there, in front, and a repeated name is covered once
     expect(script.startsWith(builtIn)).toBe(true);
     for (const once of [
       "tmpfs '/home/runner/.aws'",
       "tmpfs '/home/runner/.terraform.d'",
+      "tmpfs '/home/runner/.tool.d'",
       "/dev/null '/home/runner/.npmrc'",
       "/dev/null '/home/runner/.terraformrc'",
+      "/dev/null '/home/runner/.toolrc'",
     ]) {
       expect(script.split(once), once).toHaveLength(2);
     }
     // a host's directory is covered as a directory and its file as a file, never the other way
-    expect(script).not.toContain("--bind /dev/null '/home/runner/.terraform.d'");
-    expect(script).not.toContain("tmpfs -o ro tmpfs '/home/runner/.terraformrc'");
+    expect(script).not.toContain("--bind /dev/null '/home/runner/.tool.d'");
+    expect(script).not.toContain("tmpfs -o ro tmpfs '/home/runner/.toolrc'");
   });
 
   it("does not cover a host's credential path that holds or contains a workspace", () => {
