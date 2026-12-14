@@ -62,7 +62,21 @@ const SKIP_DIRS = new Set(["node_modules", "dist", "build", "coverage", ".next",
  * rather than a bare string list so a reasonless entry cannot be written: the
  * next person to hit this failure has to say WHY out loud, in the diff.
  */
-const NOT_YET_ADOPTED: readonly { module: string; reason: string }[] = [];
+const SANDBOX_MOVE =
+  "moved here from arkwarden-refactor; Refactor and ArkWarden Scan switch to it, deleting their copies, once a release carries it";
+const NOT_YET_ADOPTED: readonly { module: string; reason: string }[] = [
+  { module: "sandbox/allowList", reason: SANDBOX_MOVE },
+  { module: "sandbox/egressProxy", reason: SANDBOX_MOVE },
+  { module: "sandbox/gitExec", reason: SANDBOX_MOVE },
+  { module: "sandbox/home", reason: SANDBOX_MOVE },
+  { module: "sandbox/host", reason: SANDBOX_MOVE },
+  { module: "sandbox/network", reason: SANDBOX_MOVE },
+  { module: "sandbox/runner", reason: SANDBOX_MOVE },
+  { module: "sandbox/seal", reason: SANDBOX_MOVE },
+  { module: "sandbox/shellEnv", reason: SANDBOX_MOVE },
+  { module: "sandbox/trustedBinary", reason: SANDBOX_MOVE },
+  { module: "sandbox/workspaceCredentials", reason: SANDBOX_MOVE },
+];
 
 /**
  * Matches the specifier of an `import … from`, an `export … from`, a bare
