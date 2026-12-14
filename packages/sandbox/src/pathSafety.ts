@@ -116,6 +116,9 @@ function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+/** `O_NONBLOCK` where the platform has it: opening a FIFO without it blocks the process for ever. */
+const O_NONBLOCK: number = constants.O_NONBLOCK ?? 0;
+
 /** Throws unless `dir` (a real path) still resolves to itself: no component became a link. */
 function assertDirectoryUnchanged(dir: string, userPath: string): void {
   let now: string | null;
@@ -138,13 +141,20 @@ function assertDirectoryUnchanged(dir: string, userPath: string): void {
  * open instead of being followed. Windows has no `O_NOFOLLOW`, so there an `lstat` probe
  * refuses a link just before the open. The descriptor must be a regular file, and its
  * directory must still resolve to the same real path once it is open.
+ *
+ * The workspace can hold a FIFO (or a device) planted by whoever wrote it, and `openSync` on a
+ * FIFO with no writer blocks the whole event loop, timeouts included. So `lstat` refuses
+ * anything but a regular file BEFORE the open, and the open itself is `O_NONBLOCK`, which
+ * covers a FIFO swapped in between the two; the `fstat` afterwards is the final word.
  */
 export function openWithinCwd(cwd: string, userPath: string): number {
   const real = resolveWithinCwd(cwd, userPath);
-  if (O_NOFOLLOW === 0 && lstatSync(real).isSymbolicLink()) {
+  const entry = lstatSync(real);
+  if (entry.isSymbolicLink()) {
     throw new Error(`path '${userPath}' is a symlink; refusing to follow it.`);
   }
-  const fd = openSync(real, constants.O_RDONLY | O_NOFOLLOW);
+  if (!entry.isFile()) throw new Error(`path '${userPath}' is not a regular file.`);
+  const fd = openSync(real, constants.O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
   try {
     if (!fstatSync(fd).isFile()) throw new Error(`path '${userPath}' is not a regular file.`);
     assertDirectoryUnchanged(dirname(real), userPath);
