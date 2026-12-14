@@ -2,7 +2,9 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "workspaces": {
     ".": {
-      "entry": ["scripts/*.ts"]
+      // vitest.stryker.config.ts is named only by stryker.config.json
+      // (`vitest.configFile`), which knip's Stryker plugin does not follow.
+      "entry": ["scripts/*.ts", "vitest.stryker.config.ts"]
     }
   },
   // Run by scripts/check-packages.ts through `pnpm exec`, which knip cannot see

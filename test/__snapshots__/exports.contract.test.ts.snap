@@ -362,10 +362,37 @@ exports[`published export surface > @arkwarden/sandbox/activity 1`] = `
 ]
 `;
 
+exports[`published export surface > @arkwarden/sandbox/allowList 1`] = `
+[
+  "isShellNetworkHost",
+  "parseShellNetworkHosts",
+]
+`;
+
+exports[`published export surface > @arkwarden/sandbox/egressProxy 1`] = `
+[
+  "displayHost",
+  "hostAllowed",
+  "isPublicAddress",
+  "startEgressProxy",
+  "vetConnectTarget",
+]
+`;
+
 exports[`published export surface > @arkwarden/sandbox/exitHandler 1`] = `
 [
   "exitWithSignal",
   "onExitSignal",
+]
+`;
+
+exports[`published export surface > @arkwarden/sandbox/gitExec 1`] = `
+[
+  "GIT_ISOLATION_ENV",
+  "GIT_PROGRAM_CONFIG",
+  "GIT_TRANSPORT_ENV",
+  "createGitExec",
+  "isolatedGitEnv",
 ]
 `;
 
@@ -374,6 +401,24 @@ exports[`published export surface > @arkwarden/sandbox/glob 1`] = `
   "globToRegex",
   "isPathAllowed",
   "validateGlob",
+]
+`;
+
+exports[`published export surface > @arkwarden/sandbox/home 1`] = `
+[
+  "privateHomeDirs",
+  "privateHomeEnv",
+  "shellHomeEnv",
+]
+`;
+
+exports[`published export surface > @arkwarden/sandbox/host 1`] = `
+[
+  "getSandboxHost",
+  "hostCredentialEnv",
+  "requireHostTempDir",
+  "resetSandboxHost",
+  "setSandboxHost",
 ]
 `;
 
@@ -391,11 +436,81 @@ exports[`published export surface > @arkwarden/sandbox/nativeFsDenies 1`] = `
 ]
 `;
 
+exports[`published export surface > @arkwarden/sandbox/network 1`] = `
+[
+  "RELAY_SOURCE",
+  "SANDBOX_PROXY_PORT",
+  "announceOpenShellNetwork",
+  "configureShellNetwork",
+  "egressBoundIdentity",
+  "egressBoundSocketPath",
+  "egressSocketDir",
+  "egressSocketIdentity",
+  "egressSocketPath",
+  "ensureEgressProxy",
+  "ensureScopedEgressProxy",
+  "netnsStartupScript",
+  "noteShellNetworkUnavailable",
+  "recordEgressSocket",
+  "refusedEgress",
+  "resetShellNetwork",
+  "shellNetworkPolicy",
+  "shellNetworkUnavailable",
+  "shellProxyEnv",
+]
+`;
+
 exports[`published export surface > @arkwarden/sandbox/pathSafety 1`] = `
 [
   "openWithinCwd",
   "resolveWithinCwd",
   "writeFileWithinCwd",
+]
+`;
+
+exports[`published export surface > @arkwarden/sandbox/runner 1`] = `
+[
+  "MAX_CAPTURE_CHARS",
+  "MAX_OUTPUT_CHARS",
+  "capOutput",
+  "createCappedBuffer",
+  "dropPrivilegesArgs",
+  "egressBindScript",
+  "getSandboxMethod",
+  "isCiRun",
+  "isGitCommand",
+  "killBackground",
+  "proxySocketCover",
+  "resolveRepoRoot",
+  "resolveShellTimeout",
+  "resolveShellWorkingDirectory",
+  "runSandboxed",
+  "runSandboxedOfflineSync",
+  "sandboxMode",
+  "signalBackgroundGroup",
+  "startBackground",
+]
+`;
+
+exports[`published export surface > @arkwarden/sandbox/seal 1`] = `
+[
+  "SEAL_FAILED_STATUS",
+  "actionRootDirs",
+  "ancestorsOf",
+  "hideCommands",
+  "homeSealCommands",
+  "mkdirWithin",
+  "prepareHarnessSeal",
+  "privateHomeCommands",
+  "reenterCommand",
+  "sealCommands",
+  "shSingleQuote",
+  "tempDirPathEntries",
+  "toolInstallDirs",
+  "within",
+  "writablePathDirs",
+  "writeHarnessFile",
+  "writeToolOutputFile",
 ]
 `;
 
@@ -413,6 +528,13 @@ exports[`published export surface > @arkwarden/sandbox/shell 1`] = `
 ]
 `;
 
+exports[`published export surface > @arkwarden/sandbox/shellEnv 1`] = `
+[
+  "isPublishCredentialName",
+  "shellEnv",
+]
+`;
+
 exports[`published export surface > @arkwarden/sandbox/subprocess 1`] = `
 [
   "DEFAULT_MAX_RETAINED_BYTES",
@@ -425,6 +547,27 @@ exports[`published export surface > @arkwarden/sandbox/subprocess 1`] = `
   "terminateTrackedChildren",
   "trackChild",
   "untrackChild",
+]
+`;
+
+exports[`published export surface > @arkwarden/sandbox/trustedBinary 1`] = `
+[
+  "TRUSTED_DIRS",
+  "TRUSTED_PATH",
+  "findBinaryOutsideRoots",
+  "findTrustedBinary",
+  "isRootControlled",
+  "requireTrustedBinary",
+  "trustedBinary",
+]
+`;
+
+exports[`published export surface > @arkwarden/sandbox/workspaceCredentials 1`] = `
+[
+  "CREDENTIAL_POINTER_VARS",
+  "credentialCover",
+  "findCredentialFiles",
+  "resetCredentialRecord",
 ]
 `;
 

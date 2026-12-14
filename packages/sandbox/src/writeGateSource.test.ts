@@ -38,6 +38,34 @@ type Gate = {
   repoRelativePath: (rawPath: string, root: string) => string | null;
 };
 
+/**
+ * Empty, except under mutation testing (`pnpm test:mutation`). Stryker instruments the
+ * embedded functions (`globToRegex` and the `pathMatch.ts` helpers), so their
+ * `toString()` calls the helpers it defines at the top of each instrumented file, which
+ * the emitted text does not carry. These are the same three helpers over the same
+ * process-wide namespace, so a mutant is active in the embedded copy exactly when it is
+ * active in the imported one, as it would be in a real gate built from mutated code.
+ */
+function strykerHelpers(source: string): string {
+  if (!source.includes("stryMutAct_9fa48(")) return "";
+  return `function stryNS_9fa48() { return globalThis.__stryker__ || (globalThis.__stryker__ = {}); }
+function stryCov_9fa48(...ids) {
+  const ns = stryNS_9fa48();
+  const cov = ns.mutantCoverage || (ns.mutantCoverage = { static: {}, perTest: {} });
+  const c = ns.currentTestId ? (cov.perTest[ns.currentTestId] ||= {}) : cov.static;
+  for (const id of ids) c[id] = (c[id] || 0) + 1;
+}
+function stryMutAct_9fa48(id) {
+  const ns = stryNS_9fa48();
+  if (ns.activeMutant !== id) return false;
+  if (ns.hitCount !== undefined && ++ns.hitCount > ns.hitLimit) {
+    throw new Error("Stryker: Hit count limit reached (" + ns.hitCount + ")");
+  }
+  return true;
+}
+`;
+}
+
 let work: string;
 let repo: string;
 let gate: Gate;
@@ -55,7 +83,7 @@ beforeAll(async () => {
   const modulePath = join(work, "gate.mjs");
   writeFileSync(
     modulePath,
-    `${WRITE_GATE_HELPERS_SOURCE}\nexport { refuseWrite, readWritePolicy, repoRelativePath };\n`,
+    `${strykerHelpers(WRITE_GATE_HELPERS_SOURCE)}${WRITE_GATE_HELPERS_SOURCE}\nexport { refuseWrite, readWritePolicy, repoRelativePath };\n`,
   );
   gate = (await import(pathToFileURL(modulePath).href)) as Gate;
 });

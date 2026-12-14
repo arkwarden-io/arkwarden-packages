@@ -7,3 +7,7 @@ coverage/
 .env.local
 .pnpm-store/
 .temp/
+# Stryker mutation testing (`pnpm test:mutation`): its sandbox copies and reports
+.stryker-tmp/
+reports/mutation/
+stryker.log

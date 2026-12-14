@@ -519,6 +519,9 @@ interface GitExecOptions extends Omit<ShellOptions, "env"> {
 /**
  * Run git through `$` with the user and system configuration switched off.
  *
+ * @deprecated Use `createGitExec` from `@arkwarden/sandbox/gitExec`, which also neutralises the
+ * per-name `filter`, `diff` and `merge` drivers a repository defines and allows https only.
+ *
  * Repository-local keys that run a program (fsmonitor, hooks, ssh command, credential
  * helper) are pinned too, so a `.git/config` or hook planted by the agent is not run by the
  * host; see `GIT_PINNED_CONFIG` for what stays out of reach.
@@ -535,6 +538,8 @@ export function gitExec(args: string[], options: GitExecOptions = {}): string {
 /**
  * `gitExec` that does not block the host (see `$async`): for the git calls that can run
  * long, such as a fetch, a range-diff or a diff of a large change.
+ *
+ * @deprecated Use `createGitExec` from `@arkwarden/sandbox/gitExec` (see `gitExec`).
  */
 export function gitExecAsync(args: string[], options: GitExecOptions = {}): Promise<string> {
   const [cmd, fullArgs, shellOptions] = gitInvocation(args, options);

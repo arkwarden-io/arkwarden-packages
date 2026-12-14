@@ -1,0 +1,22 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "testRunner": "vitest",
+  "plugins": ["@stryker-mutator/vitest-runner"],
+  "vitest": {
+    "configFile": "vitest.stryker.config.ts"
+  },
+  "tsconfigFile": "tsconfig.stryker-skip-rewrite.json",
+  "mutate": ["packages/sandbox/src/**/*.ts", "!packages/sandbox/src/**/*.test.ts"],
+  "thresholds": {
+    "high": 80,
+    "low": 60,
+    "break": 67
+  },
+  "coverageAnalysis": "perTest",
+  "ignoreStatic": true,
+  "reporters": ["clear-text", "progress", "json", "html"],
+  "concurrency": 4,
+  "timeoutMS": 30000,
+  "dryRunTimeoutMinutes": 20,
+  "tempDirName": ".stryker-tmp"
+}

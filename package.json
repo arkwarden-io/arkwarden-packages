@@ -25,6 +25,7 @@
     "test": "vitest",
     "test:catalog": "vitest run --config vitest.catalog.config.ts",
     "test:coverage": "vitest run --coverage",
+    "test:mutation": "stryker run",
     "test:run": "vitest run",
     "typecheck": "tsc --noEmit",
     "upDeps": "pnpm up --latest -r"
@@ -33,6 +34,8 @@
     "@arethetypeswrong/cli": "^0.18.5",
     "@biomejs/biome": "2.6.9",
     "@fast-check/vitest": "^0.5.0",
+    "@stryker-mutator/core": "10.0.0",
+    "@stryker-mutator/vitest-runner": "10.0.0",
     "@types/node": "^24.19.4",
     "@vitest/coverage-v8": "^5.1.2",
     "fast-check": "^4.11.0",

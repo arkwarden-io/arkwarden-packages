@@ -1,0 +1,129 @@
+name: Mutation tests
+
+# Stryker mutation testing over packages/sandbox/src (stryker.config.json `mutate`):
+# the signal that the tests would CATCH a broken sandbox, not merely execute it.
+# Too slow for every pull request, so it runs weekly and on demand. The run fails
+# when the score drops below `thresholds.break`; ratchet that floor up as survivors
+# are killed, never down, and keep it in force when more of the sandbox moves here.
+#
+# The runner is PATCHED (patches/@stryker-mutator__vitest-runner@10.0.0.patch, wired
+# in pnpm-workspace.yaml `patchedDependencies`): @stryker-mutator/vitest-runner 10.0.0
+# builds each mutant's test filter by joining suite and test names with a SPACE, and
+# Vitest 5 matches `testNamePattern` against `fullTestName`, which it joins with
+# " > ". Unpatched, the pattern never matches, every test is skipped and every mutant
+# scores `Survived`: a 0.00% score with "Ran 0.00 tests per mutant", and nothing warns
+# because the runner declares `vitest >=2.0.0`. If a score ever reads 0% again, suspect
+# the patch first. When a runner release fixes it upstream, bump and drop the patch;
+# pnpm refuses to install a patch that no longer applies, which is the reminder.
+#
+# The floor (`thresholds.break` 67) is the first clean local run, rounded down: 68.02%
+# over 1406 mutants in packages/sandbox/src (2026-12-13, Node 24, 4 workers, 27 minutes).
+# An earlier run read 70.01%, but some of its kills were a timing flake in shell.test.ts
+# (a 2-second wait for a killed grandchild, too short on a loaded host), since widened.
+# Confirm it against the first CI run. `timeout-minutes` leaves room for a slower runner;
+# raise it when the `mutate` surface grows rather than let the job time out with no score.
+# The namespace runner, seal and egress proxy added about 2300 mutants (about 25 minutes
+# more in one local run on four cores), hence 90.
+#
+# `tsconfigFile` in stryker.config.json names a file that does not exist, on purpose:
+# Stryker rewrites the tsconfig it is given through the TypeScript compiler API, and
+# TypeScript 7 has none, so the rewrite would crash before the first mutant. Vitest
+# never reads that file, so skipping the rewrite costs nothing.
+
+on:
+  schedule:
+    - cron: "17 4 * * 1" # Mondays 04:17 UTC
+  workflow_dispatch:
+
+# Default-deny at the workflow level; each job opts into exactly what it needs.
+permissions: {}
+
+concurrency:
+  group: mutation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mutation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # `thresholds.break` in stryker.config.json makes this exit non-zero when the
+      # score drops below the floor: the regression signal this job exists for.
+      - run: pnpm test:mutation
+
+      # The overall score in the run summary, so a regression is visible without
+      # opening the log. Runs even when the floor failed the step above.
+      - name: Mutation score summary
+        if: always()
+        run: |
+          set -euo pipefail
+          report=reports/mutation/mutation.json
+          if [ ! -f "$report" ]; then
+            echo "No mutation report was written." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          node -e '
+            const fs = require("node:fs");
+            const report = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+            const lines = ["| Module | Killed | Survived | No coverage | Score |", "| --- | ---: | ---: | ---: | ---: |"];
+            const total = { killed: 0, survived: 0, noCoverage: 0 };
+            for (const [file, { mutants }] of Object.entries(report.files).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+              const n = { killed: 0, survived: 0, noCoverage: 0 };
+              for (const m of mutants) {
+                if (m.status === "Killed" || m.status === "Timeout") n.killed++;
+                else if (m.status === "Survived") n.survived++;
+                else if (m.status === "NoCoverage") n.noCoverage++;
+              }
+              for (const k of Object.keys(total)) total[k] += n[k];
+              const valid = n.killed + n.survived + n.noCoverage;
+              lines.push(`| ${file} | ${n.killed} | ${n.survived} | ${n.noCoverage} | ${valid ? ((100 * n.killed) / valid).toFixed(2) : "n/a"}% |`);
+            }
+            const valid = total.killed + total.survived + total.noCoverage;
+            lines.push(`| **all** | ${total.killed} | ${total.survived} | ${total.noCoverage} | ${valid ? ((100 * total.killed) / valid).toFixed(2) : "n/a"}% |`);
+            console.log(["## Mutation score", "", ...lines].join("\n"));
+          ' "$report" >> "$GITHUB_STEP_SUMMARY"
+
+  # A scheduled run that fails notifies only the person who last edited the cron line.
+  # Open an issue the first time and comment on it afterwards, so a failure has an owner
+  # in the tracker. A separate job so it also runs when `mutation` is cancelled at its
+  # timeout.
+  notify:
+    needs: mutation
+    if: ${{ always() && github.event_name == 'schedule' && needs.mutation.result != 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          WORKFLOW: ${{ github.workflow }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          title="Scheduled run failed: ${WORKFLOW}"
+          number="$(gh issue list --state open --search "\"${title}\" in:title" --json number,title \
+            --jq "map(select(.title == \"${title}\")) | .[0].number // empty")"
+          if [ -n "${number}" ]; then
+            gh issue comment "${number}" --body "Failed again: ${RUN_URL}"
+          else
+            gh issue create --title "${title}" \
+              --body "The scheduled \"${WORKFLOW}\" run failed: ${RUN_URL}"$'\n\n'"This issue is updated on each later failure; close it once the cause is fixed."
+          fi

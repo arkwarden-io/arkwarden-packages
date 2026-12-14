@@ -89,16 +89,51 @@ file that declares them.
 signal-delivery and secret-stripping behaviour only exists at the real process boundary; mocking it
 would test the mock.
 
+## Mutation testing
+
+`pnpm test:mutation` runs Stryker over `packages/sandbox/src` (`stryker.config.json`): it changes the
+code one small edit at a time and checks that some test fails, so a surviving mutant is a line no test
+would notice changing. It takes about half an hour, so CI runs it weekly and on demand
+(`.github/workflows/mutation.yml`), not on every pull request. The run fails below
+`thresholds.break`, which was set just under the first clean measured score (68.02%, so 67). Raise it as
+survivors are killed, never lower it, and keep it in force when more of the sandbox moves here. The
+HTML report is written to `reports/mutation/`.
+
+Four things keep it honest, and each is easy to lose:
+
+- **The runner is patched** (`patches/@stryker-mutator__vitest-runner@10.0.0.patch`, wired in
+  `pnpm-workspace.yaml`). Unpatched, it joins test names with a space while Vitest 5 matches them
+  joined with `" > "`: every test is skipped and every mutant "survives", with a score of 0% and
+  "Ran 0.00 tests per mutant". If a score ever reads 0% again, suspect the patch first.
+- **`tsconfigFile` names a file that does not exist**, on purpose: Stryker rewrites that file through
+  the TypeScript compiler API, which TypeScript 7 does not have. Vitest never reads it.
+- **`vitest.stryker.config.ts` is `vitest.config.ts` plus pinned reporters**, so the source alias
+  carries over. Stryker runs Vitest in worker threads, where `process.chdir()` throws, and from a
+  sandbox copy of the repository with no `.git`: a test passes its own `cwd` and makes its own
+  repository rather than relying on the process's. Stryker also refuses to start unless every test
+  passes there first.
+- **The embedded gate helpers carry Stryker's helpers in the test.** `writeGateSource.test.ts` runs the
+  `toString()` of instrumented functions, so it defines the three helpers those call (the same
+  process-wide namespace), and a mutant in `globToRegex` is live in the embedded copy too.
+
+Mutants run in the Vitest worker only: a test that spawns a child process to import a module runs
+the unmutated code there, so it can neither kill nor wrongly keep a mutant.
+
 ## Process-wide state
 
-Six pieces of state are module-level variables, so they are shared by everything in one process
+Some state is held in module-level variables, so it is shared by everything in one process
 (and by every test in one vitest worker): the logger (`core/logger`), the user env allow-list
 (`core/secrets`), the registered secrets and token prefixes (`core/redact`), the git binary
-fingerprint and the auth server (`ci/gitAuth`) and the OIDC token fetcher (`attest/keylessOidc`).
+fingerprint and the auth server (`ci/gitAuth`), the OIDC token fetcher (`attest/keylessOidc`),
+the sandbox host (`sandbox/host`), the shell's network policy, its proxies and what they refused
+(`sandbox/network`), the probed sandbox method and the background processes (`sandbox/runner`)
+and the record of hidden credential files (`sandbox/workspaceCredentials`).
 That is deliberate for the intended shape, one host per process (a GitHub Action run, a CLI, a
 server). Two hosts in one process would see each other's secrets and loggers. If a second consumer
 needs that, add a factory next to the variable rather than reaching around it, and reset the
-variable in tests.
+variable in tests. The sandbox host is stricter: `setSandboxHost` takes one host per process, and a
+second, different one throws rather than replace the first (the same object again is a no-op).
+`resetSandboxHost` is the test seam and nothing else calls it.
 
 ## Licensing
 
@@ -167,12 +202,14 @@ something — a brand constant or an injected dependency.
 import { setLogger } from "@arkwarden/core/logger";
 import { registerTokenPrefix } from "@arkwarden/core/redact";
 import { setOidcTokenFetcher } from "@arkwarden/attest/keylessOidc";
+import { setSandboxHost } from "@arkwarden/sandbox/host";
 import { TOKEN_PREFIX } from "#app/brand";
 import { log } from "#app/utils/log";
 
 setLogger(log);                    // packages log through the host's logger
 registerTokenPrefix(TOKEN_PREFIX); // "akw_" tokens masked by shape
 setOidcTokenFetcher((aud) => fetchOidcIdToken(readOidcCreds()!, aud));
+setSandboxHost(sandboxHost);       // the product's part of the sandbox (temp dir, seals, wording)
 ```
 
 Consumers depend on the **published** packages as ordinary semver ranges resolved from
