@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.3.2](https://github.com/arkwarden-io/arkwarden-packages/compare/attest-v0.3.1...attest-v0.3.2) (2026-12-14)
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @arkwarden/core bumped to 0.3.2
+
 ## [0.3.1](https://github.com/arkwarden-io/arkwarden-packages/compare/attest-v0.3.0...attest-v0.3.1) (2026-12-12)
 
 
