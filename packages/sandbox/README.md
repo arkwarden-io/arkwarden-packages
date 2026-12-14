@@ -125,7 +125,7 @@ console.log(file, head);
 
 - `resolveWithinCwd(cwd, userPath)` returns the resolved real path (symlinks followed) inside `cwd`, or throws.
 - `openWithinCwd(cwd, userPath)` opens an existing regular file inside `cwd` for reading without following a final-component symlink, and returns the descriptor.
-- `writeFileWithinCwd(cwd, userPath, data, { mode }?)` writes a temporary file in the checked directory, created exclusively without following links, then renames it over the target. The directory must exist.
+- `writeFileWithinCwd(cwd, userPath, data, { mode }?)` writes a temporary file in the checked directory, created exclusively without following links, then renames it over the target. The directory must exist. When a directory component is swapped for a link while the call runs, it throws and removes nothing: the written file (or the temporary one) stays where it was written, because unlinking it by path would follow the link.
 
 `writePolicy`
 

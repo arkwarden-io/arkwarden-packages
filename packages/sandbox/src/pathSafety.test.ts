@@ -7,14 +7,32 @@ import {
   readFileSync,
   readSync,
   realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { openWithinCwd, resolveWithinCwd, writeFileWithinCwd } from "./pathSafety.ts";
+
+// Runs once, right after the real rename inside writeFileWithinCwd, so a test can swap a directory
+// for a link in exactly the window the error path has to survive.
+const afterRename = vi.hoisted(() => ({ hook: undefined as (() => void) | undefined }));
+
+vi.mock("node:fs", async (importOriginal) => {
+  const real = await importOriginal<typeof import("node:fs")>();
+  return {
+    ...real,
+    renameSync: (from: string, to: string) => {
+      real.renameSync(from, to);
+      const hook = afterRename.hook;
+      afterRename.hook = undefined;
+      hook?.();
+    },
+  };
+});
 
 // `resolve("workspace-root")` yields an absolute path under the test cwd, so the
 // assertions are drive-correct on Windows and POSIX alike.
@@ -262,6 +280,31 @@ describe("writeFileWithinCwd", () => {
     if (!linkOrNull(outside, join(ws, "out"))) return; // no symlink privilege
     expect(() => writeFileWithinCwd(ws, "out/x.txt", "x")).toThrow(/escapes the workspace/);
     expect(readdirSync(outside)).toEqual([]);
+  });
+
+  it("never deletes a file outside the workspace when a directory is swapped for a link after the rename", () => {
+    const ws = workspace();
+    const outside = join(ws, "..", "outside");
+    mkdirSync(outside);
+    const victim = join(outside, "x.txt");
+    writeFileSync(victim, "precious");
+    mkdirSync(join(ws, "sub"));
+    let linked = false;
+    afterRename.hook = () => {
+      renameSync(join(ws, "sub"), join(ws, "sub.moved"));
+      linked = linkOrNull(outside, join(ws, "sub")) !== null; // false: no symlink privilege
+    };
+    let failure = "";
+    try {
+      writeFileWithinCwd(ws, "sub/x.txt", "new");
+    } catch (err) {
+      failure = String(err);
+    } finally {
+      afterRename.hook = undefined;
+    }
+    if (linked) expect(failure).toMatch(/changed while it was in use.*left in place/);
+    // the cleanup used to unlink by path, which now resolved through the link
+    expect(readFileSync(victim, "utf8")).toBe("precious");
   });
 });
 
