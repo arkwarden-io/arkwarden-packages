@@ -429,6 +429,12 @@ describe("variables that point at a credential or an ambient cloud identity", ()
     "AZURE_CONFIG_DIR",
     "CLOUDSDK_CONFIG",
     "SOME_SERVICE_KEY_FILE",
+    "GOOGLE_CLOUD_KEYFILE_JSON",
+    "ARM_CLIENT_CERTIFICATE",
+    "AWS_CONFIG_FILE",
+    "REGISTRY_AUTH_FILE",
+    "HELM_REGISTRY_CONFIG",
+    "SYSTEM_OIDCREQUESTURI",
   ];
 
   it("names every one of them", () => {
@@ -444,7 +450,8 @@ describe("variables that point at a credential or an ambient cloud identity", ()
       "NODE_EXTRA_CA_CERTS",
       "AWS_REGION",
       "AWS_PROFILE",
-      "AWS_CONFIG_FILE",
+      "AWS_ACCESS_KEY_ID",
+      "ARM_CLIENT_ID",
       "GOOGLE_CLOUD_PROJECT",
       "GITHUB_WORKSPACE",
       "RUNNER_TEMP",
