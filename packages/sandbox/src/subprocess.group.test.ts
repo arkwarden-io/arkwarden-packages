@@ -1,4 +1,5 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -71,6 +72,32 @@ describe.skipIf(!posix)("spawn killGroup — descendants that ignore SIGTERM", (
       timeout: 2500,
     }).catch((e) => e);
     expect(err).toBeInstanceOf(SpawnTimeoutError);
+    expect(existsSync(pidFile)).toBe(true);
+    const grandchild = Number(readFileSync(pidFile, "utf8"));
+    strays.push(grandchild);
+    expect(await waitUntil(() => !alive(grandchild), 4000)).toBe(true);
+  }, 20_000);
+});
+
+describe.skipIf(!posix)("spawn killGroup — a host that exits right after the call settles", () => {
+  it("still SIGKILLs a grandchild that traps SIGTERM, from its own exit", async () => {
+    const pidFile = join(dir, "gc.pid");
+    // a one-shot host: it calls spawn, lets the timeout kill the leader, and exits as soon as
+    // the call has settled, well inside the grace period
+    const host = join(dir, "host.ts");
+    writeFileSync(
+      host,
+      `import { spawn } from ${JSON.stringify(join(import.meta.dirname, "subprocess.ts"))};
+await spawn({ cmd: process.execPath, args: ["-e", ${JSON.stringify(LEADER)}, ${JSON.stringify(pidFile)}],
+  env: { PATH: process.env.PATH ?? "" }, activityTimeout: 0, killGroup: true, killGraceMs: 30000, timeout: 1500 }).catch(() => {});
+process.exit(0);
+`,
+    );
+    const ran = spawnSync(node, ["--conditions=@arkwarden/source", host], {
+      encoding: "utf8",
+      timeout: 15_000,
+    });
+    expect(ran.status, ran.stderr).toBe(0);
     expect(existsSync(pidFile)).toBe(true);
     const grandchild = Number(readFileSync(pidFile, "utf8"));
     strays.push(grandchild);
