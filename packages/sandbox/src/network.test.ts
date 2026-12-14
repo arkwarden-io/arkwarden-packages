@@ -137,6 +137,19 @@ describe("the shell's network, as the host words it", () => {
     expect(shellNetworkPolicy()).toEqual({ mode: "allowlist", hosts: [], extra: [] });
   });
 
+  it("refuses a different allow-list once the proxy has started, and takes the same one again", async () => {
+    install();
+    configureShellNetwork({ mode: "allowlist", hosts: ["a.example.com", "b.example.com"] });
+    await ensureEgressProxy();
+    expect(() =>
+      configureShellNetwork({ mode: "allowlist", hosts: ["b.example.com", "a.example.com"] }),
+    ).not.toThrow();
+    expect(() => configureShellNetwork({ mode: "allowlist", hosts: ["a.example.com"] })).toThrow(
+      /cannot change once its proxy has started/,
+    );
+    expect(shellNetworkPolicy().hosts).toEqual(["b.example.com", "a.example.com"]);
+  });
+
   it("refuses to start a proxy without a host", async () => {
     resetSandboxHost();
     await expect(ensureEgressProxy()).rejects.toThrow("the sandbox has no host");
