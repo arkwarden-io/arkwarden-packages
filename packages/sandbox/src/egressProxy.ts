@@ -174,6 +174,9 @@ function splitAuthority(authority: string): { host: string; port: number } | nul
 /** what the proxy needs from the resolver: every address a name has. */
 export type Resolve = (host: string) => Promise<Array<{ address: string; family: number }>>;
 
+/** how long a name gets to resolve before the CONNECT is refused. */
+const RESOLVE_TIMEOUT_MS = 5_000;
+
 const systemResolve: Resolve = (host) => dns.lookup(host, { all: true, verbatim: true });
 
 /** a name refused for a reason; the host is only echoed back when it is safe to print. */
@@ -187,7 +190,7 @@ function refuse(host: string, reason: RefusalReason, detail: string): Refusal {
  */
 export async function vetConnectTarget(
   authority: string,
-  opts: { hosts: readonly string[]; resolve?: Resolve },
+  opts: { hosts: readonly string[]; resolve?: Resolve; resolveTimeoutMs?: number },
 ): Promise<Verdict> {
   const parts = splitAuthority(authority);
   if (!parts) return refuse("", "bad-target", "the CONNECT target is not host:port");
@@ -206,10 +209,21 @@ export async function vetConnectTarget(
   }
 
   let addresses: Array<{ address: string; family: number }>;
+  let timer: NodeJS.Timeout | undefined;
   try {
-    addresses = await (opts.resolve ?? systemResolve)(host);
+    // a resolver that never answers must not hold one of the proxy's connection slots
+    const answer = (opts.resolve ?? systemResolve)(host);
+    const timedOut = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error("the resolver did not answer in time")),
+        opts.resolveTimeoutMs ?? RESOLVE_TIMEOUT_MS,
+      );
+    });
+    addresses = await Promise.race([answer, timedOut]);
   } catch (error) {
     return refuse(host, "dns-failed", `the name did not resolve (${errorMessage(error)})`);
+  } finally {
+    clearTimeout(timer);
   }
   const first = addresses[0];
   if (!first) return refuse(host, "dns-failed", "the name resolved to no address");
@@ -258,6 +272,7 @@ interface EgressProxyOptions {
   onRefused?: (verdict: Refusal) => void;
   /** test seams. */
   resolve?: Resolve;
+  resolveTimeoutMs?: number;
   openUpstream?: (address: string, family: 4 | 6) => Socket;
 }
 
@@ -342,6 +357,7 @@ export async function startEgressProxy(opts: EgressProxyOptions): Promise<Egress
       const verdict = await vetConnectTarget(req.url ?? "", {
         hosts: opts.hosts,
         ...(opts.resolve ? { resolve: opts.resolve } : {}),
+        ...(opts.resolveTimeoutMs !== undefined ? { resolveTimeoutMs: opts.resolveTimeoutMs } : {}),
       });
       if (!verdict.allowed) {
         record(verdict);
@@ -367,7 +383,19 @@ export async function startEgressProxy(opts: EgressProxyOptions): Promise<Egress
           finish();
           return;
         }
-        const socket = open(target.address, target.family);
+        let socket: Socket;
+        try {
+          socket = open(target.address, target.family);
+        } catch {
+          // a dialler that throws ends this tunnel; it must not end the host process
+          if (!client.destroyed) {
+            client.end(
+              "HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",
+            );
+          }
+          finish();
+          return;
+        }
         upstream = socket;
         tunnels.add(socket);
         timer = setTimeout(() => socket.destroy(new Error("connect timeout")), CONNECT_TIMEOUT_MS);
@@ -412,7 +440,10 @@ export async function startEgressProxy(opts: EgressProxyOptions): Promise<Egress
       tunnels.add(client);
       client.on("close", finish);
       dial(0);
-    })();
+    })().catch(() => {
+      // nothing above should throw; if it does, the tunnel ends and the host carries on
+      client.destroy();
+    });
   });
 
   await new Promise<void>((resolve, reject) => {
