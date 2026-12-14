@@ -28,6 +28,7 @@ There is no root import. Import each module by its subpath, for example `@arkwar
 | `@arkwarden/core/errorCases` | Builds the thrown values used to test `errorMessage` implementations. |
 | `@arkwarden/core/contentHash` | Canonical JSON serialisation and `sha256:` digests. |
 | `@arkwarden/core/packageManager` | Reads a project's pinned package manager and provisions it through corepack. |
+| `@arkwarden/core/planRedact` | Strips sensitive values out of a `terraform show -json` plan document. |
 | `@arkwarden/core/version` | Reads the pinned version of a dev dependency from a manifest. |
 
 ## Usage
@@ -155,6 +156,11 @@ try {
 - `resolvePackageManagerSpec(cwd)` reads `devEngines.packageManager` or `packageManager` from `package.json`.
 - `ensurePackageManager({ spec, binDir, run })` provisions that version through corepack and returns whether it is now on `PATH`.
 - `packageManagerBinDir(tmpdir)` returns the directory to install the shim into.
+
+`planRedact`
+
+- `redactPlan(plan)` returns a copy of a parsed `terraform show -json` document with every sensitive value replaced by a marker (`REDACTED`, or `REDACTED_CHANGED` on an `after` value that differs from `before`). It keeps the shape, addresses, actions and non-sensitive values, and drops keys it does not know. It throws when the input is not a JSON object.
+- `redactPlanJson(raw)` parses a plan document, redacts it and returns formatted JSON text. It throws when the text is not valid JSON, without echoing the document.
 
 `version`
 

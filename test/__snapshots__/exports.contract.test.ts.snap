@@ -163,6 +163,15 @@ exports[`published export surface > @arkwarden/core/packageManager 1`] = `
 ]
 `;
 
+exports[`published export surface > @arkwarden/core/planRedact 1`] = `
+[
+  "REDACTED",
+  "REDACTED_CHANGED",
+  "redactPlan",
+  "redactPlanJson",
+]
+`;
+
 exports[`published export surface > @arkwarden/core/redact 1`] = `
 [
   "MAX_REGISTERED_SECRETS",
