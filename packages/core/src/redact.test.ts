@@ -190,22 +190,39 @@ describe("withSecrets — scoped registration", () => {
   });
 });
 
-describe("registerSecret — bounded registry", () => {
-  it("keeps at most MAX_REGISTERED_SECRETS literals, dropping the oldest first", () => {
+describe("registerSecret — bounded registry that fails closed", () => {
+  function fill(): void {
     registerSecret("first-permanent-credential");
-    for (let i = 0; i < MAX_REGISTERED_SECRETS; i++) registerSecret(`per-run-credential-${i}`);
-    expect(redactSecrets("first-permanent-credential")).toBe("first-permanent-credential");
+    for (let i = 1; i < MAX_REGISTERED_SECRETS; i++) registerSecret(`per-run-credential-${i}`);
+  }
+
+  it("throws past MAX_REGISTERED_SECRETS and never drops the secrets registered first", () => {
+    fill();
+    expect(() => registerSecret("one-too-many-credential")).toThrow(/withSecrets/);
+    expect(redactSecrets("first-permanent-credential")).toBe("***");
     expect(redactSecrets(`per-run-credential-${MAX_REGISTERED_SECRETS - 1}`)).toBe("***");
-    expect(redactSecrets("per-run-credential-0")).toBe("***");
+    // the refused value is not half-registered, and the message does not echo it
+    expect(redactSecrets("one-too-many-credential")).toBe("one-too-many-credential");
+    try {
+      registerSecret("one-too-many-credential");
+    } catch (err) {
+      expect(String(err)).not.toContain("one-too-many-credential");
+    }
   });
 
-  it("counts a re-registered value as new, so a value still in use is not the one dropped", () => {
-    registerSecret("refreshed-credential");
+  it("accepts a value that is already registered when the registry is full", () => {
+    fill();
+    expect(() => registerSecret("first-permanent-credential")).not.toThrow();
+    expect(() => registerSecret("per-run-credential-1")).not.toThrow();
+  });
+
+  it("registers none of the lines of a multi-line value that does not fit", () => {
     for (let i = 0; i < MAX_REGISTERED_SECRETS - 1; i++) registerSecret(`filler-credential-${i}`);
-    registerSecret("refreshed-credential");
-    registerSecret("one-more-credential");
-    expect(redactSecrets("refreshed-credential")).toBe("***");
-    expect(redactSecrets("filler-credential-0")).toBe("filler-credential-0");
+    // the whole value and both lines would be three new literals, with one place left
+    expect(() => registerSecret("line-one-credential\nline-two-credential")).toThrow(RangeError);
+    expect(redactSecrets("line-one-credential")).toBe("line-one-credential");
+    expect(redactSecrets("line-two-credential")).toBe("line-two-credential");
+    expect(() => registerSecret("the-last-credential")).not.toThrow();
   });
 });
 

@@ -31,17 +31,17 @@ import { isSensitiveEnvName } from "./secrets.ts";
 const REDACTED = "***";
 
 /**
- * The most literals `registerSecret` keeps. Past it the oldest registration is dropped (a
- * re-registered value counts as new), so a host that registers per run cannot grow the
- * registry, or the per-line scan over it, without bound. A one-shot process registers a
- * handful; a host that needs more should scope them with `withSecrets`, which has no cap
- * because its values leave when the scope ends.
+ * The most literals `registerSecret` keeps, so a host that registers per run cannot grow the
+ * registry, or the per-line scan over it, without bound. Past it `registerSecret` THROWS and
+ * registers nothing: dropping the oldest instead would silently stop masking the values
+ * registered first, which are the process-lifetime ones (a signing key, the run token). A
+ * one-shot process registers a handful; a host that needs more should scope them with
+ * `withSecrets`, which has no cap because its values leave when the scope ends.
  */
 export const MAX_REGISTERED_SECRETS = 1024;
 
 // Literal secret values to scrub on sight — the sink-independent companion to
 // core.setSecret, seeded by mint/auth code that already registers with @actions/core.
-// Insertion-ordered, which is what the eviction above relies on.
 const registeredSecrets = new Set<string>();
 // the literals each open `withSecrets` scope holds, so `registerScopedSecret` can add to it
 const currentScope = new AsyncLocalStorage<string[]>();
@@ -70,21 +70,23 @@ function literalsOf(value: string): string[] {
  * any string; values under 8 chars are ignored so we never scrub a common substring.
  * Complements `core.setSecret` (call both) — this one also masks on stderr/local sinks.
  *
- * The registration lasts for the life of the process and cannot be withdrawn, up to
- * {@link MAX_REGISTERED_SECRETS} literals, past which the oldest is dropped. A long-lived
- * host that mints a credential per run or per tenant should use `withSecrets` instead, so
- * the registry does not grow with every run and a later run does not consult an earlier
- * one's secrets.
+ * The registration lasts for the life of the process and cannot be withdrawn. At most
+ * {@link MAX_REGISTERED_SECRETS} distinct literals are kept: a registration that would pass
+ * it throws a `RangeError` and registers none of the value's literals (a multi-line value
+ * adds one per line), so masking never fails without the caller hearing of it. A value
+ * already registered adds nothing and never throws. A long-lived host that mints a
+ * credential per run or per tenant should use `withSecrets` instead, so the registry does
+ * not grow with every run and a later run does not consult an earlier one's secrets.
  */
 export function registerSecret(value: string | undefined | null): void {
   if (typeof value !== "string") return;
-  for (const literal of literalsOf(value)) {
-    registeredSecrets.delete(literal);
-    registeredSecrets.add(literal);
+  const fresh = new Set(literalsOf(value).filter((literal) => !registeredSecrets.has(literal)));
+  if (registeredSecrets.size + fresh.size > MAX_REGISTERED_SECRETS) {
+    throw new RangeError(
+      `registerSecret: more than ${MAX_REGISTERED_SECRETS} secret literals are registered, so this value could not be masked. Register per-run values with withSecrets instead.`,
+    );
   }
-  while (registeredSecrets.size > MAX_REGISTERED_SECRETS) {
-    registeredSecrets.delete(registeredSecrets.values().next().value as string);
-  }
+  for (const literal of fresh) registeredSecrets.add(literal);
   orderedSecrets = null;
 }
 

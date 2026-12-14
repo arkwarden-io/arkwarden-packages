@@ -162,17 +162,22 @@ export function isSensitiveEnvName(key: string): boolean {
 // in one of these names is dropped too; the allowlist opts it back in.
 const CREDENTIAL_POINTER_PATTERNS = [
   // a file holding a token or key: AWS_WEB_IDENTITY_TOKEN_FILE, AZURE_FEDERATED_TOKEN_FILE,
-  // ARM_OIDC_TOKEN_FILE_PATH, AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE, *_KEY_FILE, *_KEYFILE
+  // ARM_OIDC_TOKEN_FILE_PATH, AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE, *_KEY_FILE, *_KEYFILE,
+  // and the key's own content, GOOGLE_CLOUD_KEYFILE_JSON
   /_TOKEN_FILE(?:_PATH)?$/i,
-  /_KEY_?FILE$/i,
+  /_KEY_?FILE(?:_JSON)?$/i,
   /_KEY_PATH$/i,
   // a credentials file: AWS_SHARED_CREDENTIALS_FILE, GOOGLE_GHA_CREDS_PATH, *_CREDENTIALS_PATH,
   // CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE
   /_CREDENTIALS?_(?:FILE|PATH)$/i,
   /_CREDS_(?:FILE|PATH)$/i,
   /_CREDENTIAL_FILE_OVERRIDE$/i,
-  // a client certificate with its private key: ARM_CLIENT_CERTIFICATE_PATH
+  // a registry login file: REGISTRY_AUTH_FILE (podman, skopeo)
+  /_AUTH_FILE$/i,
+  // a client certificate with its private key: ARM_CLIENT_CERTIFICATE_PATH, and the same
+  // certificate as base64 content, ARM_CLIENT_CERTIFICATE
   /_CERTIFICATE_PATH$/i,
+  /_CLIENT_CERTIFICATE$/i,
   // a serialised key or a job identity token written without a separator before the word
   /_KEY_JSON$/i,
   /_SECRET_ID$/i,
@@ -187,8 +192,15 @@ const CREDENTIAL_POINTER_PREFIXES = [
 const CREDENTIAL_POINTER_NAMES = new Set([
   // the role the web-identity token is exchanged for
   "AWS_ROLE_ARN",
+  // the CLI config, which can name a role, an SSO session, a web-identity token file or a
+  // `credential_process` command, so it is as much a pointer as the credentials file
+  "AWS_CONFIG_FILE",
+  // Azure Pipelines' OIDC mint endpoint, the pair of SYSTEM_ACCESSTOKEN as
+  // ACTIONS_ID_TOKEN_REQUEST_URL is of its token
+  "SYSTEM_OIDCREQUESTURI",
   // a directory that holds a login: docker's config.json, npm's user config
   "DOCKER_CONFIG",
+  "HELM_REGISTRY_CONFIG",
   "NPM_CONFIG_USERCONFIG",
   "KUBE_CONFIG_PATH",
   "AZURE_CONFIG_DIR",
