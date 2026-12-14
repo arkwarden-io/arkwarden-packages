@@ -112,6 +112,10 @@ export function resolveWithinCwd(cwd: string, userPath: string): string {
 /** `O_NOFOLLOW` where the platform has it; Windows does not, and `constants` lacks it there. */
 const O_NOFOLLOW: number = constants.O_NOFOLLOW ?? 0;
 
+function errorText(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
 /** Throws unless `dir` (a real path) still resolves to itself: no component became a link. */
 function assertDirectoryUnchanged(dir: string, userPath: string): void {
   let now: string | null;
@@ -159,7 +163,13 @@ export function openWithinCwd(cwd: string, userPath: string): number {
  * renamed over the target. A rename replaces a symlink at the target instead of writing
  * through it, and an exclusive create never follows a planted name. The directory must
  * still resolve to the same real path before and after the rename; when a component was
- * swapped for a link in between, the written file is removed and the call throws.
+ * swapped for a link in between, the call throws.
+ *
+ * Nothing is unlinked once a swap is seen. A path that names the file now resolves through the
+ * link, so removing it by path would delete `<link target>/<name>`, a file outside the
+ * workspace, which is worse than the race being reported. Node has no `unlinkat` on a
+ * verified directory descriptor, so the file (or, before the rename, the temporary file) is left
+ * where it was written and the error says so.
  *
  * The directory must already exist: creating it here would follow whatever links a
  * concurrent writer put in its way. Node has no `openat`, so the directory cannot be held
@@ -183,6 +193,7 @@ export function writeFileWithinCwd(
     options?.mode ?? 0o600,
   );
   let renamed = false;
+  let swapped = false;
   try {
     try {
       const bytes = typeof data === "string" ? Buffer.from(data, "utf8") : data;
@@ -192,22 +203,23 @@ export function writeFileWithinCwd(
     } finally {
       closeSync(fd);
     }
-    assertDirectoryUnchanged(dir, userPath);
+    try {
+      assertDirectoryUnchanged(dir, userPath);
+    } catch (err) {
+      // the temporary file is not unlinked by path either: see above
+      swapped = true;
+      throw new Error(`${errorText(err)} The temporary file ${basename(temp)} was left in place.`);
+    }
     renameSync(temp, real);
     renamed = true;
     try {
       assertDirectoryUnchanged(dir, userPath);
     } catch (err) {
-      try {
-        unlinkSync(real);
-      } catch {
-        // the directory moved under us; the error below is what matters
-      }
-      throw err;
+      throw new Error(`${errorText(err)} The file was written and left in place; check it.`);
     }
     return real;
   } finally {
-    if (!renamed) {
+    if (!renamed && !swapped) {
       try {
         unlinkSync(temp);
       } catch {
