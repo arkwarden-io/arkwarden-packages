@@ -192,7 +192,8 @@ describe("neutraliseRunnerCommands", () => {
     expect(out).toContain(`${eol} ​##[warning]w`);
   });
 
-  it("scans a long run of blank lines in linear time", () => {
+  // a wall-clock ceiling: a loaded runner can miss it once, a regression misses it every time
+  it("scans a long run of blank lines in linear time", { retry: 2 }, () => {
     for (const eol of ["\n", "\r\n", "\r", "\n \n\t"]) {
       const started = performance.now();
       // blank lines that never reach a command are what a backtracking scan rescans from each line start

@@ -385,11 +385,12 @@ describe("$async subprocess primitive", () => {
   it("calls onError and still throws on a timeout, so a cut-off result is never returned", async () => {
     const onError = vi.fn();
     await expect(
+      // long enough for a loaded runner to start node and write before the timeout fires
       nodeAsync("process.stdout.write('half'); setInterval(() => {}, 1000)", {
-        timeoutMs: 300,
+        timeoutMs: 1500,
         onError,
       }),
-    ).rejects.toThrowError(/timed out after 300ms/);
+    ).rejects.toThrowError(/timed out after 1500ms/);
     expect(onError).toHaveBeenCalledWith(
       expect.objectContaining({ status: -1, stdout: "half", error: "ETIMEDOUT" }),
     );

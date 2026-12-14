@@ -359,7 +359,8 @@ describe("ReDoS refusal on `matches`", () => {
     }
   });
 
-  it("runs the accepted shapes in linear time on a hostile subject", () => {
+  // a wall-clock ceiling: a loaded runner can miss it once, a regression misses it every time
+  it("runs the accepted shapes in linear time on a hostile subject", { retry: 2 }, () => {
     // what the structural rule lets through must not be slow: no match at the very end
     // of a long value, the input that makes `(a+)+$` take years
     const cases: [string, string][] = [

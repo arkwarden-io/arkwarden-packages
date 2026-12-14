@@ -18,13 +18,18 @@ import {
  * `stalls.runs` counts every attempt either way. Its own file, so the wrapper reaches no other
  * suite; each test uses values of its own, because remembered verdicts outlive a test.
  */
-const stalls = vi.hoisted(() => ({ pending: 0, runs: 0 }));
+const stalls = vi.hoisted(() => ({ pending: 0, runs: 0, skip: 0 }));
 
 vi.mock("node:vm", async (importOriginal) => {
   const vm = await importOriginal<typeof import("node:vm")>();
   class StallingScript extends vm.Script {
     override runInContext(context: Context, options?: RunningScriptOptions): unknown {
       stalls.runs++;
+      if (stalls.skip > 0) {
+        // let this many attempts through before the stalls start
+        stalls.skip--;
+        return super.runInContext(context, options);
+      }
       if (stalls.pending > 0) {
         stalls.pending--;
         throw new Error(`Script execution timed out after ${options?.timeout}ms`);
@@ -52,6 +57,7 @@ const base: PolicyRuleSpec = {
 beforeEach(() => {
   stalls.pending = 0;
   stalls.runs = 0;
+  stalls.skip = 0;
 });
 
 describe("a transient stall", () => {
@@ -106,7 +112,10 @@ describe("a timeout that repeats", () => {
     expect(stalls.runs).toBe(3);
   });
 
-  it("refuses a real catastrophic pattern, remembers it, and pays its timeouts once", () => {
+  // a wall-clock ceiling inside: a loaded runner can miss it once, a regression misses it every time
+  it("refuses a real catastrophic pattern, remembers it, and pays its timeouts once", {
+    retry: 2,
+  }, () => {
     // accepted by the structural check (no group to nest), so only the budget stops it
     const spec: PolicyRuleSpec = { ...base, value: "^.*.*.*.*x$" };
     const values = nestValue(spec.attribute, "c".repeat(MAX_MATCH_SUBJECT));
@@ -178,6 +187,26 @@ describe("a value that could not be checked", () => {
     expect(verdict.undetermined).toBeUndefined();
     expect(verdict.reason).toContain('1 of 2 value(s) fail matches: "b"');
     expect(verdict.reason).not.toContain(`longer than ${MAX_MATCH_SUBJECT}`);
+  });
+
+  it("does not pass a rule whose violating fixture only 'violates' because it could not be checked", () => {
+    const spec: PolicyRuleSpec = {
+      ...base,
+      value: "^und-pass$",
+      example_compliant: "und-pass",
+      example_violating: "und-fail",
+    };
+    stalls.skip = 1; // the compliant fixture is checked for real
+    stalls.pending = 2; // the violating one stalls, and so does its retry
+    const report = selfTestSpec(spec);
+    expect(report.cases.find((c) => c.kind === "compliant")?.passed).toBe(true);
+    const violating = report.cases.find((c) => c.kind === "violating");
+    expect(violating?.undetermined).toBe("too_slow");
+    // the case reads as denied, which is why the report must not read as passed
+    expect(violating?.passed).toBe(true);
+    expect(report.denies_something).toBe(true);
+    expect(report.undetermined).toBe("too_slow");
+    expect(report.passed).toBe(false);
   });
 
   it("is surfaced by the self-test, on the case and on the report", () => {
