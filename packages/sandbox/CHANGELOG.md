@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.3.3](https://github.com/arkwarden-io/arkwarden-packages/compare/sandbox-v0.3.2...sandbox-v0.3.3) (2026-12-14)
+
+
+### Bug Fixes
+
+* **policy-spec:** do not pass a self-test whose pattern could not be checked ([#64](https://github.com/arkwarden-io/arkwarden-packages/issues/64)) ([6ab52b0](https://github.com/arkwarden-io/arkwarden-packages/commit/6ab52b0d67b58a64a4aeb643e8924ac56b3a39e2e83ada8bbcff2e48fbc91b22))
+* **sandbox:** close the process-exit, resolver and allow-list edges in the shell sandbox ([#63](https://github.com/arkwarden-io/arkwarden-packages/issues/63)) ([bf0f677](https://github.com/arkwarden-io/arkwarden-packages/commit/bf0f67798829071e04b7224381ba3e69b7cb2b4035ad36ecdf6124e8ce74dc7b))
+* **sandbox:** never unlink by path in writeFileWithinCwd after a swapped directory ([#60](https://github.com/arkwarden-io/arkwarden-packages/issues/60)) ([83b22fb](https://github.com/arkwarden-io/arkwarden-packages/commit/83b22fb310af409469ee7128d058a3213364dc6edcf06d6453f76117c116eb3e))
+* **sandbox:** refuse a FIFO in openWithinCwd without blocking ([#59](https://github.com/arkwarden-io/arkwarden-packages/issues/59)) ([21d5988](https://github.com/arkwarden-io/arkwarden-packages/commit/21d5988012ef86e221335afedd4549bccd6fa9bfbd20c575aa174cde6d11bc65))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @arkwarden/core bumped to 0.3.3
+
 ## [0.3.2](https://github.com/arkwarden-io/arkwarden-packages/compare/sandbox-v0.3.1...sandbox-v0.3.2) (2026-12-14)
 
 

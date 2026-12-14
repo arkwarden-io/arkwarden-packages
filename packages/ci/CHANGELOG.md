@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.3.3](https://github.com/arkwarden-io/arkwarden-packages/compare/ci-v0.3.2...ci-v0.3.3) (2026-12-14)
+
+
+### Bug Fixes
+
+* **ci:** refuse authenticated git when repo config sets URL-scoped network keys ([#62](https://github.com/arkwarden-io/arkwarden-packages/issues/62)) ([0f73649](https://github.com/arkwarden-io/arkwarden-packages/commit/0f73649f92a562cc3195d1d1d0dbc728a395c3149fbf75f87048e3183b602c80))
+* **sandbox:** close the process-exit, resolver and allow-list edges in the shell sandbox ([#63](https://github.com/arkwarden-io/arkwarden-packages/issues/63)) ([bf0f677](https://github.com/arkwarden-io/arkwarden-packages/commit/bf0f67798829071e04b7224381ba3e69b7cb2b4035ad36ecdf6124e8ce74dc7b))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @arkwarden/core bumped to 0.3.3
+    * @arkwarden/sandbox bumped to 0.3.3
+
 ## [0.3.2](https://github.com/arkwarden-io/arkwarden-packages/compare/ci-v0.3.1...ci-v0.3.2) (2026-12-14)
 
 

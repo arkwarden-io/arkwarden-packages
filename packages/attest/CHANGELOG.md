@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.3.3](https://github.com/arkwarden-io/arkwarden-packages/compare/attest-v0.3.2...attest-v0.3.3) (2026-12-14)
+
+
+### Bug Fixes
+
+* **policy-spec:** do not pass a self-test whose pattern could not be checked ([#64](https://github.com/arkwarden-io/arkwarden-packages/issues/64)) ([6ab52b0](https://github.com/arkwarden-io/arkwarden-packages/commit/6ab52b0d67b58a64a4aeb643e8924ac56b3a39e2e83ada8bbcff2e48fbc91b22))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @arkwarden/core bumped to 0.3.3
+
 ## [0.3.2](https://github.com/arkwarden-io/arkwarden-packages/compare/attest-v0.3.1...attest-v0.3.2) (2026-12-14)
 
 
