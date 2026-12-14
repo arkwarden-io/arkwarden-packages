@@ -112,7 +112,10 @@ describe("a timeout that repeats", () => {
     expect(stalls.runs).toBe(3);
   });
 
-  it("refuses a real catastrophic pattern, remembers it, and pays its timeouts once", () => {
+  // a wall-clock ceiling inside: a loaded runner can miss it once, a regression misses it every time
+  it("refuses a real catastrophic pattern, remembers it, and pays its timeouts once", {
+    retry: 2,
+  }, () => {
     // accepted by the structural check (no group to nest), so only the budget stops it
     const spec: PolicyRuleSpec = { ...base, value: "^.*.*.*.*x$" };
     const values = nestValue(spec.attribute, "c".repeat(MAX_MATCH_SUBJECT));

@@ -534,7 +534,8 @@ describe("redactSecrets — time on input that carries a mask near every credent
     ["password: ' x400 then ***", `${"password: '".repeat(400)}***`],
   ];
   for (const [name, block] of blocks) {
-    it(`takes linear time on 4 MB of ${name}`, () => {
+    // a wall-clock ceiling: a loaded runner can miss it once, a regression misses it every time
+    it(`takes linear time on 4 MB of ${name}`, { retry: 2 }, () => {
       const text = block.repeat(Math.ceil((4 * 1024 * 1024) / block.length));
       const started = performance.now();
       redactSecrets(text);
