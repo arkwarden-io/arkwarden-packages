@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.3](https://github.com/arkwarden-io/arkwarden-packages/compare/core-v0.3.2...core-v0.3.3) (2026-12-14)
+
+
+### Bug Fixes
+
+* **core:** fail closed in the secret registry and cover more credential pointers ([#61](https://github.com/arkwarden-io/arkwarden-packages/issues/61)) ([bbdea3e](https://github.com/arkwarden-io/arkwarden-packages/commit/bbdea3e70d9949c10f7de83119319cc6f7884fd9e37d038458fba39fc725075f))
+* **policy-spec:** do not pass a self-test whose pattern could not be checked ([#64](https://github.com/arkwarden-io/arkwarden-packages/issues/64)) ([6ab52b0](https://github.com/arkwarden-io/arkwarden-packages/commit/6ab52b0d67b58a64a4aeb643e8924ac56b3a39e2e83ada8bbcff2e48fbc91b22))
+
 ## [0.3.2](https://github.com/arkwarden-io/arkwarden-packages/compare/core-v0.3.1...core-v0.3.2) (2026-12-14)
 
 
