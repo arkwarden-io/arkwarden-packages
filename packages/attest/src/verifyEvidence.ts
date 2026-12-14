@@ -21,12 +21,11 @@
  * The embedded-key refusal is a hint for an operator who copied the key out of the
  * bundle, not the trust control.
  *
- * This is the one component whose licence is deliberately more permissive than
- * the rest of the stack, because an attestation only the vendor can verify is
- * worthless to an auditor. The published MIT verifier is a separate PRODUCT
- * package that wraps this core and ships under its own name — which is exactly
+ * An attestation only the vendor can verify is worthless to an auditor, so this core is
+ * built to be wrapped by a verifier that ships under its own name — which is exactly
  * why the product name, the example artefact path and the subcommand are
- * parameters here rather than constants.
+ * parameters here rather than constants. The licence of this package is
+ * AGPL-3.0-only, like the rest of the stack (see its package.json).
  */
 import { readFileSync } from "node:fs";
 import { errorMessage } from "@arkwarden/core/errors";
