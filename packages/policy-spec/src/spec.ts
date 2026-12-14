@@ -1040,10 +1040,9 @@ export type SelfTestReport = {
   /** The vacuity check. A rule that denies nothing is not a rule. */
   denies_something: boolean;
   /** Set when any case could not be checked (`too_slow` first), so a caller can say "the
-   *  pattern is too slow to check" instead of "the rule fails its own fixture". `passed` and
-   *  `denies_something` are computed as before and do not look at it: a violating fixture
-   *  that could not be checked still counts as denied, so a caller that wants the strict
-   *  reading should treat a report with this field as not passed. */
+   *  pattern is too slow to check" instead of "the rule fails its own fixture". `passed` is
+   *  false whenever it is set: a rule whose pattern could not be checked has not passed its
+   *  self-test, whatever its other cases say. `denies_something` does not look at it. */
   undetermined?: Undetermined;
 };
 
@@ -1068,7 +1067,7 @@ export function selfTestSpec(spec: PolicyRuleSpec): SelfTestReport {
       ? "too_long"
       : undefined;
   return {
-    passed: cases.every((c) => c.passed) && denies_something,
+    passed: cases.every((c) => c.passed) && denies_something && undetermined === undefined,
     cases,
     denies_something,
     ...(undetermined && { undetermined }),
