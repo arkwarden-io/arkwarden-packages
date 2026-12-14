@@ -168,12 +168,57 @@ function networkPins(config: GitAuthOptions["gitConfig"], remotes: readonly stri
 }
 
 /**
- * The names of the remotes the repository's own config defines (by any of the keys that make
- * one, or set its proxy), read by the pinned git with the same isolation as the call itself.
- * Throws when git cannot read the config, or when a name could not be pinned on a `-c` flag,
- * so a remote whose proxy cannot be neutralised stops the call rather than slipping past.
+ * The `http.*` variables that decide where the token goes and what it is sent over. Each
+ * can be scoped to a URL (`http.<url>.<variable>`), and git ranks a longer URL scope above a
+ * shorter one wherever each was set, command line included, so a `-c` pin cannot beat a
+ * repository-local key scoped to a longer path on the same host.
  */
-function configuredRemotes(gitPath: string, cwd: string, root: string): string[] {
+const URL_SCOPABLE_NETWORK_VARIABLES = [
+  "proxy",
+  "proxyauthmethod",
+  "proxysslcert",
+  "proxysslkey",
+  "proxysslcainfo",
+  "sslcainfo",
+  "sslcapath",
+  "sslverify",
+  "sslcert",
+  "sslkey",
+  "sslbackend",
+  "curloptresolve",
+] as const;
+
+/** the ones `networkPins` and the `sslVerify` pin already restate for the unscoped form. */
+const PINNED_UNSCOPED_VARIABLES: ReadonlySet<string> = new Set([
+  "proxy",
+  "proxyauthmethod",
+  "proxysslcainfo",
+  "sslcainfo",
+  "sslcapath",
+  "sslverify",
+]);
+
+/** what one read of the repository's config yields for `$git()`. */
+type RepositoryNetworkConfig = {
+  /** the names of the remotes the config defines */
+  remotes: string[];
+  /** the `http.*` keys in the repository-local (and worktree) config that name a network variable */
+  httpKeys: string[];
+};
+
+/**
+ * The remotes the repository's own config defines (by any of the keys that make one, or set
+ * its proxy) and its `http.*` network keys, read by the pinned git with the same isolation as
+ * the call itself: the user and system config are off, so what comes back is the repository's
+ * (`.git/config`, `config.worktree` and anything they include). Throws when git cannot read
+ * the config, or when a remote name could not be pinned on a `-c` flag, so a remote whose
+ * proxy cannot be neutralised stops the call rather than slipping past.
+ */
+function readRepositoryNetworkConfig(
+  gitPath: string,
+  cwd: string,
+  root: string,
+): RepositoryNetworkConfig {
   let out: string;
   try {
     out = execFileSync(
@@ -186,29 +231,82 @@ function configuredRemotes(gitPath: string, cwd: string, root: string): string[]
         "-z",
         "--name-only",
         "--get-regexp",
-        "^remote\\..*\\.(url|pushurl|proxy|proxyauthmethod)$",
+        `^(remote\\..*\\.(url|pushurl|proxy|proxyauthmethod)|http\\.(.*\\.)?(${URL_SCOPABLE_NETWORK_VARIABLES.join("|")}))$`,
       ],
       {
         cwd,
         encoding: "utf8",
         stdio: ["ignore", "pipe", "pipe"],
         env: { ...filterEnv(), ...GIT_CONFIG_ISOLATION_ENV },
+        timeout: 30_000,
       },
     );
   } catch (err) {
-    // exit 1: no key matched, so there is no remote to pin
-    if ((err as { status?: number }).status === 1) return [];
-    throw new Error(`$git: could not read the repository's remotes: ${errorMessage(err)}`);
+    // exit 1: no key matched, so there is nothing to pin or refuse
+    if ((err as { status?: number }).status === 1) return { remotes: [], httpKeys: [] };
+    throw new Error(
+      `$git: could not read the repository's remotes and network settings: ${errorMessage(err)}`,
+    );
   }
-  const names = new Set<string>();
+  const remotes = new Set<string>();
+  const httpKeys: string[] = [];
   for (const key of (out ?? "").split("\0")) {
     if (!key) continue;
+    if (key.toLowerCase().startsWith("http.")) {
+      httpKeys.push(key);
+      continue;
+    }
     const name = key.slice("remote.".length, key.lastIndexOf("."));
     if (/[=\r\n\0]/.test(name))
       throw new Error(`$git: remote name ${JSON.stringify(name)} cannot be pinned safely`);
-    names.add(name);
+    remotes.add(name);
   }
-  return [...names];
+  return { remotes: [...remotes], httpKeys };
+}
+
+/** whether a `http.<scope>` URL pattern could match some https URL on `host` (any path, port or user). */
+function scopeMayApplyToHost(scope: string, host: string | undefined): boolean {
+  const m =
+    /^([a-z][a-z0-9+.-]*):\/\/(?:[^/@]*@)?(\[[^\]]*\]|[^/:]*)(?::[^/]*)?(?:[/?#].*)?$/i.exec(scope);
+  // not a URL git can match against: refuse rather than guess
+  if (!m || host === undefined) return true;
+  if (m[1]?.toLowerCase() !== "https") return false;
+  const pattern = (m[2] ?? "").toLowerCase();
+  if (!pattern.includes("*")) return pattern === host;
+  const wildcard = pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*");
+  return new RegExp(`^${wildcard}$`).test(host);
+}
+
+/**
+ * Throws when the repository's own config sets a network variable that git would apply to the
+ * authenticated host and that a `-c` pin cannot override, naming the keys: a `http.<url>.*`
+ * whose URL covers the host (git ranks the longer scope first, so no scope the pins could use
+ * beats it), or an unscoped variable the pins do not restate (a client certificate or key, the
+ * TLS backend, a host-to-address override). Unscoped keys the pins restate stay allowed, and so
+ * do keys scoped to another host. The remote's path is not known here, so a scope on any path of
+ * the host counts. Checked before a code is registered or a script written.
+ */
+function refuseRepositoryNetworkOverrides(
+  httpKeys: readonly string[],
+  allowedHost: string | undefined,
+): void {
+  let host: string | undefined;
+  try {
+    host = new URL(`https://${allowedHost ?? defaultGitHost()}`).hostname.toLowerCase();
+  } catch {
+    host = undefined;
+  }
+  const refused = httpKeys.filter((key) => {
+    const rest = key.slice("http.".length);
+    const dot = rest.lastIndexOf(".");
+    const variable = rest.slice(dot + 1).toLowerCase();
+    if (dot < 0) return !PINNED_UNSCOPED_VARIABLES.has(variable);
+    return scopeMayApplyToHost(rest.slice(0, dot), host);
+  });
+  if (refused.length > 0)
+    throw new Error(
+      `$git: refusing to send the token: the repository's config sets ${refused.join(", ")}, which git would apply to ${host ?? "the remote"} ahead of the pinned network settings. Remove the key(s) from .git/config`,
+    );
 }
 
 /** `-c key=value` pairs for the accepted network keys; throws on any other key or a multi-line value. */
@@ -466,7 +564,9 @@ export async function $git(
   const root = gitRepositoryRoot(cwd);
   // validated before a code is registered or a script written, so a bad option leaks neither
   const networkConfig = gitConfigArgs(options.gitConfig);
-  const pinnedNetwork = networkPins(options.gitConfig, configuredRemotes(gitPath, cwd, root));
+  const repositoryConfig = readRepositoryNetworkConfig(gitPath, cwd, root);
+  refuseRepositoryNetworkOverrides(repositoryConfig.httpKeys, options.allowedHost);
+  const pinnedNetwork = networkPins(options.gitConfig, repositoryConfig.remotes);
 
   const code = authServer.register(options.token);
   let scriptPath: string;
