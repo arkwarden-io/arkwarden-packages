@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import {
   closeSync,
   existsSync,
@@ -14,6 +15,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { openWithinCwd, resolveWithinCwd, writeFileWithinCwd } from "./pathSafety.ts";
 
@@ -332,4 +334,29 @@ describe("openWithinCwd", () => {
     expect(() => openWithinCwd(ws, "dir")).toThrow(/not a regular file|EISDIR/);
     expect(() => openWithinCwd(ws, "../x")).toThrow(/escapes the workspace/);
   });
+
+  // A FIFO with no writer blocks open(2) for ever, and openSync blocks the whole event loop, so
+  // the call runs in a child process with a hard timeout: before the fix the child was killed
+  // by the timeout (status null), after it the open is refused straight away.
+  it.skipIf(process.platform === "win32")(
+    "refuses a FIFO without blocking",
+    () => {
+      const ws = workspace();
+      const fifo = join(ws, "findings.fifo");
+      const made = spawnSync("mkfifo", [fifo]);
+      expect(made.status).toBe(0);
+      const module = pathToFileURL(join(import.meta.dirname, "pathSafety.ts")).href;
+      const script = `import { openWithinCwd } from ${JSON.stringify(module)};
+try { openWithinCwd(${JSON.stringify(ws)}, "findings.fifo"); console.log("opened"); }
+catch (err) { console.log(String(err.message)); }`;
+      const run = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
+        encoding: "utf8",
+        timeout: 5000,
+      });
+      expect(run.error).toBeUndefined();
+      expect(run.status).toBe(0);
+      expect(run.stdout).toMatch(/not a regular file/);
+    },
+    15_000,
+  );
 });
