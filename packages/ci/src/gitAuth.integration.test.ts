@@ -167,6 +167,103 @@ describe("$git against a real git", () => {
     }
   });
 
+  describe("a repository-local key scoped to the URL", () => {
+    const HOST = "127.0.0.1:1";
+    const url = `https://${HOST}/example/example.git`;
+    let proxy: ReturnType<typeof createNetServer> | undefined;
+    const connections: string[] = [];
+    const planted: string[] = [];
+
+    function plant(key: string, value: string): void {
+      git(["remote", "set-url", "origin", url]);
+      git(["config", key, value]);
+      planted.push(key);
+    }
+
+    afterEach(async () => {
+      // every key a test planted, so none leaks into the next
+      for (const key of planted.splice(0)) git(["config", "--unset-all", key]);
+      await new Promise<void>((resolve) => (proxy ? proxy.close(() => resolve()) : resolve()));
+      proxy = undefined;
+      connections.length = 0;
+    });
+
+    // a URL on the command line has no remote section for the remote's own proxy pin to cover,
+    // so only the scoped keys decide where it goes
+    function tryFetch(target = "origin"): Promise<string> {
+      return $git("fetch", [target, "main"], { token: TOKEN, cwd: repo, allowedHost: HOST }).then(
+        () => "",
+        (err: Error) => err.message,
+      );
+    }
+
+    it("beats a -c pin in git's own ranking, which is why $git refuses it instead", () => {
+      plant("http.https://127.0.0.1:1/example.proxy", "http://127.0.0.1:9");
+      const verdict = git(
+        [
+          "-c",
+          "http.proxy=",
+          "-c",
+          "http.https://127.0.0.1:1/.proxy=",
+          "config",
+          "--get-urlmatch",
+          "http.proxy",
+          url,
+        ],
+        repo,
+      ).trim();
+      expect(verdict).toBe("http://127.0.0.1:9");
+    });
+
+    it("is refused when it names a proxy for a longer path on the host, and no connection is made", async () => {
+      const server = createNetServer((socket) => {
+        connections.push("connect");
+        socket.destroy();
+      });
+      proxy = server;
+      await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+      plant(
+        "http.https://127.0.0.1:1/example.proxy",
+        `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+      );
+      expect(await tryFetch(url)).toMatch(
+        /refusing to send the token.*http\.https:\/\/127\.0\.0\.1:1\/example\.proxy/,
+      );
+      expect(connections).toEqual([]);
+      expect(leaked()).toBe(false);
+    });
+
+    it("is refused when it names a CA file for the host", async () => {
+      plant("http.https://127.0.0.1:1/.sslCAInfo", join(work, "planted-ca.pem"));
+      expect(await tryFetch()).toMatch(/refusing to send the token.*sslcainfo/i);
+    });
+
+    it("is refused for a proxy and a CA together, the pair that reads the token off the wire", async () => {
+      plant("http.https://127.0.0.1:1/example.proxy", "http://127.0.0.1:9");
+      plant("http.https://127.0.0.1:1/example.sslCAInfo", join(work, "planted-ca.pem"));
+      const message = await tryFetch();
+      expect(message).toMatch(/refusing to send the token/);
+      expect(message).toMatch(/proxy/);
+      expect(message).toMatch(/sslcainfo/i);
+    });
+
+    it("lets a clean repository through to git", async () => {
+      git(["remote", "set-url", "origin", url]);
+      const message = await tryFetch();
+      // git ran and failed to connect to the closed port: not a refusal
+      expect(message).toMatch(/git fetch failed/);
+      expect(message).not.toMatch(/refusing/);
+    });
+
+    it("lets a key scoped to an unrelated host through to git", async () => {
+      plant("http.https://other.example.com/.proxy", "http://127.0.0.1:9");
+      plant("http.https://other.example.com/o/r.sslCAInfo", join(work, "planted-ca.pem"));
+      const message = await tryFetch();
+      expect(message).toMatch(/git fetch failed/);
+      expect(message).not.toMatch(/refusing/);
+    });
+  });
+
   it("stops a stalled remote at timeoutMs", async () => {
     const stalled = createServer(() => {
       /* accept and never answer */

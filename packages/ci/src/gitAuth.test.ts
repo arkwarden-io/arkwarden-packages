@@ -602,6 +602,75 @@ describe("$git invocation hardening", () => {
     ).resolves.toBeDefined();
   });
 
+  describe("repository-local network keys git would rank above the pins", () => {
+    async function runWithKeys(keys: string[], allowedHost?: string) {
+      const { gitAuth, authServer } = await loadReadyGitAuth();
+      execFileSyncMock.mockImplementation((_cmd: string, args: string[]) =>
+        args.includes("--get-regexp") ? keys.map((k) => `${k}\0`).join("") : "",
+      );
+      const run = gitAuth.$git("fetch", ["origin"], {
+        token: "tok",
+        cwd: "/work/repo",
+        ...(allowedHost === undefined ? {} : { allowedHost }),
+      });
+      return { run, authServer };
+    }
+
+    it.each([
+      ["a proxy scoped to a longer path on the host", "http.https://github.com/o/r.proxy"],
+      ["a CA file scoped to the host", "http.https://github.com/.sslcainfo"],
+      [
+        "a CA file scoped to the host, with its default port",
+        "http.https://github.com:443/.sslcapath",
+      ],
+      ["a scope that names a user", "http.https://user@github.com/o/r.proxyauthmethod"],
+      ["a wildcard host that covers it", "http.https://*.com/.proxysslcainfo"],
+      [
+        "a scoped sslVerify, which a longer scope would win with",
+        "http.https://github.com/o/r.sslverify",
+      ],
+      ["a scoped client certificate", "http.https://github.com/.sslcert"],
+      ["a scoped address override", "http.https://github.com/.curloptresolve"],
+      ["a scope git cannot match against a URL", "http.github.com.proxy"],
+      ["an unscoped client key the pins do not restate", "http.sslkey"],
+      ["an unscoped TLS backend", "http.sslbackend"],
+    ])("refuses %s, before registering a code", async (_why, key) => {
+      const { run, authServer } = await runWithKeys([key]);
+      await expect(run).rejects.toThrow(/refusing to send the token/);
+      await expect(run).rejects.toThrow(key);
+      expect(authServer.register).not.toHaveBeenCalled();
+      expect(spawnMock).not.toHaveBeenCalled();
+    });
+
+    it("applies the host it is allowed to send the token to, not github.com", async () => {
+      const { run } = await runWithKeys(
+        ["http.https://ghe.example.com/o/r.proxy"],
+        "GHE.example.com:8443",
+      );
+      await expect(run).rejects.toThrow(/ghe\.example\.com/);
+    });
+
+    it.each([
+      ["a proxy scoped to another host", "http.https://other.example.com/.proxy"],
+      ["a scope on another scheme", "http.http://github.com/.proxy"],
+      ["a wildcard that does not cover the host", "http.https://*.example.org/.sslcainfo"],
+      ["an unscoped proxy, which the pins restate", "http.proxy"],
+      ["an unscoped CA file, which the pins restate", "http.sslcainfo"],
+      ["an unscoped sslVerify, which the pin restates", "http.sslverify"],
+    ])("allows %s", async (_why, key) => {
+      const { run } = await runWithKeys([key]);
+      await expect(run).resolves.toBeDefined();
+      expect(spawnMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("still pins the remotes it finds next to the http keys", async () => {
+      const { run } = await runWithKeys(["remote.origin.url", "http.proxy"]);
+      await run;
+      const args = (spawnMock.mock.calls[0]?.[0] as { args: string[] } | undefined)?.args ?? [];
+      expect(args).toContain("remote.origin.proxy=");
+    });
+  });
+
   it("passes the accepted gitConfig keys as -c flags and refuses anything else", async () => {
     const { gitAuth, authServer } = await loadReadyGitAuth();
     await gitAuth.$git("fetch", ["origin"], {
