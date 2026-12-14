@@ -404,7 +404,15 @@ export async function spawn(options: SpawnOptions): Promise<SpawnResult> {
       // the SIGKILL goes out only when the group was seen alive one poll ago. What is left is the
       // poll interval, not the grace.
       const deadline = performance.now() + graceMs;
+      // The watch is unref'd and the child is no longer tracked, so a host that exits right after
+      // the call settles would never reach the SIGKILL: its own exit sends it instead, to a group
+      // seen alive a moment ago.
+      const killOnExit = (): void => {
+        if (child.pid && groupIsAlive(child.pid)) killSelf("SIGKILL");
+      };
+      process.once("exit", killOnExit);
       const stop = (): void => {
+        process.removeListener("exit", killOnExit);
         if (sigkillEscalatorId) clearInterval(sigkillEscalatorId);
       };
       sigkillEscalatorId = setInterval(

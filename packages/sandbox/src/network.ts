@@ -60,6 +60,13 @@ let announced = false;
 
 /** set the policy for this run. Called once, when the host knows it. */
 export function configureShellNetwork(next: ShellNetworkPolicy): void {
+  // The proxy keeps the list it started with. A different list after that would be ignored
+  // without a word, so a narrowing the host asked for would not happen: refuse it.
+  if (proxy !== undefined && hostsKey(next.hosts) !== hostsKey(policy.hosts)) {
+    throw new Error(
+      "the shell network allow-list cannot change once its proxy has started; configure it before the first command runs",
+    );
+  }
   policy = { mode: next.mode, hosts: [...next.hosts], extra: [...(next.extra ?? [])] };
   announced = false;
 }

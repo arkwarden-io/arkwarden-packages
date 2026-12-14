@@ -81,6 +81,9 @@ describe("isPublicAddress", () => {
     "::ffff:10.0.0.1",
     "64:ff9b::a9fe:a9fe",
     "2002:a9fe:a9fe::1",
+    "2001:2::1",
+    "3fff::1",
+    "5f00::1",
     "not-an-address",
   ])("refuses %s", (address) => {
     expect(isPublicAddress(address)).toBe(false);
@@ -441,6 +444,30 @@ describe("the proxy over its unix socket", () => {
     });
     const answer = await request(connectTo("github.com:443"));
     expect(answer).toMatch(/^HTTP\/1\.1 502 /);
+  });
+
+  it("answers 502 and keeps running when the dialler throws", async () => {
+    proxy = await startEgressProxy({
+      socketPath: join(dir, "proxy.sock"),
+      hosts: HOSTS,
+      resolve: resolver({ "github.com": ["140.82.112.3"] }),
+      openUpstream: () => {
+        throw new Error("no sockets left");
+      },
+    });
+    const answer = await request(connectTo("github.com:443"));
+    expect(answer).toMatch(/^HTTP\/1\.1 502 /);
+    // still serving
+    expect(await request(connectTo("evil.test:443"))).toMatch(/^HTTP\/1\.1 403 /);
+  });
+
+  it("refuses a name whose resolver never answers instead of holding the slot", async () => {
+    const verdict = await vetConnectTarget("github.com:443", {
+      hosts: HOSTS,
+      resolve: () => new Promise(() => {}),
+      resolveTimeoutMs: 50,
+    });
+    expect(verdict).toMatchObject({ allowed: false, reason: "dns-failed" });
   });
 
   it("never prints a hostile target back as a host", () => {

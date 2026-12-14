@@ -238,7 +238,8 @@ function readRepositoryNetworkConfig(
         encoding: "utf8",
         stdio: ["ignore", "pipe", "pipe"],
         env: { ...filterEnv(), ...GIT_CONFIG_ISOLATION_ENV },
-        timeout: 30_000,
+        // a git that hangs here would freeze the host's event loop: this call is synchronous
+        timeout: 10_000,
       },
     );
   } catch (err) {
