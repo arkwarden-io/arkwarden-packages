@@ -524,6 +524,15 @@ describe("$git invocation hardening", () => {
     }
   });
 
+  it("bounds the read of the repository's remotes, which is synchronous", async () => {
+    const { gitAuth } = await loadReadyGitAuth();
+    await gitAuth.$git("fetch", ["origin"], { token: "tok", cwd: "/work/repo" });
+    const read = execFileSyncMock.mock.calls.find((call) =>
+      (call[1] as string[]).includes("--get-regexp"),
+    );
+    expect((read?.[2] as { timeout?: number } | undefined)?.timeout).toBe(10_000);
+  });
+
   it("pins the proxy and CA keys a repository config could set, restating the trusted values", async () => {
     vi.stubEnv("HTTPS_PROXY", "http://upper.corp.example:3128");
     vi.stubEnv("https_proxy", "http://lower.corp.example:3128");
