@@ -128,8 +128,11 @@ const V6_RANGES: ReadonlyArray<readonly [string, number]> = [
   ["64:ff9b:1::", 48], // local-use NAT64
   ["100::", 64], // discard-only
   ["2001::", 32], // Teredo: embeds a v4 address
+  ["2001:2::", 48], // benchmarking
   ["2001:db8::", 32], // documentation
   ["2002::", 16], // 6to4: embeds a v4 address
+  ["3fff::", 20], // documentation
+  ["5f00::", 16], // segment routing SIDs
   ["fc00::", 7], // unique local
   ["fe80::", 10], // link-local
   ["fec0::", 10], // site-local (deprecated)

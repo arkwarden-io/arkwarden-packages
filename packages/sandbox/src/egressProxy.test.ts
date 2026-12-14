@@ -81,6 +81,9 @@ describe("isPublicAddress", () => {
     "::ffff:10.0.0.1",
     "64:ff9b::a9fe:a9fe",
     "2002:a9fe:a9fe::1",
+    "2001:2::1",
+    "3fff::1",
+    "5f00::1",
     "not-an-address",
   ])("refuses %s", (address) => {
     expect(isPublicAddress(address)).toBe(false);
