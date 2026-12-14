@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.2](https://github.com/arkwarden-io/arkwarden-packages/compare/core-v0.3.1...core-v0.3.2) (2026-12-14)
+
+
+### Features
+
+* **sandbox:** the namespace runner, seal and egress proxy ([#54](https://github.com/arkwarden-io/arkwarden-packages/issues/54)) ([c1c0935](https://github.com/arkwarden-io/arkwarden-packages/commit/c1c09356cdc8434b21ee5a133baff332e4f920bfbb8ccc39b4dd8692ad3a81d6))
+
 ## [0.3.1](https://github.com/arkwarden-io/arkwarden-packages/compare/core-v0.3.0...core-v0.3.1) (2026-12-12)
 
 
