@@ -40,3 +40,11 @@ trustPolicy: no-downgrade
 #     arkwarden-refactor carries; see docs/DEVELOPMENT.md.
 patchedDependencies:
   '@stryker-mutator/vitest-runner@10.0.0': patches/@stryker-mutator__vitest-runner@10.0.0.patch
+
+# Security overrides for dev-only transitive dependencies. Remove an entry when
+# the package that pulls it in requires a fixed version itself.
+#   qs — Stryker's typed-rest-client 2.3.1 pins qs 6.15.1, which has two
+#        stringify DoS advisories (fixed in 6.16.1). Stryker 10.1.1 still pins
+#        typed-rest-client ~2.3.0; qs keeps its API within 6.x.
+overrides:
+  "typed-rest-client>qs": "^6.17.2"
