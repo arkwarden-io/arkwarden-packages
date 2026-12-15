@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.4](https://github.com/arkwarden-io/arkwarden-packages/compare/core-v0.3.3...core-v0.3.4) (2026-12-15)
+
+
+### Features
+
+* **core:** add Terraform plan redaction as @arkwarden/core/planRedact ([#67](https://github.com/arkwarden-io/arkwarden-packages/issues/67)) ([b93e488](https://github.com/arkwarden-io/arkwarden-packages/commit/b93e48869d03d631a0cdfd820ff7d10f82f733a55bad809d023007d03959d99d))
+
 ## [0.3.3](https://github.com/arkwarden-io/arkwarden-packages/compare/core-v0.3.2...core-v0.3.3) (2026-12-14)
 
 
