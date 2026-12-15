@@ -50,6 +50,11 @@
         "import": "./dist/packageManager.js",
         "default": "./dist/packageManager.js"
       },
+      "./planRedact": {
+        "types": "./dist/planRedact.d.ts",
+        "import": "./dist/planRedact.js",
+        "default": "./dist/planRedact.js"
+      },
       "./redact": {
         "types": "./dist/redact.d.ts",
         "import": "./dist/redact.js",
@@ -126,6 +131,12 @@
       "types": "./dist/packageManager.d.ts",
       "import": "./dist/packageManager.js",
       "default": "./dist/packageManager.js"
+    },
+    "./planRedact": {
+      "@arkwarden/source": "./src/planRedact.ts",
+      "types": "./dist/planRedact.d.ts",
+      "import": "./dist/planRedact.js",
+      "default": "./dist/planRedact.js"
     },
     "./redact": {
       "@arkwarden/source": "./src/redact.ts",

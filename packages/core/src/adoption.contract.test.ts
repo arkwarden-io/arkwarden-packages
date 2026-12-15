@@ -64,7 +64,10 @@ const SKIP_DIRS = new Set(["node_modules", "dist", "build", "coverage", ".next",
  */
 const SANDBOX_MOVE =
   "moved here from arkwarden-refactor; Refactor and ArkWarden Scan switch to it, deleting their copies, once a release carries it";
+const PLAN_REDACT_MOVE =
+  "moved here from arkwarden-refactor; Refactor and ArkWarden Scan switch to it, deleting their copies, and Blastmap's plan digest uses it, once a release carries it";
 const NOT_YET_ADOPTED: readonly { module: string; reason: string }[] = [
+  { module: "core/planRedact", reason: PLAN_REDACT_MOVE },
   { module: "sandbox/allowList", reason: SANDBOX_MOVE },
   { module: "sandbox/egressProxy", reason: SANDBOX_MOVE },
   { module: "sandbox/gitExec", reason: SANDBOX_MOVE },
