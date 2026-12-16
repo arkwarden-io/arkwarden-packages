@@ -61,10 +61,18 @@ async function load() {
 type Shell = Awaited<ReturnType<typeof load>>["shell"];
 type RunParams = Parameters<Shell["runSandboxed"]>[0];
 
+/** what the last launch was given as stdin: under sudo unshare the command's environment, then its input. */
+let stdinOfLaunch: Buffer | undefined;
+
 /** run one command to exit 0 and hand back what was spawned. */
 async function runToExit(shell: Shell, extra: Partial<RunParams> = {}) {
   const proc = new FakeProc();
-  cp.spawn.mockReturnValue(proc);
+  stdinOfLaunch = undefined;
+  cp.spawn.mockImplementation((_cmd: string, _args: string[], opts: { stdio: unknown[] }) => {
+    const fd = opts.stdio[0];
+    stdinOfLaunch = typeof fd === "number" ? readFileSync(fd) : undefined;
+    return proc;
+  });
   const result = shell.runSandboxed({
     command: "make build",
     env: { PATH: "/usr/bin" },
@@ -286,7 +294,9 @@ describe("a home of its own", () => {
     network.configureShellNetwork({ mode: "open", hosts: [] });
     const home = join(tempDir, "tool-home");
     const { args, script } = await runToExit(shell, { privateHome: home });
-    expect(args).toContain(`HOME=${home}`);
+    // the command's environment is on stdin, not in argv
+    expect(args.join("\n")).not.toContain("HOME=");
+    expect(stdinOfLaunch?.toString("utf8")).toContain(`HOME=${home}\0`);
     const inner = script.slice(script.indexOf("exec '/usr/bin/setpriv'"));
     expect(inner).toContain(`mkdir -p -m 0700 '\\''${home}/.tmp'\\''`);
   });

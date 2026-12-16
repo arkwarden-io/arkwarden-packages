@@ -23,6 +23,7 @@ import { type ChildProcess, type StdioOptions, spawn, spawnSync } from "node:chi
 import { randomUUID } from "node:crypto";
 import {
   closeSync,
+  mkdtempSync,
   openSync,
   readFileSync,
   realpathSync,
@@ -31,7 +32,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { constants as osConstants, userInfo } from "node:os";
+import { constants as osConstants, tmpdir, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { errorMessage } from "@arkwarden/core/errors";
@@ -61,6 +62,7 @@ import {
   homeSealCommands,
   privateHomeCommands,
   reenterCommand,
+  SEAL_FAILED_STATUS,
   sealCommands,
   shSingleQuote,
   tempDirPathEntries,
@@ -85,6 +87,22 @@ export function isCiRun(): boolean {
     process.env.GITLAB_CI === "true"
   );
 }
+
+/**
+ * Has the host asked that no command run unsandboxed (`SandboxHost.requireSandbox`)? False until
+ * a host is set: nothing is started without one.
+ */
+function sandboxRequired(): boolean {
+  try {
+    return getSandboxHost().requireSandbox === true;
+  } catch {
+    return false;
+  }
+}
+
+/** why a command was refused where the host requires the sandbox and the runner has none. */
+const SANDBOX_REQUIRED_MESSAGE =
+  "the sandbox is required (the host's requireSandbox) but this runner cannot give one (neither unshare nor sudo unshare works for this user, or the user is root), so the command was not run unsandboxed";
 
 /** variables other CI services set that `isCiRun` does not look at, named in the warning when the sandbox is off. */
 const UNRECOGNISED_CI_MARKERS = [
@@ -128,6 +146,12 @@ type SpawnParams = {
   egressHosts?: readonly string[];
   /** a home of its own for this command (see `runSandboxed`) */
   privateHome?: string;
+  /**
+   * bytes for the command's stdin. Under `sudo unshare` stdin is a file that holds the command's
+   * environment and then these (`stdio[0]` is replaced); elsewhere the caller writes them to the pipe
+   * it asked for in `stdio[0]`.
+   */
+  input?: Uint8Array;
 };
 
 export type SandboxMethod = "unshare" | "sudo-unshare" | "none";
@@ -146,15 +170,16 @@ function detectSandboxMethod(): SandboxMethod {
     return detectedSandboxMethod;
   }
 
-  // only attempt in CI environments - sandbox has overhead and is primarily for untrusted code
-  if (!isCiRun()) {
+  // only attempt in CI environments - sandbox has overhead and is primarily for untrusted code;
+  // a host that requires the sandbox has it wherever it can be had
+  if (!isCiRun() && !sandboxRequired()) {
     detectedSandboxMethod = "none";
     const other = UNRECOGNISED_CI_MARKERS.filter((name) => process.env[name]);
     if (other.length > 0) {
       // a CI service this does not recognise: its commands would run unsandboxed, with the runner's
       // credentials, and nothing else says so
       log.warning(
-        `sandbox disabled: this looks like a CI run (${other.join(", ")} is set) but not one the sandbox recognises (CI=true, GITHUB_ACTIONS, TF_BUILD or GITLAB_CI), so commands run unsandboxed; set CI=true to turn the sandbox on`,
+        `sandbox disabled: this looks like a CI run (${other.join(", ")} is set) but not one the sandbox recognises (CI=true, GITHUB_ACTIONS, TF_BUILD or GITLAB_CI), so commands run unsandboxed; set CI=true to turn the sandbox on, or have the host set requireSandbox to refuse any command it cannot sandbox`,
       );
     } else {
       log.debug("sandbox disabled (not a CI run)");
@@ -239,15 +264,84 @@ function detectSandboxMethod(): SandboxMethod {
 }
 
 /**
- * Variable names that change what a program loads or runs before its own code does: the dynamic
- * loader's and glibc's, and the startup files, options and hooks of `bash`. Not given to a
- * program that runs as root.
+ * What the dropped shell runs first under `sudo unshare`: it reads the command's environment from
+ * its stdin and exports it. Entries are `NAME=value` each ended by a NUL, which neither a name nor
+ * a value can hold, and the list ends with an empty entry, so a stream that was cut short is told
+ * from a complete one and the command is not started with part of its environment. `read` leaves
+ * the offset of a file just past what it took, so what follows the terminator is the command's own
+ * stdin; with none (`keepStdin` false) stdin is closed over to `/dev/null` once the environment
+ * is read, as it was before the environment came this way. The loop variables are unset again
+ * before the command runs.
  */
-const ROOT_UNSAFE_ENV =
-  /^(LD_|BASH_FUNC_|GLIBC_|MALLOC_)|^(GCONV_PATH|LOCPATH|NLSPATH|HOSTALIASES|RES_OPTIONS|BASH_ENV|ENV|SHELLOPTS|BASHOPTS|PS4|PROMPT_COMMAND|IFS|CDPATH|GLOBIGNORE)$/;
+function envReader(keepStdin: boolean): string {
+  return (
+    "__sbx_env_done=; while IFS= read -r -d '' __sbx_env_entry; do " +
+    '[ -n "$__sbx_env_entry" ] || { __sbx_env_done=1; break; }; ' +
+    'export -- "$__sbx_env_entry" 2>/dev/null; done; ' +
+    '[ -n "$__sbx_env_done" ] || { echo "the sandbox could not read the environment of the command, so it was not started" >&2; exit ' +
+    SEAL_FAILED_STATUS +
+    "; }; unset __sbx_env_entry __sbx_env_done; " +
+    (keepStdin ? "" : "exec 0</dev/null; ")
+  );
+}
 
-function isRootUnsafeEnvName(name: string): boolean {
-  return ROOT_UNSAFE_ENV.test(name);
+/**
+ * A file holding `data`, opened for reading from its start and already unlinked, so the data is
+ * reachable only through the descriptor: no path is left for another process to open, and nothing
+ * remains if the host dies. The caller closes it. It is handed to the launcher as its stdin in
+ * place of the pipe node would make, which is a socket pair, and `bash` takes a socket on stdin
+ * for a remote shell daemon's and then reads `~/.bashrc`, as whoever it runs as.
+ */
+function openUnlinkedFile(data: Uint8Array): number {
+  const dir = mkdtempSync(join(tmpdir(), "sbx-stdin-"));
+  try {
+    const path = join(dir, "stdin");
+    writeFileSync(path, data, { flag: "wx", mode: 0o600 });
+    return openSync(path, "r");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** `use` with a descriptor over `data` (see {@link openUnlinkedFile}), closed after. */
+function withStdinFile<T>(data: Uint8Array, use: (fd: number) => T): T {
+  const fd = openUnlinkedFile(data);
+  try {
+    return use(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** names already warned about, so a variable the shell cannot carry is named once. */
+const uncarriedNames = new Set<string>();
+
+/**
+ * The command's environment as the stream `envReader` reads. A name that is not a shell
+ * identifier (`INPUT_MAX-ITERATIONS`) cannot be exported by a shell, and a value with a NUL
+ * cannot be an environment value at all: both are left out, and the name (never the value) is
+ * logged once.
+ */
+function environmentStream(env: Record<string, string | undefined>): Buffer {
+  const entries: string[] = [];
+  const left: string[] = [];
+  for (const [name, value] of Object.entries(env)) {
+    if (value === undefined) continue;
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) || value.includes("\0")) {
+      if (!uncarriedNames.has(name)) {
+        uncarriedNames.add(name);
+        left.push(name);
+      }
+      continue;
+    }
+    entries.push(`${name}=${value}\0`);
+  }
+  if (left.length > 0) {
+    log.warning(
+      `sandbox: not passed to the sandboxed command, because a shell cannot export a variable of that name or value: ${left.join(", ")}`,
+    );
+  }
+  return Buffer.from(`${entries.join("")}\0`, "utf8");
 }
 
 /** the programs each sandbox method is made of. */
@@ -555,11 +649,10 @@ function buildFsMounts(repoDir: string, bins: { mount: string }): string {
     homeSealCommands(process.env.HOME, workspaces, bins.mount, host.homeCredentialPaths),
     // after the home, so the covers sit on top of its mounts (workspaceCredentials.ts): the
     // generic cover always, with the host's own pointers added to it, never in place of it
-    credentialCover(hostCredentialEnv().pointers).credentialHideCommands(
-      process.env,
-      workspaces,
-      bins.mount,
-    ),
+    credentialCover(
+      hostCredentialEnv().pointers,
+      host.runnerCredentialFiles,
+    ).credentialHideCommands(process.env, workspaces, bins.mount),
   ]
     .filter(Boolean)
     .join(" ");
@@ -758,6 +851,12 @@ type SandboxInvocation = {
   cmd: string;
   args: string[];
   env: Record<string, string | undefined>;
+  /**
+   * What goes to the launcher's stdin before anything else: the command's environment, which
+   * must not ride in argv (see `envReader`). Absent where the launcher takes it as its own
+   * environment (plain `unshare`).
+   */
+  stdin?: Buffer;
 };
 
 /**
@@ -793,6 +892,8 @@ function sandboxInvocation(
      * that cannot mount it does not start.
      */
     privateHome?: string | undefined;
+    /** the caller gives the command input on its stdin; without it stdin is empty (`/dev/null`). */
+    keepStdin?: boolean | undefined;
   },
 ): SandboxInvocation {
   const net = params.socketPath !== undefined;
@@ -869,18 +970,13 @@ function sandboxInvocation(
     };
   }
 
-  const envArgs: string[] = [];
-  // what root must not load: it runs `env`, `unshare` and the setup `bash` with these arguments
-  // as its environment, before the drop, so a loader or shell-startup variable would run the
-  // command's code as root. Those are exported inside the dropped shell instead, where they
-  // reach the command as they always did.
-  const afterDrop: string[] = [];
-  for (const [k, v] of Object.entries(envWithoutPath)) {
-    if (v === undefined) continue;
-    if (!isRootUnsafeEnvName(k)) envArgs.push(`${k}=${v}`);
-    else if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)) afterDrop.push(`export ${k}=${shSingleQuote(v)};`);
-  }
-  const exportAfterDrop = afterDrop.length > 0 ? `${afterDrop.join(" ")} ` : "";
+  // The command's environment is not given to root as arguments (`env K=V`): argv shows in
+  // /proc/<pid>/cmdline of `sudo`, `env`, `unshare` and `bash` to every process of the same user
+  // for as long as the command runs, secrets included. It goes down the launcher's stdin instead
+  // and the dropped shell reads and exports it (`envReader`), so root's own environment is its
+  // PATH and where the command's PATH comes back from, and a loader or shell-startup variable
+  // (`LD_PRELOAD`, `BASH_ENV`...) is set only after the drop, where it reaches the command as it
+  // always did and never runs as root.
   // drop back to original user after PROC_CLEANUP / FS_MOUNTS so files aren't
   // owned by root. sudo is only needed for unshare + the mount setup; the
   // actual command should run as the normal user to avoid ownership
@@ -905,7 +1001,6 @@ function sandboxInvocation(
     params.timeoutMs && params.timeoutMs > 0
       ? `${shSingleQuote(root.timeout)} --kill-after=5 --signal=TERM ${Math.ceil(params.timeoutMs / 1000)}s ${shSingleQuote(root.bash)} -c ${shSingleQuote(params.command)}`
       : params.command;
-  envArgs.push(`SANDBOX_PATH=${sandboxPath}`);
   // the relay runs as the user, not root: root must never exec a binary the
   // sandboxed user could have replaced.
   const netup = net
@@ -918,7 +1013,7 @@ function sandboxInvocation(
     args: [
       root.env,
       `PATH=${TRUSTED_PATH}`,
-      ...envArgs,
+      `SANDBOX_PATH=${sandboxPath}`,
       root.unshare,
       "--pid",
       "--fork",
@@ -926,10 +1021,11 @@ function sandboxInvocation(
       ...netFlag,
       root.bash,
       "-c",
-      `${setup} ${netup}exec ${shSingleQuote(root.setpriv)} ${dropArgs.join(" ")} ${shSingleQuote(root.bash)} -c ${shSingleQuote(exportAfterDrop + pathRestore + homeInit + userCommand)}`,
+      `${setup} ${netup}exec ${shSingleQuote(root.setpriv)} ${dropArgs.join(" ")} ${shSingleQuote(root.bash)} -c ${shSingleQuote(envReader(params.keepStdin === true) + pathRestore + homeInit + userCommand)}`,
     ],
-    // nothing rides sudo's own environment: it is handed over as `env` arguments
+    // nothing rides sudo's own environment: the command's is on stdin
     env: {},
+    stdin: environmentStream(envWithoutPath),
   };
 }
 
@@ -959,11 +1055,15 @@ function canIsolateNetwork(method: SandboxedMethod): boolean {
     socketPath: stand,
   });
   try {
-    const result = spawnSync(probe.cmd, probe.args, {
-      timeout: 15_000,
-      stdio: "ignore",
-      env: probe.env,
-    });
+    const result = probe.stdin
+      ? withStdinFile(probe.stdin, (fd) =>
+          spawnSync(probe.cmd, probe.args, {
+            timeout: 15_000,
+            stdio: [fd, "ignore", "ignore"],
+            env: probe.env,
+          }),
+        )
+      : spawnSync(probe.cmd, probe.args, { timeout: 15_000, stdio: "ignore", env: probe.env });
     netnsAvailable = result.status === 0;
   } catch {
     netnsAvailable = false;
@@ -1030,6 +1130,9 @@ function spawnShell(params: SpawnParams): ChildProcess {
   const sandboxMethod = detectSandboxMethod();
   const ci = isCiRun();
 
+  if (sandboxMethod === "none" && sandboxRequired()) {
+    throw new Error(SANDBOX_REQUIRED_MESSAGE);
+  }
   if (ci && sandboxMethod === "none") {
     throw new Error(
       "pid namespace isolation is required in CI but unavailable (both unshare and sudo unshare failed)",
@@ -1064,8 +1167,21 @@ function spawnShell(params: SpawnParams): ChildProcess {
     socketPath,
     offline: params.offline,
     privateHome: params.privateHome,
+    keepStdin: params.input !== undefined,
   });
-  const child = spawn(invocation.cmd, invocation.args, { ...spawnOpts, env: invocation.env });
+  const launch = (stdio: StdioOptions) =>
+    spawn(invocation.cmd, invocation.args, { ...spawnOpts, stdio, env: invocation.env });
+  // The command's environment is not given as an argument (see `envReader`): it is the head of
+  // the launcher's stdin, a file made for this launch, with the caller's input behind it.
+  const { stdin } = invocation;
+  const child = stdin
+    ? withStdinFile(params.input ? Buffer.concat([stdin, params.input]) : stdin, (fd) =>
+        launch([
+          fd,
+          ...(Array.isArray(params.stdio) ? params.stdio.slice(1) : [params.stdio, params.stdio]),
+        ]),
+      )
+    : launch(params.stdio);
   trackSandboxChild(child, sandboxMethod);
   return child;
 }
@@ -1373,6 +1489,7 @@ export async function runSandboxed(params: {
     env: params.env,
     cwd: params.cwd,
     stdio: [params.input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
+    ...(params.input === undefined ? {} : { input: params.input }),
     timeoutMs: params.timeout,
     offline,
     ...(params.egressHosts === undefined ? {} : { egressHosts: params.egressHosts }),
@@ -1481,7 +1598,7 @@ export type SandboxedRun = {
  */
 export function sandboxMode(): "sandboxed" | "unavailable" | "unsandboxed" {
   if (detectSandboxMethod() !== "none") return "sandboxed";
-  return isCiRun() ? "unavailable" : "unsandboxed";
+  return isCiRun() || sandboxRequired() ? "unavailable" : "unsandboxed";
 }
 
 /**
@@ -1510,14 +1627,17 @@ export function runSandboxedOfflineSync(params: {
     timeoutMs: params.timeout,
     offline: true,
   });
-  const result = spawnSync(invocation.cmd, invocation.args, {
-    cwd: params.cwd,
-    env: invocation.env,
-    encoding: "utf-8",
-    stdio: ["ignore", "pipe", "pipe"],
-    timeout: params.timeout + 10_000,
-    maxBuffer: params.maxBuffer,
-  });
+  const run = (stdin: "ignore" | number) =>
+    spawnSync(invocation.cmd, invocation.args, {
+      cwd: params.cwd,
+      env: invocation.env,
+      encoding: "utf-8",
+      stdio: [stdin, "pipe", "pipe"],
+      timeout: params.timeout + 10_000,
+      maxBuffer: params.maxBuffer,
+    });
+  // the command's environment is its stdin (see `envReader`)
+  const result = invocation.stdin ? withStdinFile(invocation.stdin, run) : run("ignore");
   return {
     status: result.status,
     stdout: result.stdout ?? "",

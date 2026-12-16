@@ -375,6 +375,141 @@ describe("getSandboxMethod", () => {
   });
 });
 
+describe("a host that requires the sandbox", () => {
+  /** a CI service the sandbox does not recognise: nothing it looks at is set, a Jenkins marker is */
+  function unrecognisedCi() {
+    vi.stubEnv("CI", "");
+    vi.stubEnv("GITHUB_ACTIONS", "");
+    vi.stubEnv("JENKINS_URL", "https://ci.example.org/");
+  }
+
+  it("refuses to run a command unsandboxed on a CI it does not recognise, with an error that says why", async () => {
+    unrecognisedCi();
+    hostOverrides = { requireSandbox: true };
+    // no namespace to be had here
+    cp.spawnSync.mockReturnValue({ status: 1 });
+    const shell = await loadShell();
+    expect(shell.sandboxMode()).toBe("unavailable");
+    const refusal = /requireSandbox.*refus.*not run.*unsandboxed|sandbox is required/s;
+    await expect(runCommand(shell, { command: "ls" })).rejects.toThrow(refusal);
+    await expect(runCommand(shell, { command: "ls" })).rejects.toThrow(/unshare/);
+    await expect(startCommand(shell, "npm run dev")).rejects.toThrow(refusal);
+    // never a plain `bash -c` instead
+    expect(cp.spawn).not.toHaveBeenCalled();
+  });
+
+  it("turns the sandbox on for a CI it does not recognise, where it is available", async () => {
+    unrecognisedCi();
+    hostOverrides = { requireSandbox: true };
+    cp.spawnSync.mockReturnValueOnce({ status: 0 });
+    const shell = await loadShell();
+    expect(shell.getSandboxMethod()).toBe("sudo-unshare");
+    expect(shell.sandboxMode()).toBe("sandboxed");
+    const proc = new FakeProc();
+    cp.spawn.mockReturnValue(proc);
+    const resultP = runCommand(shell, { command: "make build" });
+    proc.emit("exit", 0);
+    await resultP;
+    expect(cp.spawn.mock.calls[0]?.[0]).toBe("/usr/bin/sudo");
+  });
+
+  it("refuses outside any CI too, since it is the host that asked for it", async () => {
+    vi.stubEnv("CI", "false");
+    hostOverrides = { requireSandbox: true };
+    cp.spawnSync.mockReturnValue({ status: 1 });
+    const shell = await loadShell();
+    await expect(runCommand(shell, { command: "ls" })).rejects.toThrow(/sandbox is required/);
+    expect(cp.spawn).not.toHaveBeenCalled();
+  });
+
+  it("refuses where the runner is root, which has no sandbox", async () => {
+    unrecognisedCi();
+    hostOverrides = { requireSandbox: true };
+    vi.doMock("node:os", async (importOriginal) => {
+      const actual = await importOriginal<typeof import("node:os")>();
+      return { ...actual, userInfo: () => ({ ...actual.userInfo(), uid: 0, gid: 0 }) };
+    });
+    try {
+      cp.spawnSync.mockReturnValue({ status: 0 });
+      const shell = await loadShell();
+      await expect(runCommand(shell, { command: "ls" })).rejects.toThrow(/sandbox is required/);
+      expect(cp.spawn).not.toHaveBeenCalled();
+    } finally {
+      vi.doUnmock("node:os");
+    }
+  });
+
+  it("refuses the blocking offline run as well", async () => {
+    unrecognisedCi();
+    hostOverrides = { requireSandbox: true };
+    cp.spawnSync.mockReturnValue({ status: 1 });
+    const shell = await loadShell();
+    expect(() =>
+      shell.runSandboxedOfflineSync({
+        command: "ls",
+        env: {},
+        cwd: "/work/repo",
+        timeout: 1000,
+        maxBuffer: 1024,
+      }),
+    ).toThrow(/no sandbox on this runner/);
+  });
+
+  it("is off unless asked for: the same CI runs plain bash with a warning, as before", async () => {
+    unrecognisedCi();
+    cp.spawnSync.mockReturnValue({ status: 1 });
+    const shell = await loadShell();
+    const proc = new FakeProc();
+    cp.spawn.mockReturnValue(proc);
+    const resultP = runCommand(shell, { command: "ls" });
+    proc.emit("exit", 0);
+    await resultP;
+    expect(cp.spawn.mock.calls[0]?.[0]).toBe("bash");
+    expect(shell.sandboxMode()).toBe("unsandboxed");
+
+    // and a host that says no is the same as one that says nothing
+    hostOverrides = { requireSandbox: false };
+    const explicit = await loadShell();
+    expect(explicit.sandboxMode()).toBe("unsandboxed");
+  });
+
+  it("names requireSandbox in the warning of an unrecognised CI that is running unsandboxed", async () => {
+    unrecognisedCi();
+    const shell = await loadShell();
+    const warnings: string[] = [];
+    const { setLogger } = await import("@arkwarden/core/logger");
+    setLogger({
+      info: () => {},
+      warning: (message: string) => warnings.push(message),
+      error: () => {},
+      success: () => {},
+      debug: () => {},
+    });
+    try {
+      shell.getSandboxMethod();
+      expect(warnings.join("\n")).toContain("requireSandbox");
+    } finally {
+      setLogger(undefined);
+    }
+  });
+
+  it("is refused by the host when it is not a boolean, so a string that says false cannot switch it on or off by accident", async () => {
+    const { setSandboxHost, resetSandboxHost } = await import("./host.ts");
+    resetSandboxHost();
+    for (const value of ["false", "1", 1, null]) {
+      expect(() =>
+        setSandboxHost({
+          label: "test-host",
+          tempDir: () => undefined,
+          credentialEnv: { names: [], pointers: [] },
+          requireSandbox: value as unknown as boolean,
+        }),
+      ).toThrow(/requireSandbox must be true or false/);
+    }
+    resetSandboxHost();
+  });
+});
+
 describe("isGitCommand", () => {
   it("detects git invocations in all the shapes it knows", async () => {
     const shell = await loadShell();
@@ -942,6 +1077,46 @@ describe("sandbox command construction", () => {
     expect(script).not.toContain(`'${token}'`);
   });
 
+  it("hides the runner's own registration files, found from its variables, and the ones the host adds", async () => {
+    vi.stubEnv("CI", "true");
+    const install = mkdtempSync(join(tmpdir(), "sbx-runner-install-"));
+    const runner = join(install, "actions-runner");
+    const work = join(runner, "_work");
+    mkdirSync(join(work, "_temp"), { recursive: true });
+    const registration = [".runner", ".credentials", ".credentials_rsaparams"].map((name) =>
+      join(runner, name),
+    );
+    for (const file of registration) writeFileSync(file, "x");
+    const agent = join(install, "agent-secret");
+    writeFileSync(agent, "x");
+    vi.stubEnv("RUNNER_TEMP", join(work, "_temp"));
+    // no host names any of them
+    const found = await sandboxScript();
+    for (const file of registration) {
+      expect(found).toContain(`'/usr/bin/mount' --bind /dev/null '${file}'`);
+    }
+    expect(found).not.toContain(agent);
+    cp.spawn.mockClear();
+
+    hostOverrides = { runnerCredentialFiles: [agent] };
+    const named = await sandboxScript();
+    for (const file of [...registration, agent]) {
+      expect(named).toContain(`'/usr/bin/mount' --bind /dev/null '${file}'`);
+    }
+    // before the command is reached
+    expect(named.indexOf(`--bind /dev/null '${agent}'`)).toBeLessThan(named.indexOf(" ls"));
+    rmSync(install, { recursive: true, force: true });
+  });
+
+  it("refuses to start the shell for a host credential file that is not an absolute path", async () => {
+    vi.stubEnv("CI", "true");
+    hostOverrides = { runnerCredentialFiles: ["agent/.secret"] };
+    cp.spawnSync.mockReturnValueOnce({ status: 1 }).mockReturnValue({ status: 0 });
+    const shell = await loadShell();
+    await expect(runCommand(shell, { command: "ls" })).rejects.toThrow(/not an absolute path/);
+    expect(cp.spawn).not.toHaveBeenCalled();
+  });
+
   it("hides the credential files the host names under the runner's home, as it hides its own", async () => {
     vi.stubEnv("CI", "true");
     const home = mkdtempSync(join(tmpdir(), "sbx-runner-home-"));
@@ -1250,7 +1425,7 @@ describe("sandbox command construction", () => {
     expect(args[0]).toBe("/usr/bin/env");
     // the root phase runs with a PATH of root-owned directories only
     expect(args[1]).toBe("PATH=/usr/sbin:/usr/bin:/sbin:/bin");
-    // env is forwarded as KEY=value args, the command's own PATH only as SANDBOX_PATH
+    // root's env is the trusted PATH, and the command's own PATH only as SANDBOX_PATH
     expect(args.some((a) => a.startsWith("SANDBOX_PATH="))).toBe(true);
     expect(args.filter((a) => a.startsWith("PATH="))).toHaveLength(1);
     const unshareIdx = args.indexOf("/usr/bin/unshare");
@@ -1267,7 +1442,7 @@ describe("sandbox command construction", () => {
     expect(script.startsWith("export PATH='/usr/sbin:/usr/bin:/sbin:/bin';")).toBe(true);
     expect(script.indexOf("exec '/usr/bin/setpriv'")).toBeLessThan(script.indexOf("SANDBOX_PATH"));
     expect(script).toContain("make build");
-    // spawn options env is emptied — secrets ride only the explicit env args
+    // spawn options env is emptied — the command's env goes down the launcher's stdin
     const opts = call[2] as { env: Record<string, string> };
     expect(opts.env).toEqual({});
   });
@@ -1355,19 +1530,19 @@ describe("sandbox command construction", () => {
 
     const args = (cp.spawn.mock.calls[0] ?? [])[1] as string[];
     const script = args[args.length - 1] ?? "";
-    // none of them is an `env` argument: root's `env`, `unshare` and `bash` never load them
+    // none of them is an argument: root's `env`, `unshare` and `bash` have an environment of
+    // PATH and SANDBOX_PATH, and the rest goes down stdin to the shell that has already dropped
+    // (see runner.envChannel.test.ts for the stream and its reader)
     const rootEnv = args.filter((a) => /^[A-Za-z_][A-Za-z0-9_]*=/.test(a));
-    for (const name of ["LD_PRELOAD", "LD_LIBRARY_PATH", "BASH_ENV", "SHELLOPTS", "PS4"]) {
-      expect(
-        rootEnv.some((a) => a.startsWith(`${name}=`)),
-        name,
-      ).toBe(false);
-      // ...and they are set after the privilege drop, for the command
-      expect(script.indexOf(`export ${name}=`), name).toBeGreaterThan(script.indexOf("exec "));
-    }
-    expect(script).toContain("export LD_PRELOAD='\\''/work/repo/evil.so'\\''");
+    expect(rootEnv.map((a) => a.slice(0, a.indexOf("=")))).toEqual(["PATH", "SANDBOX_PATH"]);
     expect(args.join("\n")).not.toContain("BASH_FUNC_");
-    expect(rootEnv).toContain("KEEP_ME=it's fine");
+    for (const name of ["LD_PRELOAD", "LD_LIBRARY_PATH", "BASH_ENV", "SHELLOPTS", "PS4"]) {
+      expect(args.join("\n"), name).not.toContain(name);
+    }
+    expect(script).toContain("make build");
+    // the dropped shell reads its environment before anything else of the command runs
+    expect(script.indexOf("read -r -d")).toBeGreaterThan(script.indexOf("exec "));
+    expect(script.indexOf("read -r -d")).toBeLessThan(script.indexOf("SANDBOX_PATH:-"));
   });
 
   it("does not wrap background procs (no timeout) in a coreutils timeout", async () => {

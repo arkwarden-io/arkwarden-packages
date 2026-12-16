@@ -117,6 +117,27 @@ export interface SandboxHost {
    */
   readonly homeCredentialPaths?: HomeCredentialPaths;
   /**
+   * Credential files outside the runner's home that its own tools or runner keep, as absolute
+   * paths (a runner registration kept somewhere the sandbox cannot find from the runner's own
+   * variables). Every launch covers them with `/dev/null` on top of the registration files it
+   * finds itself (`.runner`, `.credentials` and `.credentials_rsaparams` in the runner's install
+   * directory, found from `RUNNER_TEMP` and the other runner variables, the runner's own node
+   * binary and the home's runner directories), and the same rules apply: one that exists and
+   * cannot be covered ends the launch, and one covered at the first launch must still be where it
+   * was. A path that is not absolute refuses the launch.
+   */
+  readonly runnerCredentialFiles?: readonly string[];
+  /**
+   * Refuse to run any command unsandboxed. Off by default: a CI the sandbox does not recognise
+   * (Jenkins, CodeBuild, TeamCity and the like; see `isCiRun`) runs commands as plain `bash`
+   * with a warning. With `true` the sandbox is applied wherever it can be, whatever the CI, and
+   * a runner that cannot give it (no `unshare` or `sudo unshare`, or a root user) refuses the
+   * command with an error that names this option, instead of running it unsandboxed. A host
+   * exposes it as a workflow input or an environment variable of its own and passes the boolean;
+   * anything else than `true` or `false` refuses `setSandboxHost`.
+   */
+  readonly requireSandbox?: boolean;
+  /**
    * What the host adds, after a space, to the refusal of a command that cannot be held to the
    * allow-list on this runner: how its users opt out. Nothing is added without it.
    */
@@ -166,6 +187,10 @@ export function setSandboxHost(host: SandboxHost): void {
     names: names(given.names, "names"),
     pointers: names(given.pointers, "pointers"),
   });
+  // a string that says "false" must not read as set, or unset: it is a mistake, not a choice
+  if (host.requireSandbox !== undefined && typeof host.requireSandbox !== "boolean") {
+    throw new Error("the sandbox host's requireSandbox must be true or false");
+  }
   installed = host;
   installedCredentials = credentials;
 }
