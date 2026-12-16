@@ -375,6 +375,141 @@ describe("getSandboxMethod", () => {
   });
 });
 
+describe("a host that requires the sandbox", () => {
+  /** a CI service the sandbox does not recognise: nothing it looks at is set, a Jenkins marker is */
+  function unrecognisedCi() {
+    vi.stubEnv("CI", "");
+    vi.stubEnv("GITHUB_ACTIONS", "");
+    vi.stubEnv("JENKINS_URL", "https://ci.example.org/");
+  }
+
+  it("refuses to run a command unsandboxed on a CI it does not recognise, with an error that says why", async () => {
+    unrecognisedCi();
+    hostOverrides = { requireSandbox: true };
+    // no namespace to be had here
+    cp.spawnSync.mockReturnValue({ status: 1 });
+    const shell = await loadShell();
+    expect(shell.sandboxMode()).toBe("unavailable");
+    const refusal = /requireSandbox.*refus.*not run.*unsandboxed|sandbox is required/s;
+    await expect(runCommand(shell, { command: "ls" })).rejects.toThrow(refusal);
+    await expect(runCommand(shell, { command: "ls" })).rejects.toThrow(/unshare/);
+    await expect(startCommand(shell, "npm run dev")).rejects.toThrow(refusal);
+    // never a plain `bash -c` instead
+    expect(cp.spawn).not.toHaveBeenCalled();
+  });
+
+  it("turns the sandbox on for a CI it does not recognise, where it is available", async () => {
+    unrecognisedCi();
+    hostOverrides = { requireSandbox: true };
+    cp.spawnSync.mockReturnValueOnce({ status: 0 });
+    const shell = await loadShell();
+    expect(shell.getSandboxMethod()).toBe("sudo-unshare");
+    expect(shell.sandboxMode()).toBe("sandboxed");
+    const proc = new FakeProc();
+    cp.spawn.mockReturnValue(proc);
+    const resultP = runCommand(shell, { command: "make build" });
+    proc.emit("exit", 0);
+    await resultP;
+    expect(cp.spawn.mock.calls[0]?.[0]).toBe("/usr/bin/sudo");
+  });
+
+  it("refuses outside any CI too, since it is the host that asked for it", async () => {
+    vi.stubEnv("CI", "false");
+    hostOverrides = { requireSandbox: true };
+    cp.spawnSync.mockReturnValue({ status: 1 });
+    const shell = await loadShell();
+    await expect(runCommand(shell, { command: "ls" })).rejects.toThrow(/sandbox is required/);
+    expect(cp.spawn).not.toHaveBeenCalled();
+  });
+
+  it("refuses where the runner is root, which has no sandbox", async () => {
+    unrecognisedCi();
+    hostOverrides = { requireSandbox: true };
+    vi.doMock("node:os", async (importOriginal) => {
+      const actual = await importOriginal<typeof import("node:os")>();
+      return { ...actual, userInfo: () => ({ ...actual.userInfo(), uid: 0, gid: 0 }) };
+    });
+    try {
+      cp.spawnSync.mockReturnValue({ status: 0 });
+      const shell = await loadShell();
+      await expect(runCommand(shell, { command: "ls" })).rejects.toThrow(/sandbox is required/);
+      expect(cp.spawn).not.toHaveBeenCalled();
+    } finally {
+      vi.doUnmock("node:os");
+    }
+  });
+
+  it("refuses the blocking offline run as well", async () => {
+    unrecognisedCi();
+    hostOverrides = { requireSandbox: true };
+    cp.spawnSync.mockReturnValue({ status: 1 });
+    const shell = await loadShell();
+    expect(() =>
+      shell.runSandboxedOfflineSync({
+        command: "ls",
+        env: {},
+        cwd: "/work/repo",
+        timeout: 1000,
+        maxBuffer: 1024,
+      }),
+    ).toThrow(/no sandbox on this runner/);
+  });
+
+  it("is off unless asked for: the same CI runs plain bash with a warning, as before", async () => {
+    unrecognisedCi();
+    cp.spawnSync.mockReturnValue({ status: 1 });
+    const shell = await loadShell();
+    const proc = new FakeProc();
+    cp.spawn.mockReturnValue(proc);
+    const resultP = runCommand(shell, { command: "ls" });
+    proc.emit("exit", 0);
+    await resultP;
+    expect(cp.spawn.mock.calls[0]?.[0]).toBe("bash");
+    expect(shell.sandboxMode()).toBe("unsandboxed");
+
+    // and a host that says no is the same as one that says nothing
+    hostOverrides = { requireSandbox: false };
+    const explicit = await loadShell();
+    expect(explicit.sandboxMode()).toBe("unsandboxed");
+  });
+
+  it("names requireSandbox in the warning of an unrecognised CI that is running unsandboxed", async () => {
+    unrecognisedCi();
+    const shell = await loadShell();
+    const warnings: string[] = [];
+    const { setLogger } = await import("@arkwarden/core/logger");
+    setLogger({
+      info: () => {},
+      warning: (message: string) => warnings.push(message),
+      error: () => {},
+      success: () => {},
+      debug: () => {},
+    });
+    try {
+      shell.getSandboxMethod();
+      expect(warnings.join("\n")).toContain("requireSandbox");
+    } finally {
+      setLogger(undefined);
+    }
+  });
+
+  it("is refused by the host when it is not a boolean, so a string that says false cannot switch it on or off by accident", async () => {
+    const { setSandboxHost, resetSandboxHost } = await import("./host.ts");
+    resetSandboxHost();
+    for (const value of ["false", "1", 1, null]) {
+      expect(() =>
+        setSandboxHost({
+          label: "test-host",
+          tempDir: () => undefined,
+          credentialEnv: { names: [], pointers: [] },
+          requireSandbox: value as unknown as boolean,
+        }),
+      ).toThrow(/requireSandbox must be true or false/);
+    }
+    resetSandboxHost();
+  });
+});
+
 describe("isGitCommand", () => {
   it("detects git invocations in all the shapes it knows", async () => {
     const shell = await loadShell();

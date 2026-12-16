@@ -88,6 +88,22 @@ export function isCiRun(): boolean {
   );
 }
 
+/**
+ * Has the host asked that no command run unsandboxed (`SandboxHost.requireSandbox`)? False until
+ * a host is set: nothing is started without one.
+ */
+function sandboxRequired(): boolean {
+  try {
+    return getSandboxHost().requireSandbox === true;
+  } catch {
+    return false;
+  }
+}
+
+/** why a command was refused where the host requires the sandbox and the runner has none. */
+const SANDBOX_REQUIRED_MESSAGE =
+  "the sandbox is required (the host's requireSandbox) but this runner cannot give one (neither unshare nor sudo unshare works for this user, or the user is root), so the command was not run unsandboxed";
+
 /** variables other CI services set that `isCiRun` does not look at, named in the warning when the sandbox is off. */
 const UNRECOGNISED_CI_MARKERS = [
   "JENKINS_URL",
@@ -154,15 +170,16 @@ function detectSandboxMethod(): SandboxMethod {
     return detectedSandboxMethod;
   }
 
-  // only attempt in CI environments - sandbox has overhead and is primarily for untrusted code
-  if (!isCiRun()) {
+  // only attempt in CI environments - sandbox has overhead and is primarily for untrusted code;
+  // a host that requires the sandbox has it wherever it can be had
+  if (!isCiRun() && !sandboxRequired()) {
     detectedSandboxMethod = "none";
     const other = UNRECOGNISED_CI_MARKERS.filter((name) => process.env[name]);
     if (other.length > 0) {
       // a CI service this does not recognise: its commands would run unsandboxed, with the runner's
       // credentials, and nothing else says so
       log.warning(
-        `sandbox disabled: this looks like a CI run (${other.join(", ")} is set) but not one the sandbox recognises (CI=true, GITHUB_ACTIONS, TF_BUILD or GITLAB_CI), so commands run unsandboxed; set CI=true to turn the sandbox on`,
+        `sandbox disabled: this looks like a CI run (${other.join(", ")} is set) but not one the sandbox recognises (CI=true, GITHUB_ACTIONS, TF_BUILD or GITLAB_CI), so commands run unsandboxed; set CI=true to turn the sandbox on, or have the host set requireSandbox to refuse any command it cannot sandbox`,
       );
     } else {
       log.debug("sandbox disabled (not a CI run)");
@@ -1113,6 +1130,9 @@ function spawnShell(params: SpawnParams): ChildProcess {
   const sandboxMethod = detectSandboxMethod();
   const ci = isCiRun();
 
+  if (sandboxMethod === "none" && sandboxRequired()) {
+    throw new Error(SANDBOX_REQUIRED_MESSAGE);
+  }
   if (ci && sandboxMethod === "none") {
     throw new Error(
       "pid namespace isolation is required in CI but unavailable (both unshare and sudo unshare failed)",
@@ -1578,7 +1598,7 @@ export type SandboxedRun = {
  */
 export function sandboxMode(): "sandboxed" | "unavailable" | "unsandboxed" {
   if (detectSandboxMethod() !== "none") return "sandboxed";
-  return isCiRun() ? "unavailable" : "unsandboxed";
+  return isCiRun() || sandboxRequired() ? "unavailable" : "unsandboxed";
 }
 
 /**

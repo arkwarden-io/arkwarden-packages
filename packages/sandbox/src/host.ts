@@ -128,6 +128,16 @@ export interface SandboxHost {
    */
   readonly runnerCredentialFiles?: readonly string[];
   /**
+   * Refuse to run any command unsandboxed. Off by default: a CI the sandbox does not recognise
+   * (Jenkins, CodeBuild, TeamCity and the like; see `isCiRun`) runs commands as plain `bash`
+   * with a warning. With `true` the sandbox is applied wherever it can be, whatever the CI, and
+   * a runner that cannot give it (no `unshare` or `sudo unshare`, or a root user) refuses the
+   * command with an error that names this option, instead of running it unsandboxed. A host
+   * exposes it as a workflow input or an environment variable of its own and passes the boolean;
+   * anything else than `true` or `false` refuses `setSandboxHost`.
+   */
+  readonly requireSandbox?: boolean;
+  /**
    * What the host adds, after a space, to the refusal of a command that cannot be held to the
    * allow-list on this runner: how its users opt out. Nothing is added without it.
    */
@@ -177,6 +187,10 @@ export function setSandboxHost(host: SandboxHost): void {
     names: names(given.names, "names"),
     pointers: names(given.pointers, "pointers"),
   });
+  // a string that says "false" must not read as set, or unset: it is a mistake, not a choice
+  if (host.requireSandbox !== undefined && typeof host.requireSandbox !== "boolean") {
+    throw new Error("the sandbox host's requireSandbox must be true or false");
+  }
   installed = host;
   installedCredentials = credentials;
 }
