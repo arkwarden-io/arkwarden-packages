@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.6](https://github.com/arkwarden-io/arkwarden-packages/compare/sandbox-v0.3.5...sandbox-v0.3.6) (2026-12-16)
+
+
+### Features
+
+* **sandbox:** add requireSandbox, keep the environment out of the launcher's argv and hide runner files by default ([#74](https://github.com/arkwarden-io/arkwarden-packages/issues/74)) ([e4b9c87](https://github.com/arkwarden-io/arkwarden-packages/commit/e4b9c872f0d3811ca236f5ab9b2a7a9ad791ea385d87bf3f1594de05291309ed))
+
 ## [0.3.5](https://github.com/arkwarden-io/arkwarden-packages/compare/sandbox-v0.3.4...sandbox-v0.3.5) (2026-12-16)
 
 
