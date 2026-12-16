@@ -2,7 +2,7 @@
 // relay start-up, the proxy environment, and failing closed. The PID/mount
 // sandbox's own command line is covered by runner.test.ts.
 import { EventEmitter } from "node:events";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -74,7 +74,7 @@ async function runToExit(
   command: string,
 ): Promise<{ output: string; exitCode: number }> {
   const proc = new FakeProc();
-  cp.spawn.mockReturnValue(proc);
+  spawnReturning(proc);
   const result = run(shell, command);
   // a refusal surfaces from the await below, not as an unhandled rejection while waiting
   result.catch(() => {});
@@ -82,6 +82,19 @@ async function runToExit(
   await vi.waitFor(() => expect(cp.spawn).toHaveBeenCalled());
   proc.emit("exit", 0);
   return await result;
+}
+
+/** what the last launch was given as stdin: under sudo unshare the command's environment, not arguments. */
+let stdinOfLaunch: Buffer | undefined;
+
+/** `spawn` returns `proc` and records the stdin file it was given (closed again once spawn returns). */
+function spawnReturning(proc: FakeProc) {
+  stdinOfLaunch = undefined;
+  cp.spawn.mockImplementation((_cmd: string, _args: string[], opts: { stdio: unknown[] }) => {
+    const fd = opts.stdio[0];
+    stdinOfLaunch = typeof fd === "number" ? readFileSync(fd) : undefined;
+    return proc;
+  });
 }
 
 /** how a probe's `status` is chosen: by what the invocation is. */
@@ -225,8 +238,9 @@ describe("a restricted shell under sudo unshare", () => {
     expect(opts.env).toEqual({});
     const mountProc = args.indexOf("--mount-proc");
     expect(args[mountProc + 1]).toBe("--net");
-    // proxy variables ride the explicit env args, as the rest of the env does
-    expect(args).toContain("HTTPS_PROXY=http://127.0.0.1:3128");
+    // proxy variables go down the launcher's stdin with the rest of the env, never as arguments
+    expect(args.join("\n")).not.toContain("HTTPS_PROXY");
+    expect(stdinOfLaunch?.toString("utf8")).toContain("HTTPS_PROXY=http://127.0.0.1:3128\0");
     const script = args[args.length - 1] ?? "";
     const relay = script.indexOf(`setpriv`);
     const exec = script.indexOf("exec '/usr/bin/setpriv'");

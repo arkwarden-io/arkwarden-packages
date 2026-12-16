@@ -1250,7 +1250,7 @@ describe("sandbox command construction", () => {
     expect(args[0]).toBe("/usr/bin/env");
     // the root phase runs with a PATH of root-owned directories only
     expect(args[1]).toBe("PATH=/usr/sbin:/usr/bin:/sbin:/bin");
-    // env is forwarded as KEY=value args, the command's own PATH only as SANDBOX_PATH
+    // root's env is the trusted PATH, and the command's own PATH only as SANDBOX_PATH
     expect(args.some((a) => a.startsWith("SANDBOX_PATH="))).toBe(true);
     expect(args.filter((a) => a.startsWith("PATH="))).toHaveLength(1);
     const unshareIdx = args.indexOf("/usr/bin/unshare");
@@ -1267,7 +1267,7 @@ describe("sandbox command construction", () => {
     expect(script.startsWith("export PATH='/usr/sbin:/usr/bin:/sbin:/bin';")).toBe(true);
     expect(script.indexOf("exec '/usr/bin/setpriv'")).toBeLessThan(script.indexOf("SANDBOX_PATH"));
     expect(script).toContain("make build");
-    // spawn options env is emptied — secrets ride only the explicit env args
+    // spawn options env is emptied — the command's env goes down the launcher's stdin
     const opts = call[2] as { env: Record<string, string> };
     expect(opts.env).toEqual({});
   });
@@ -1355,19 +1355,19 @@ describe("sandbox command construction", () => {
 
     const args = (cp.spawn.mock.calls[0] ?? [])[1] as string[];
     const script = args[args.length - 1] ?? "";
-    // none of them is an `env` argument: root's `env`, `unshare` and `bash` never load them
+    // none of them is an argument: root's `env`, `unshare` and `bash` have an environment of
+    // PATH and SANDBOX_PATH, and the rest goes down stdin to the shell that has already dropped
+    // (see runner.envChannel.test.ts for the stream and its reader)
     const rootEnv = args.filter((a) => /^[A-Za-z_][A-Za-z0-9_]*=/.test(a));
-    for (const name of ["LD_PRELOAD", "LD_LIBRARY_PATH", "BASH_ENV", "SHELLOPTS", "PS4"]) {
-      expect(
-        rootEnv.some((a) => a.startsWith(`${name}=`)),
-        name,
-      ).toBe(false);
-      // ...and they are set after the privilege drop, for the command
-      expect(script.indexOf(`export ${name}=`), name).toBeGreaterThan(script.indexOf("exec "));
-    }
-    expect(script).toContain("export LD_PRELOAD='\\''/work/repo/evil.so'\\''");
+    expect(rootEnv.map((a) => a.slice(0, a.indexOf("=")))).toEqual(["PATH", "SANDBOX_PATH"]);
     expect(args.join("\n")).not.toContain("BASH_FUNC_");
-    expect(rootEnv).toContain("KEEP_ME=it's fine");
+    for (const name of ["LD_PRELOAD", "LD_LIBRARY_PATH", "BASH_ENV", "SHELLOPTS", "PS4"]) {
+      expect(args.join("\n"), name).not.toContain(name);
+    }
+    expect(script).toContain("make build");
+    // the dropped shell reads its environment before anything else of the command runs
+    expect(script.indexOf("read -r -d")).toBeGreaterThan(script.indexOf("exec "));
+    expect(script.indexOf("read -r -d")).toBeLessThan(script.indexOf("SANDBOX_PATH:-"));
   });
 
   it("does not wrap background procs (no timeout) in a coreutils timeout", async () => {
