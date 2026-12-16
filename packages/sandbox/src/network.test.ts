@@ -228,6 +228,18 @@ describe("the shell's network, as the host words it", () => {
     ]);
   });
 
+  it("logs a bounded number of distinct refused hosts, then says the rest are not listed", async () => {
+    install();
+    const proxy = await ensureEgressProxy();
+    for (let i = 0; i < 260; i++) await connectStatus(proxy.socketPath, `x${i}.attacker.example`);
+    const refusals = lines.filter(
+      (line) => line.level === "warning" && line.text.includes("refused"),
+    );
+    expect(refusals.length).toBeLessThanOrEqual(201);
+    expect(refusals.at(-1)?.text).toMatch(/further refused hosts/);
+    expect(refusals.filter((line) => line.text.includes("further refused hosts"))).toHaveLength(1);
+  }, 30_000);
+
   it("has refused nothing before any proxy starts", () => {
     install();
     expect(refusedEgress()).toEqual([]);
