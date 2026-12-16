@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import {
   closeSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -106,6 +107,16 @@ function linkOrNull(target: string, path: string): string | null {
     } catch {}
   }
   return null;
+}
+
+/** A file symlink, or null when this platform or privilege level cannot make one. */
+function fileLinkOrNull(target: string, path: string): string | null {
+  try {
+    symlinkSync(target, path, "file");
+    return path;
+  } catch {
+    return null;
+  }
 }
 
 describe("resolveWithinCwd — symlink containment", () => {
@@ -284,6 +295,33 @@ describe("writeFileWithinCwd", () => {
     expect(readdirSync(outside)).toEqual([]);
   });
 
+  it("refuses a final-component symlink to a file inside the workspace and leaves the target alone", () => {
+    const ws = workspace();
+    const victim = join(ws, "victim.txt");
+    writeFileSync(victim, "precious");
+    const link = join(ws, "reports", "out.sarif");
+    if (!fileLinkOrNull(victim, link)) return; // no symlink privilege
+    expect(() => writeFileWithinCwd(ws, "reports/out.sarif", "x")).toThrow(/is a symlink/);
+    expect(readFileSync(victim, "utf8")).toBe("precious");
+    expect(lstatSync(link).isSymbolicLink()).toBe(true);
+    expect(readdirSync(join(ws, "reports"))).toEqual(["out.sarif"]);
+  });
+
+  it("refuses a final-component symlink to a file outside the workspace and leaves the target alone", () => {
+    const ws = workspace();
+    const outside = join(ws, "..", "outside");
+    mkdirSync(outside);
+    const victim = join(outside, "victim.txt");
+    writeFileSync(victim, "precious");
+    const link = join(ws, "out.sarif");
+    if (!fileLinkOrNull(victim, link)) return; // no symlink privilege
+    expect(() => writeFileWithinCwd(ws, "out.sarif", "x")).toThrow(
+      /is a symlink|escapes the workspace/,
+    );
+    expect(readFileSync(victim, "utf8")).toBe("precious");
+    expect(readdirSync(outside)).toEqual(["victim.txt"]);
+  });
+
   it("never deletes a file outside the workspace when a directory is swapped for a link after the rename", () => {
     const ws = workspace();
     const outside = join(ws, "..", "outside");
@@ -327,6 +365,17 @@ describe("openWithinCwd", () => {
     } finally {
       closeSync(fd);
     }
+  });
+
+  it("refuses a final-component symlink, inside or outside the workspace", () => {
+    const ws = workspace();
+    const outside = join(ws, "..", "outside");
+    mkdirSync(outside);
+    writeFileSync(join(outside, "secret.json"), "secret");
+    if (!fileLinkOrNull(join(ws, "findings.json"), join(ws, "inside.json"))) return;
+    if (!fileLinkOrNull(join(outside, "secret.json"), join(ws, "outside.json"))) return;
+    expect(() => openWithinCwd(ws, "inside.json")).toThrow(/is a symlink/);
+    expect(() => openWithinCwd(ws, "outside.json")).toThrow(/is a symlink|escapes the workspace/);
   });
 
   it("refuses a directory and a path that escapes", () => {

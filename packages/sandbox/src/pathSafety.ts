@@ -119,6 +119,26 @@ function errorText(err: unknown): string {
 /** `O_NONBLOCK` where the platform has it: opening a FIFO without it blocks the process for ever. */
 const O_NONBLOCK: number = constants.O_NONBLOCK ?? 0;
 
+/**
+ * Throws when the last component of `userPath`, as written, is itself a symlink. The real
+ * path from {@link resolveWithinCwd} cannot show this: it has already followed the link, so
+ * an `lstat` of it sees the link's target. The lexical path is `lstat`ed instead, which
+ * follows the directories on the way but not the final entry. A name that does not exist
+ * yet is fine.
+ */
+function assertNotSymlink(cwd: string, userPath: string): void {
+  let entry: ReturnType<typeof lstatSync>;
+  try {
+    entry = lstatSync(resolve(cwd, userPath));
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return;
+    throw err;
+  }
+  if (entry.isSymbolicLink()) {
+    throw new Error(`path '${userPath}' is a symlink; refusing to follow it.`);
+  }
+}
+
 /** Throws unless `dir` (a real path) still resolves to itself: no component became a link. */
 function assertDirectoryUnchanged(dir: string, userPath: string): void {
   let now: string | null;
@@ -137,8 +157,9 @@ function assertDirectoryUnchanged(dir: string, userPath: string): void {
 /**
  * Open an existing file inside `cwd` for reading and return its descriptor; the caller
  * closes it. The path is confined by {@link resolveWithinCwd} and opened by its real path
- * with `O_NOFOLLOW`, so a final component swapped for a symlink after the check fails the
- * open instead of being followed. Windows has no `O_NOFOLLOW`, so there an `lstat` probe
+ * with `O_NOFOLLOW`. A final component that is already a symlink is refused up front (the
+ * real path has followed it, so it is the lexical path that is checked), and one swapped in
+ * after the check fails the open instead of being followed. Windows has no `O_NOFOLLOW`, so there an `lstat` probe
  * refuses a link just before the open. The descriptor must be a regular file, and its
  * directory must still resolve to the same real path once it is open.
  *
@@ -149,10 +170,8 @@ function assertDirectoryUnchanged(dir: string, userPath: string): void {
  */
 export function openWithinCwd(cwd: string, userPath: string): number {
   const real = resolveWithinCwd(cwd, userPath);
+  assertNotSymlink(cwd, userPath);
   const entry = lstatSync(real);
-  if (entry.isSymbolicLink()) {
-    throw new Error(`path '${userPath}' is a symlink; refusing to follow it.`);
-  }
   if (!entry.isFile()) throw new Error(`path '${userPath}' is not a regular file.`);
   const fd = openSync(real, constants.O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
   try {
@@ -167,11 +186,15 @@ export function openWithinCwd(cwd: string, userPath: string): number {
 
 /**
  * Write `data` to a file inside `cwd`, replacing any existing file atomically, and return
- * the real path written. The path is confined by {@link resolveWithinCwd}. The bytes go to
+ * the real path written. The path is confined by {@link resolveWithinCwd}, and a final
+ * component that is a symlink, to a file inside the workspace or out of it, is refused
+ * rather than followed or replaced. The bytes go to
  * a new temporary file in the verified real directory, created exclusively
  * (`O_CREAT | O_EXCL | O_NOFOLLOW`, mode 0600 unless `mode` says otherwise), flushed, and
- * renamed over the target. A rename replaces a symlink at the target instead of writing
- * through it, and an exclusive create never follows a planted name. The directory must
+ * renamed over the target. A link planted at the target after the check is replaced by the
+ * rename instead of being written through, and an exclusive create never follows a planted
+ * name; one that was already there is refused up front, because the real path has followed it
+ * and the rename would otherwise overwrite the file it points at. The directory must
  * still resolve to the same real path before and after the rename; when a component was
  * swapped for a link in between, the call throws.
  *
@@ -195,6 +218,7 @@ export function writeFileWithinCwd(
   if (real === resolveWithinCwd(cwd, ".")) {
     throw new Error(`path '${userPath}' is the workspace itself, not a file.`);
   }
+  assertNotSymlink(cwd, userPath);
   const dir = dirname(real);
   const temp = join(dir, `.${basename(real)}.${randomBytes(6).toString("hex")}.tmp`);
   const fd = openSync(
