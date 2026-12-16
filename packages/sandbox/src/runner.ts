@@ -632,11 +632,10 @@ function buildFsMounts(repoDir: string, bins: { mount: string }): string {
     homeSealCommands(process.env.HOME, workspaces, bins.mount, host.homeCredentialPaths),
     // after the home, so the covers sit on top of its mounts (workspaceCredentials.ts): the
     // generic cover always, with the host's own pointers added to it, never in place of it
-    credentialCover(hostCredentialEnv().pointers).credentialHideCommands(
-      process.env,
-      workspaces,
-      bins.mount,
-    ),
+    credentialCover(
+      hostCredentialEnv().pointers,
+      host.runnerCredentialFiles,
+    ).credentialHideCommands(process.env, workspaces, bins.mount),
   ]
     .filter(Boolean)
     .join(" ");

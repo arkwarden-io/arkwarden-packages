@@ -117,6 +117,17 @@ export interface SandboxHost {
    */
   readonly homeCredentialPaths?: HomeCredentialPaths;
   /**
+   * Credential files outside the runner's home that its own tools or runner keep, as absolute
+   * paths (a runner registration kept somewhere the sandbox cannot find from the runner's own
+   * variables). Every launch covers them with `/dev/null` on top of the registration files it
+   * finds itself (`.runner`, `.credentials` and `.credentials_rsaparams` in the runner's install
+   * directory, found from `RUNNER_TEMP` and the other runner variables, the runner's own node
+   * binary and the home's runner directories), and the same rules apply: one that exists and
+   * cannot be covered ends the launch, and one covered at the first launch must still be where it
+   * was. A path that is not absolute refuses the launch.
+   */
+  readonly runnerCredentialFiles?: readonly string[];
+  /**
    * What the host adds, after a space, to the refusal of a command that cannot be held to the
    * allow-list on this runner: how its users opt out. Nothing is added without it.
    */

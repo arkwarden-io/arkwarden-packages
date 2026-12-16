@@ -341,3 +341,153 @@ describe("credentialCover", () => {
     expect(isCredentialPointerName("TEST_HOST_ORGANIZATION_ID")).toBe(false);
   });
 });
+
+describe("the runner's own registration files", () => {
+  const FILES = [".runner", ".credentials", ".credentials_rsaparams"];
+
+  /** a runner installed at `dir`, with the files `config.sh` leaves there, and a harmless one. */
+  function installRunner(dir: string): string[] {
+    mkdirSync(dir, { recursive: true });
+    const secrets = FILES.map((name) => join(dir, name));
+    for (const file of secrets) writeFileSync(file, "secret");
+    writeFileSync(join(dir, "config.sh"), "#!/bin/sh\n");
+    return secrets;
+  }
+
+  it("are covered from the runner's work root when the environment names it, with no host naming them", () => {
+    const runner = join(root, "actions-runner");
+    const secrets = installRunner(runner);
+    const work = join(runner, "_work");
+    const workspace = join(work, "repo", "repo");
+    mkdirSync(workspace, { recursive: true });
+    mkdirSync(join(work, "_temp"), { recursive: true });
+    const env = { RUNNER_TEMP: join(work, "_temp"), GITHUB_WORKSPACE: workspace };
+    const script = credentialHideCommands(env, [workspace, join(work, "_temp")], MOUNT);
+    for (const file of secrets) expect(covers(script, file, "file"), file).toBe(true);
+    expect(covers(script, join(runner, "config.sh"), "file")).toBe(false);
+    // each directory above one is a mount point of its own, so the runner's cannot be renamed away
+    expect(script).toContain(`'${MOUNT}' --rbind '${runner}' '${runner}'`);
+  });
+
+  it("are found from whichever of the runner's own variables is set", () => {
+    const runner = join(root, "agent");
+    const secrets = installRunner(runner);
+    const workspace = join(runner, "_work", "repo", "repo");
+    mkdirSync(workspace, { recursive: true });
+    for (const env of [
+      { RUNNER_WORKSPACE: join(runner, "_work", "repo") },
+      { GITHUB_WORKSPACE: workspace },
+      { RUNNER_TOOL_CACHE: join(runner, "_work", "_tool") },
+      { RUNNER_TEMP: join(runner, "_work", "_temp") },
+    ]) {
+      resetCredentialRecord();
+      const script = credentialHideCommands(env, [workspace], MOUNT);
+      for (const file of secrets)
+        expect(covers(script, file, "file"), `${file} ${Object.keys(env)}`).toBe(true);
+    }
+  });
+
+  it("are covered on a hosted runner, where the install sits beside the work root, from the node binary's place", () => {
+    const home = join(root, "home", "runner");
+    const secrets = installRunner(join(home, "runners", "2.330.0"));
+    mkdirSync(join(home, "runners", "2.330.0", "externals", "node24", "bin"), { recursive: true });
+    const workspace = join(home, "work", "repo", "repo");
+    mkdirSync(workspace, { recursive: true });
+    const env = {
+      HOME: home,
+      RUNNER_TEMP: join(home, "work", "_temp"),
+      GITHUB_WORKSPACE: workspace,
+    };
+    // the install is found by where the runner's own node binary lives...
+    const byNode = credentialHideCommands(env, [workspace], MOUNT, {
+      readdir: () => [],
+      execPath: join(home, "runners", "2.330.0", "externals", "node24", "bin", "node"),
+    });
+    for (const file of secrets) expect(covers(byNode, file, "file"), file).toBe(true);
+    // ...and, with another node, by looking in the home's runner directories
+    resetCredentialRecord();
+    const byHome = credentialHideCommands(env, [workspace], MOUNT, { execPath: "/usr/bin/node" });
+    for (const file of secrets) expect(covers(byHome, file, "file"), file).toBe(true);
+  });
+
+  it("are covered under a runner directory of the home, named as the runner's own docs do", () => {
+    const home = join(root, "home", "ci");
+    const secrets = installRunner(join(home, "actions-runner"));
+    const other = installRunner(join(home, "actions-runner-2"));
+    const unrelated = installRunner(join(home, "projects"));
+    const script = credentialHideCommands({ HOME: home }, [repo], MOUNT, {
+      execPath: "/usr/bin/node",
+    });
+    for (const file of [...secrets, ...other])
+      expect(covers(script, file, "file"), file).toBe(true);
+    for (const file of unrelated) expect(covers(script, file, "file"), file).toBe(false);
+  });
+
+  it("are not looked for where nothing says a runner is, and a checkout's own file of that name stays readable", () => {
+    // a repository that keeps a `.credentials` or `.runner` file of its own
+    writeFileSync(join(repo, ".credentials"), "fixture");
+    writeFileSync(join(repo, ".runner"), "fixture");
+    const script = credentialHideCommands(
+      { GITHUB_WORKSPACE: repo, RUNNER_TEMP: temp },
+      [repo, temp],
+      MOUNT,
+      { execPath: "/usr/bin/node" },
+    );
+    expect(script).toBe("");
+  });
+
+  it("are left alone when the work root is itself the checkout", () => {
+    // a checkout directly in a directory called `work`: its files are the repository's
+    const work = join(root, "elsewhere", "work");
+    mkdirSync(work, { recursive: true });
+    writeFileSync(join(work, ".credentials"), "fixture");
+    const script = credentialHideCommands({ GITHUB_WORKSPACE: work }, [work], MOUNT, {
+      execPath: "/usr/bin/node",
+    });
+    expect(script).toBe("");
+  });
+
+  it("end the launch when one that was covered is gone or replaced at the next launch", () => {
+    const runner = join(root, "actions-runner");
+    const [runnerFile] = installRunner(runner) as [string];
+    const env = { RUNNER_TEMP: join(runner, "_work", "_temp") };
+    mkdirSync(join(runner, "_work", "_temp"), { recursive: true });
+    credentialHideCommands(env, [repo], MOUNT);
+    renameSync(runnerFile, join(root, "moved"));
+    expect(() => credentialHideCommands(env, [repo], MOUNT)).toThrow(/gone|no longer/);
+  });
+
+  it("are covered where a host names more, which only adds to the ones found", () => {
+    const runner = join(root, "actions-runner");
+    const secrets = installRunner(runner);
+    const agent = join(root, "srv", "agent", ".agent-secret");
+    mkdirSync(join(root, "srv", "agent"), { recursive: true });
+    writeFileSync(agent, "x");
+    const env = { RUNNER_TEMP: join(runner, "_work", "_temp") };
+    const script = credentialCover([], [agent]).credentialHideCommands(env, [repo], MOUNT, {
+      execPath: "/usr/bin/node",
+    });
+    for (const file of [...secrets, agent]) expect(covers(script, file, "file"), file).toBe(true);
+    // a host that names none gets the found ones; one that names a file gets only that on top
+    resetCredentialRecord();
+    const bare = credentialCover([]).credentialHideCommands(env, [repo], MOUNT, {
+      execPath: "/usr/bin/node",
+    });
+    expect(covers(bare, agent, "file")).toBe(false);
+    expect(covers(bare, secrets[0] as string, "file")).toBe(true);
+  });
+
+  it("refuse a host file that is not an absolute path", () => {
+    expect(() => credentialCover([], ["agent/.secret"])).toThrow(/not an absolute path/);
+    expect(() => credentialCover([], ["../.secret"])).toThrow(/not an absolute path/);
+  });
+
+  it("take the host's list as it was when it was made", () => {
+    const agent = join(root, ".agent-secret");
+    writeFileSync(agent, "x");
+    const files = [agent];
+    const cover = credentialCover([], files);
+    files.length = 0;
+    expect(covers(cover.credentialHideCommands({}, [repo], MOUNT), agent, "file")).toBe(true);
+  });
+});

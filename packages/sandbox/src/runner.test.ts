@@ -942,6 +942,46 @@ describe("sandbox command construction", () => {
     expect(script).not.toContain(`'${token}'`);
   });
 
+  it("hides the runner's own registration files, found from its variables, and the ones the host adds", async () => {
+    vi.stubEnv("CI", "true");
+    const install = mkdtempSync(join(tmpdir(), "sbx-runner-install-"));
+    const runner = join(install, "actions-runner");
+    const work = join(runner, "_work");
+    mkdirSync(join(work, "_temp"), { recursive: true });
+    const registration = [".runner", ".credentials", ".credentials_rsaparams"].map((name) =>
+      join(runner, name),
+    );
+    for (const file of registration) writeFileSync(file, "x");
+    const agent = join(install, "agent-secret");
+    writeFileSync(agent, "x");
+    vi.stubEnv("RUNNER_TEMP", join(work, "_temp"));
+    // no host names any of them
+    const found = await sandboxScript();
+    for (const file of registration) {
+      expect(found).toContain(`'/usr/bin/mount' --bind /dev/null '${file}'`);
+    }
+    expect(found).not.toContain(agent);
+    cp.spawn.mockClear();
+
+    hostOverrides = { runnerCredentialFiles: [agent] };
+    const named = await sandboxScript();
+    for (const file of [...registration, agent]) {
+      expect(named).toContain(`'/usr/bin/mount' --bind /dev/null '${file}'`);
+    }
+    // before the command is reached
+    expect(named.indexOf(`--bind /dev/null '${agent}'`)).toBeLessThan(named.indexOf(" ls"));
+    rmSync(install, { recursive: true, force: true });
+  });
+
+  it("refuses to start the shell for a host credential file that is not an absolute path", async () => {
+    vi.stubEnv("CI", "true");
+    hostOverrides = { runnerCredentialFiles: ["agent/.secret"] };
+    cp.spawnSync.mockReturnValueOnce({ status: 1 }).mockReturnValue({ status: 0 });
+    const shell = await loadShell();
+    await expect(runCommand(shell, { command: "ls" })).rejects.toThrow(/not an absolute path/);
+    expect(cp.spawn).not.toHaveBeenCalled();
+  });
+
   it("hides the credential files the host names under the runner's home, as it hides its own", async () => {
     vi.stubEnv("CI", "true");
     const home = mkdtempSync(join(tmpdir(), "sbx-runner-home-"));

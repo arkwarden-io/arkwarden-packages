@@ -11,9 +11,12 @@
  * `azure/login` leave web-identity token files and config directories, `actions/setup-node`
  * writes an `.npmrc` with its token under the temp dir. Two sources are covered:
  *
- *   1. files and directories the environment points at (`CREDENTIAL_POINTER_VARS`), and
+ *   1. files and directories the environment points at (`CREDENTIAL_POINTER_VARS`),
  *   2. files in the workspaces that carry a credential's well-known name
- *      (`CREDENTIAL_FILE_NAMES`), looked for a few levels down.
+ *      (`CREDENTIAL_FILE_NAMES`), looked for a few levels down, and
+ *   3. the runner's own registration files (`RUNNER_REGISTRATION_FILES`: the RSA key it signs in
+ *      with and the registration it holds), which sit in its install directory, found from what
+ *      the sandbox can see of it (see `runnerInstallDirs`) and added to by the host.
  *
  * A file is covered with `/dev/null`, a directory with an empty read-only tmpfs, both in the
  * shell's mount namespace only: the host and the next step still see the real ones. A path
@@ -35,7 +38,7 @@
  * and wipes the runner's credential files from the temp dir.
  */
 import { type Dirent, readdirSync, realpathSync, statSync } from "node:fs";
-import { isAbsolute, join, normalize } from "node:path";
+import { basename, dirname, isAbsolute, join, normalize } from "node:path";
 import { ancestorsOf, SEAL_FAILED_STATUS, shSingleQuote, within } from "./seal.ts";
 
 /**
@@ -79,14 +82,25 @@ const CREDENTIAL_FILE_NAMES: readonly RegExp[] = [
 /** The one directory never entered: git's own store, which the sandbox makes read-only. */
 const SKIPPED_DIRS = new Set([".git"]);
 
+/**
+ * The GitHub Actions runner's registration files, by name, in its install directory: the OAuth
+ * client it signs in as (`.credentials`), the RSA private key that proves it (`.credentials_rsaparams`)
+ * and the agent registration (`.runner`). A step that reads them can act as the runner.
+ */
+const RUNNER_REGISTRATION_FILES: readonly string[] = [
+  ".runner",
+  ".credentials",
+  ".credentials_rsaparams",
+];
+
 /** The file system calls the scan makes, as arguments so a test need not touch the disk. */
 interface Probe {
-  readdir: (path: string) => Dirent[];
+  readdir?: (path: string) => Dirent[];
+  /** the path of the running `node` (default `process.execPath`): where the runner's own one lives tells where it is installed. */
+  execPath?: string;
 }
 
-const diskProbe: Probe = {
-  readdir: (path) => readdirSync(path, { withFileTypes: true }),
-};
+const diskReaddir = (path: string): Dirent[] => readdirSync(path, { withFileTypes: true });
 
 /**
  * Files under `roots`, at any depth and with no symlink followed, whose name is one of
@@ -94,13 +108,14 @@ const diskProbe: Probe = {
  * costs a directory listing per directory. A directory that exists but cannot be listed
  * throws: a credential file in it could not be hidden, so the shell is not started.
  */
-export function findCredentialFiles(roots: readonly string[], probe: Probe = diskProbe): string[] {
+export function findCredentialFiles(roots: readonly string[], probe: Probe = {}): string[] {
+  const readdir = probe.readdir ?? diskReaddir;
   const found = new Set<string>();
   const pending = [...new Set(roots.filter((r) => r && isAbsolute(r)).map(normalize))];
   for (let dir = pending.pop(); dir !== undefined; dir = pending.pop()) {
     let entries: Dirent[];
     try {
-      entries = probe.readdir(dir);
+      entries = readdir(dir);
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
       if (code === "ENOENT" || code === "ENOTDIR") continue;
@@ -133,6 +148,74 @@ function pointerPaths(env: NodeJS.ProcessEnv, pointers: readonly string[]): stri
   return [...out];
 }
 
+/** The directories that may hold a runner's registration files, as far as the sandbox can tell. */
+function runnerInstallDirs(env: NodeJS.ProcessEnv, probe: Probe): string[] {
+  const dirs = new Set<string>();
+  const add = (dir: string | undefined) => {
+    if (dir && isAbsolute(dir) && normalize(dir) !== "/") dirs.add(normalize(dir));
+  };
+  // the work root the runner's own variables name, and the install beside it: a self-hosted
+  // runner keeps `_work` in its install directory, a hosted one a `work` next to `runners/<version>`
+  for (const name of ["RUNNER_TEMP", "RUNNER_WORKSPACE", "RUNNER_TOOL_CACHE", "GITHUB_WORKSPACE"]) {
+    const value = env[name];
+    if (!value || !isAbsolute(value)) continue;
+    let workRoot: string | undefined;
+    if (basename(value) === "_temp" || basename(value) === "_tool") workRoot = dirname(value);
+    else {
+      for (let dir = normalize(value); dir !== dirname(dir); dir = dirname(dir)) {
+        if (basename(dir) === "_work" || basename(dir) === "work") {
+          workRoot = dir;
+          break;
+        }
+      }
+    }
+    if (workRoot) {
+      add(workRoot);
+      add(dirname(workRoot));
+    }
+  }
+  // the runner starts its node actions with its own node, from `<install>/externals/<node>/bin`
+  const execPath = probe.execPath ?? process.execPath;
+  const externals = execPath.indexOf("/externals/");
+  if (externals > 0) add(execPath.slice(0, externals));
+  // the runner directories the runner's own instructions have a user make in the home
+  const home = env.HOME;
+  if (home && isAbsolute(home) && normalize(home) !== "/") {
+    const list = (dir: string): Dirent[] => {
+      try {
+        return (probe.readdir ?? diskReaddir)(dir);
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        // nothing to look in: not a runner's home, or one the shell cannot read either
+        if (code === "ENOENT" || code === "ENOTDIR" || code === "EACCES") return [];
+        throw error;
+      }
+    };
+    for (const entry of list(home)) {
+      if (!entry.isDirectory()) continue;
+      if (/^(actions[-_.]?)?runner/i.test(entry.name)) add(join(home, entry.name));
+      if (entry.name === "runners") {
+        for (const version of list(join(home, entry.name))) {
+          if (version.isDirectory()) add(join(home, entry.name, version.name));
+        }
+      }
+    }
+  }
+  return [...dirs];
+}
+
+/** The runner's registration files that exist in `runnerInstallDirs`, never one inside a workspace. */
+function runnerRegistrationPaths(
+  env: NodeJS.ProcessEnv,
+  workspaces: readonly string[],
+  probe: Probe,
+): string[] {
+  const spaces = workspaces.filter((ws) => ws && isAbsolute(ws)).map(normalize);
+  return runnerInstallDirs(env, probe)
+    .flatMap((dir) => RUNNER_REGISTRATION_FILES.map((name) => join(dir, name)))
+    .filter((path) => !spaces.some((ws) => within(path, ws)));
+}
+
 type Kind = "file" | "dir";
 
 /** What `path` is, once symlinks are followed; `undefined` when it does not exist. */
@@ -161,6 +244,7 @@ export function resetCredentialRecord(): void {
 /** `CredentialCover.credentialHideCommands` over `pointers`. */
 function hideCommands(
   pointers: readonly string[],
+  hostFiles: readonly string[],
   env: NodeJS.ProcessEnv,
   workspaces: readonly string[],
   mount: string,
@@ -174,6 +258,22 @@ function hideCommands(
     if (!found) continue;
     if (found.kind === "dir" && spaces.some((ws) => within(ws, found.real))) continue;
     targets.set(found.real, { kind: found.kind, id: found.id });
+  }
+  // the runner's own registration files, where it is found to be installed: only the ones that
+  // exist, and one the shell could not read anyway (not searchable by its user) is no loss
+  for (const path of runnerRegistrationPaths(env, workspaces, probe)) {
+    let found: ReturnType<typeof inspect>;
+    try {
+      found = inspect(path);
+    } catch {
+      continue;
+    }
+    if (found?.kind === "file") targets.set(found.real, { kind: found.kind, id: found.id });
+  }
+  // and the ones the host names, which it must be able to see
+  for (const path of hostFiles) {
+    const found = inspect(path);
+    if (found) targets.set(found.real, { kind: found.kind, id: found.id });
   }
   if (recorded === undefined) {
     // the first launch: nothing the agent ran has existed yet
@@ -246,15 +346,29 @@ export interface CredentialCover {
  * read a credential file's path from, which no generic list can know. They are read and hidden
  * like `CREDENTIAL_POINTER_VARS`, after them, never in place of them. The runner and `shellEnv`
  * build it from the installed host's `credentialEnv.pointers`, so a host does not call it; the
- * list is copied, so a later change to the caller's array changes nothing.
+ * list is copied, so a later change to the caller's array changes nothing. `hostFiles` are
+ * absolute paths of credential files that sit where no variable points and no name is found by
+ * (the host's own runner or agent registration), covered on top of what is found; one that is
+ * not absolute throws.
  */
-export function credentialCover(hostPointers: readonly string[]): CredentialCover {
+export function credentialCover(
+  hostPointers: readonly string[],
+  hostFiles: readonly string[] = [],
+): CredentialCover {
   const pointers = [...CREDENTIAL_POINTER_VARS, ...hostPointers];
+  const files = hostFiles.map((path) => {
+    if (!isAbsolute(path) || normalize(path) === "/") {
+      throw new Error(
+        `the sandbox host's credential file ${JSON.stringify(path)} is not an absolute path; refusing to start the shell`,
+      );
+    }
+    return normalize(path);
+  });
   const pointerNames = new Set(pointers.map((name) => name.toUpperCase()));
   return {
     isCredentialPointerName: (name) => pointerNames.has(name.toUpperCase()),
     credentialPointerPaths: (env) => pointerPaths(env, pointers),
-    credentialHideCommands: (env, workspaces, mount, probe = diskProbe) =>
-      hideCommands(pointers, env, workspaces, mount, probe),
+    credentialHideCommands: (env, workspaces, mount, probe = {}) =>
+      hideCommands(pointers, files, env, workspaces, mount, probe),
   };
 }
