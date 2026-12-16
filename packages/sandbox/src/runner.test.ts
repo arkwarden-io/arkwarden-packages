@@ -198,26 +198,52 @@ describe("getSandboxMethod", () => {
     expect(cp.spawnSync).not.toHaveBeenCalled();
   });
 
-  it("uses unprivileged unshare when the probe succeeds in CI", async () => {
+  it("prefers sudo unshare, whose privilege drop keeps the seals in place, when both probes pass", async () => {
     vi.stubEnv("CI", "true");
     cp.spawnSync.mockReturnValue({ status: 0 });
     const shell = await loadShell();
-    expect(shell.getSandboxMethod()).toBe("unshare");
-    // by absolute path, and with no PATH to be led astray by
-    expect(cp.spawnSync).toHaveBeenCalledWith(
-      "/usr/bin/unshare",
-      ["--pid", "--fork", "--mount-proc", "true"],
-      { timeout: 5000, stdio: "ignore", env: { PATH: "/usr/sbin:/usr/bin:/sbin:/bin" } },
-    );
-    // cached — no second probe
+    expect(shell.getSandboxMethod()).toBe("sudo-unshare");
+    // cached, and the unprivileged method was never probed
     shell.getSandboxMethod();
     expect(cp.spawnSync).toHaveBeenCalledTimes(1);
+    expect(cp.spawnSync.mock.calls[0]?.[0]).toBe("/usr/bin/sudo");
+  });
+
+  it("uses unprivileged unshare only when sudo unshare is not available, and warns that its seals can be undone", async () => {
+    vi.stubEnv("CI", "true");
+    const warnings: string[] = [];
+    cp.spawnSync.mockReturnValueOnce({ status: 1 }).mockReturnValue({ status: 0 });
+    const shell = await loadShell();
+    // after loadShell, which resets the modules: this is the logger the runner uses
+    const { setLogger } = await import("@arkwarden/core/logger");
+    setLogger({
+      info: () => {},
+      warning: (message: string) => warnings.push(message),
+      error: () => {},
+      success: () => {},
+      debug: () => {},
+    });
+    try {
+      expect(shell.getSandboxMethod()).toBe("unshare");
+      // by absolute path, and with no PATH to be led astray by
+      expect(cp.spawnSync).toHaveBeenCalledWith(
+        "/usr/bin/unshare",
+        ["--pid", "--fork", "--mount-proc", "true"],
+        { timeout: 5000, stdio: "ignore", env: { PATH: "/usr/sbin:/usr/bin:/sbin:/bin" } },
+      );
+      expect(warnings).toEqual([expect.stringMatching(/unprivileged unshare.*CAP_SYS_ADMIN/)]);
+      // cached — no second probe
+      shell.getSandboxMethod();
+      expect(cp.spawnSync).toHaveBeenCalledTimes(2);
+    } finally {
+      setLogger(undefined);
+    }
   });
 
   it("keeps the sandbox on a GitHub runner whose CI variable was turned off", async () => {
     vi.stubEnv("CI", "false");
     vi.stubEnv("GITHUB_ACTIONS", "true");
-    cp.spawnSync.mockReturnValue({ status: 0 });
+    cp.spawnSync.mockReturnValueOnce({ status: 1 }).mockReturnValue({ status: 0 });
     const shell = await loadShell();
     expect(shell.getSandboxMethod()).toBe("unshare");
     cp.spawnSync.mockReturnValue({ status: 1 });
@@ -235,9 +261,9 @@ describe("getSandboxMethod", () => {
     expect(shell.sandboxMode()).toBe("unavailable");
   });
 
-  it("falls back to sudo unshare when unprivileged unshare fails, probing the setpriv drop", async () => {
+  it("probes sudo unshare with the setpriv drop it will use", async () => {
     vi.stubEnv("CI", "true");
-    cp.spawnSync.mockReturnValueOnce({ status: 1 }).mockReturnValueOnce({ status: 0 });
+    cp.spawnSync.mockReturnValueOnce({ status: 0 });
     const shell = await loadShell();
     expect(shell.getSandboxMethod()).toBe("sudo-unshare");
     expect(cp.spawnSync).toHaveBeenLastCalledWith(
@@ -261,7 +287,7 @@ describe("getSandboxMethod", () => {
       return { ...actual, userInfo: () => ({ ...actual.userInfo(), uid: 0, gid: 0 }) };
     });
     // `sudo unshare ... setpriv --reuid=0` would pass its probe and drop nothing
-    cp.spawnSync.mockReturnValue({ status: 0 });
+    cp.spawnSync.mockReturnValueOnce({ status: 1 }).mockReturnValue({ status: 0 });
     const shell = await loadShell();
     expect(shell.getSandboxMethod()).toBe("none");
     expect(shell.sandboxMode()).toBe("unavailable");
@@ -728,7 +754,7 @@ describe("sandbox command construction", () => {
   it("wraps the command with proc/socket/fs mounts under unshare", async () => {
     vi.stubEnv("CI", "true");
     vi.stubEnv("GITHUB_WORKSPACE", "/work/it's repo");
-    cp.spawnSync.mockReturnValue({ status: 0 }); // unprivileged unshare available
+    cp.spawnSync.mockReturnValueOnce({ status: 1 }).mockReturnValue({ status: 0 }); // unprivileged unshare available
     const shell = await loadShell();
     const proc = new FakeProc();
     cp.spawn.mockReturnValue(proc);
@@ -763,7 +789,7 @@ describe("sandbox command construction", () => {
   it("mounts the corepack shim dir read-only by its literal path, not a sandbox-side env var", async () => {
     vi.stubEnv("CI", "true");
     vi.stubEnv("TEST_HOST_TEMP_DIR", "/tmp/sbx-run");
-    cp.spawnSync.mockReturnValue({ status: 0 });
+    cp.spawnSync.mockReturnValueOnce({ status: 1 }).mockReturnValue({ status: 0 });
     const shell = await loadShell();
     const proc = new FakeProc();
     cp.spawn.mockReturnValue(proc);
@@ -785,7 +811,7 @@ describe("sandbox command construction", () => {
     const stop = join(tempDir, "host-stop-hook.sh");
     const learnings = join(tempDir, "host-learnings.md");
     for (const file of [gate, stop, learnings]) writeFileSync(file, "x");
-    cp.spawnSync.mockReturnValue({ status: 0 });
+    cp.spawnSync.mockReturnValueOnce({ status: 1 }).mockReturnValue({ status: 0 });
     const shell = await loadShell();
     const proc = new FakeProc();
     cp.spawn.mockReturnValue(proc);
@@ -809,7 +835,7 @@ describe("sandbox command construction", () => {
 
   /** run `ls` in the sandbox and return the generated unshare script. */
   async function sandboxScript(): Promise<string> {
-    cp.spawnSync.mockReturnValue({ status: 0 });
+    cp.spawnSync.mockReturnValueOnce({ status: 1 }).mockReturnValue({ status: 0 });
     const shell = await loadShell();
     const proc = new FakeProc();
     cp.spawn.mockReturnValue(proc);
@@ -977,7 +1003,7 @@ describe("sandbox command construction", () => {
 
   it("goes back into the working directory through the new mounts, before the privilege drop", async () => {
     vi.stubEnv("CI", "true");
-    cp.spawnSync.mockReturnValueOnce({ status: 1 }).mockReturnValueOnce({ status: 0 });
+    cp.spawnSync.mockReturnValueOnce({ status: 0 });
     const shell = await loadShell();
     const proc = new FakeProc();
     cp.spawn.mockReturnValue(proc);
@@ -1003,7 +1029,7 @@ describe("sandbox command construction", () => {
     const workspace = mkdtempSync(join(tmpdir(), "sbx-workspace-"));
     mkdirSync(join(workspace, "sub"));
     vi.stubEnv("GITHUB_WORKSPACE", workspace);
-    cp.spawnSync.mockReturnValue({ status: 0 });
+    cp.spawnSync.mockReturnValueOnce({ status: 1 }).mockReturnValue({ status: 0 });
     const shell = await loadShell();
     const proc = new FakeProc();
     cp.spawn.mockReturnValue(proc);
@@ -1127,7 +1153,7 @@ describe("sandbox command construction", () => {
         throw new Error("the host's config cannot be sealed");
       },
     };
-    cp.spawnSync.mockReturnValue({ status: 0 });
+    cp.spawnSync.mockReturnValueOnce({ status: 1 }).mockReturnValue({ status: 0 });
     const shell = await loadShell();
     await expect(runCommand(shell, { command: "ls" })).rejects.toThrow(/cannot be sealed/);
 
@@ -1136,7 +1162,7 @@ describe("sandbox command construction", () => {
 
   it("removes every proc layer with a recursive umount before mounting a fresh one", async () => {
     vi.stubEnv("CI", "true");
-    cp.spawnSync.mockReturnValue({ status: 0 });
+    cp.spawnSync.mockReturnValueOnce({ status: 1 }).mockReturnValue({ status: 0 });
     const shell = await loadShell();
     const proc = new FakeProc();
     cp.spawn.mockReturnValue(proc);
@@ -1156,7 +1182,7 @@ describe("sandbox command construction", () => {
 
   it("drops privileges back to the user under sudo-unshare with a scrubbed env", async () => {
     vi.stubEnv("CI", "true");
-    cp.spawnSync.mockReturnValueOnce({ status: 1 }).mockReturnValueOnce({ status: 0 });
+    cp.spawnSync.mockReturnValueOnce({ status: 0 });
     const shell = await loadShell();
     const proc = new FakeProc();
     cp.spawn.mockReturnValue(proc);
@@ -1197,7 +1223,7 @@ describe("sandbox command construction", () => {
 
   it("probes the sudo-unshare sandbox with the same no_new_privs drop it will use", async () => {
     vi.stubEnv("CI", "true");
-    cp.spawnSync.mockReturnValueOnce({ status: 1 }).mockReturnValueOnce({ status: 0 });
+    cp.spawnSync.mockReturnValueOnce({ status: 0 });
     const shell = await loadShell();
     const proc = new FakeProc();
     cp.spawn.mockReturnValue(proc);
@@ -1205,7 +1231,7 @@ describe("sandbox command construction", () => {
     proc.emit("exit", 0);
     await resultP;
 
-    const [cmd, probeArgs] = cp.spawnSync.mock.calls[1] ?? [];
+    const [cmd, probeArgs] = cp.spawnSync.mock.calls[0] ?? [];
     expect(cmd).toBe("/usr/bin/sudo");
     expect(probeArgs).toEqual([
       "/usr/bin/unshare",
@@ -1228,7 +1254,7 @@ describe("sandbox command construction", () => {
 
   it("wraps the command in an in-namespace coreutils timeout under sudo-unshare", async () => {
     vi.stubEnv("CI", "true");
-    cp.spawnSync.mockReturnValueOnce({ status: 1 }).mockReturnValueOnce({ status: 0 });
+    cp.spawnSync.mockReturnValueOnce({ status: 0 });
     const shell = await loadShell();
     const proc = new FakeProc();
     cp.spawn.mockReturnValue(proc);
@@ -1254,7 +1280,7 @@ describe("sandbox command construction", () => {
 
   it("keeps loader and shell-startup variables out of the environment root runs with, and still gives them to the command", async () => {
     vi.stubEnv("CI", "true");
-    cp.spawnSync.mockReturnValueOnce({ status: 1 }).mockReturnValueOnce({ status: 0 });
+    cp.spawnSync.mockReturnValueOnce({ status: 0 });
     const shell = await loadShell();
     const proc = new FakeProc();
     cp.spawn.mockReturnValue(proc);
@@ -1295,7 +1321,7 @@ describe("sandbox command construction", () => {
 
   it("does not wrap background procs (no timeout) in a coreutils timeout", async () => {
     vi.stubEnv("CI", "true");
-    cp.spawnSync.mockReturnValueOnce({ status: 1 }).mockReturnValueOnce({ status: 0 });
+    cp.spawnSync.mockReturnValueOnce({ status: 0 });
     const shell = await loadShell();
     const proc = new FakeProc();
     proc.pid = 4242;
@@ -1323,6 +1349,7 @@ describe("sandbox command construction", () => {
     vi.stubEnv("CI", "true");
     vi.stubEnv("GITHUB_WORKSPACE", "");
     cp.spawnSync.mockImplementation((cmd: string) => {
+      if (cmd === "/usr/bin/sudo") return { status: 1 };
       if (cmd === "/usr/bin/git") return { status: 0, stdout: "/resolved/root\n" };
       return { status: 0 };
     });
@@ -1359,6 +1386,7 @@ describe("sandbox command construction", () => {
     vi.stubEnv("CI", "true");
     vi.stubEnv("GITHUB_WORKSPACE", "/work");
     cp.spawnSync.mockImplementation((cmd: string, args: string[]) => {
+      if (cmd === "/usr/bin/sudo") return { status: 1 };
       if (cmd.endsWith("/git") && args[0] === "rev-parse") {
         return { status: 0, stdout: "/work/repo/.git\n/work/repo/.git\n/work/repo\n" };
       }
@@ -1398,6 +1426,7 @@ describe("sandbox command construction", () => {
     mkdirSync(join(repo, ".git"), { recursive: true });
     vi.spyOn(process, "cwd").mockReturnValue(repo);
     cp.spawnSync.mockImplementation((cmd: string) => {
+      if (cmd === "/usr/bin/sudo") return { status: 1 };
       if (cmd.endsWith("/git")) return { status: 128, stdout: undefined };
       return { status: 0 };
     });
@@ -1432,7 +1461,7 @@ describe("a runner with no host", () => {
     const command = { command: "ls", env: { PATH: "/usr/bin" }, cwd: tempDir, timeout: 1000 };
     for (const mode of ["allowlist", "open"] as const) {
       const shell = await loadHostless({ mode, hosts: ["example.com"] });
-      expect(shell.getSandboxMethod()).toBe("unshare");
+      expect(shell.getSandboxMethod()).toBe("sudo-unshare");
       await expect(shell.runSandboxed(command), mode).rejects.toThrow("the sandbox has no host");
       await expect(shell.runSandboxed({ ...command, network: "none" }), mode).rejects.toThrow(
         "the sandbox has no host",
@@ -1445,7 +1474,7 @@ describe("a runner with no host", () => {
     // nothing was launched: no command, and no probe of a launch either
     expect(cp.spawn).not.toHaveBeenCalled();
     for (const [program] of cp.spawnSync.mock.calls) {
-      expect(program).toBe("/usr/bin/unshare");
+      expect(program).toBe("/usr/bin/sudo");
     }
   });
 });
@@ -1456,7 +1485,7 @@ describe("the git directories sealed without a trusted git", () => {
     vi.stubEnv("CI", "true");
     vi.stubEnv("GITHUB_WORKSPACE", "/nonexistent-workspace");
     vi.spyOn(process, "cwd").mockReturnValue(cwd);
-    cp.spawnSync.mockImplementation(() => ({ status: 0 }));
+    cp.spawnSync.mockImplementation((cmd: string) => ({ status: cmd === "/usr/bin/sudo" ? 1 : 0 }));
     const shell = await loadShell();
     const proc = new FakeProc();
     cp.spawn.mockReturnValue(proc);
@@ -1520,9 +1549,11 @@ describe("the git directories sealed without a trusted git", () => {
     vi.stubEnv("GITHUB_WORKSPACE", "/nonexistent-workspace");
     vi.spyOn(process, "cwd").mockReturnValue(repo);
     cp.spawnSync.mockImplementation((cmd: string, args: string[]) =>
-      cmd.endsWith("/git") && args[0] === "rev-parse"
-        ? { status: 0, stdout: "/elsewhere/gitdir\n/elsewhere/common\n/elsewhere\n" }
-        : { status: 0 },
+      cmd === "/usr/bin/sudo"
+        ? { status: 1 }
+        : cmd.endsWith("/git") && args[0] === "rev-parse"
+          ? { status: 0, stdout: "/elsewhere/gitdir\n/elsewhere/common\n/elsewhere\n" }
+          : { status: 0 },
     );
     const shell = await loadShell();
     const proc = new FakeProc();
@@ -1622,7 +1653,7 @@ describe("background processes", () => {
   it("killBackground escalates through sudo when running under sudo-unshare", async () => {
     vi.stubEnv("CI", "true");
     // both sandbox probes: unprivileged unshare fails, sudo unshare succeeds
-    cp.spawnSync.mockReturnValueOnce({ status: 1 }).mockReturnValueOnce({ status: 0 });
+    cp.spawnSync.mockReturnValueOnce({ status: 0 });
     const killSpy = vi.spyOn(process, "kill").mockImplementation(() => {
       throw new Error("EPERM");
     });
@@ -1665,7 +1696,7 @@ describe("background processes", () => {
   describe("signalBackgroundGroup (end-of-run teardown and killBackground share it)", () => {
     it("goes through sudo under sudo-unshare, where a plain kill only gets EPERM", async () => {
       vi.stubEnv("CI", "true");
-      cp.spawnSync.mockReturnValueOnce({ status: 1 }).mockReturnValueOnce({ status: 0 });
+      cp.spawnSync.mockReturnValueOnce({ status: 0 });
       const killSpy = vi.spyOn(process, "kill").mockImplementation(() => {
         throw Object.assign(new Error("EPERM"), { code: "EPERM" });
       });
@@ -1693,7 +1724,7 @@ describe("background processes", () => {
 
     it("never runs `sudo kill` for a pid the sandbox did not start, or one that has exited", async () => {
       vi.stubEnv("CI", "true");
-      cp.spawnSync.mockReturnValueOnce({ status: 1 }).mockReturnValueOnce({ status: 0 });
+      cp.spawnSync.mockReturnValueOnce({ status: 0 });
       const shell = await loadShell();
       expect(shell.getSandboxMethod()).toBe("sudo-unshare");
       const proc = new FakeProc();
@@ -1731,7 +1762,7 @@ describe("background processes", () => {
   describe("sandboxed children are tracked, so the host's own teardown reaches them", () => {
     it("tracks a sudo-unshare child with a signaller that goes through sudo, and untracks it on exit", async () => {
       vi.stubEnv("CI", "true");
-      cp.spawnSync.mockReturnValueOnce({ status: 1 }).mockReturnValueOnce({ status: 0 });
+      cp.spawnSync.mockReturnValueOnce({ status: 0 });
       const shell = await loadShell();
       const proc = new FakeProc();
       proc.pid = 4242;
@@ -1761,7 +1792,7 @@ describe("background processes", () => {
 
     it("tracks a plain unshare child as a group the host can signal itself", async () => {
       vi.stubEnv("CI", "true");
-      cp.spawnSync.mockReturnValue({ status: 0 });
+      cp.spawnSync.mockReturnValueOnce({ status: 1 }).mockReturnValue({ status: 0 });
       const shell = await loadShell();
       expect(shell.getSandboxMethod()).toBe("unshare");
       const proc = new FakeProc();
@@ -1772,7 +1803,7 @@ describe("background processes", () => {
 
     it("tracks a foreground command too", async () => {
       vi.stubEnv("CI", "true");
-      cp.spawnSync.mockReturnValueOnce({ status: 1 }).mockReturnValueOnce({ status: 0 });
+      cp.spawnSync.mockReturnValueOnce({ status: 0 });
       const shell = await loadShell();
       const proc = new FakeProc();
       cp.spawn.mockReturnValue(proc);

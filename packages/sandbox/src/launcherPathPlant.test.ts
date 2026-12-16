@@ -135,7 +135,7 @@ describe("a program planted on PATH is never what the sandbox runs", () => {
     "builds the sudo-unshare launch from absolute, root-owned programs only",
     async () => {
       // unprivileged unshare is refused, sudo unshare works
-      cp.spawnSync.mockReturnValueOnce({ status: 1 }).mockReturnValueOnce({ status: 0 });
+      cp.spawnSync.mockReturnValueOnce({ status: 0 });
       const shell = await loadShell();
       expect(shell.getSandboxMethod()).toBe("sudo-unshare");
       await runLs(shell);
@@ -187,7 +187,7 @@ describe("a program planted on PATH is never what the sandbox runs", () => {
   );
 
   it.skipIf(!installed)("does the same on the unprivileged unshare path", async () => {
-    cp.spawnSync.mockReturnValue({ status: 0 });
+    cp.spawnSync.mockReturnValueOnce({ status: 1 }).mockReturnValue({ status: 0 });
     const shell = await loadShell();
     expect(shell.getSandboxMethod()).toBe("unshare");
     await runLs(shell);

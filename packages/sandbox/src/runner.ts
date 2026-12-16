@@ -163,26 +163,8 @@ function detectSandboxMethod(): SandboxMethod {
     );
     return "none";
   }
-  // try unprivileged unshare first (works on some systems)
-  if (plain) {
-    try {
-      const result = spawnSync(plain.unshare, ["--pid", "--fork", "--mount-proc", "true"], {
-        timeout: 5000,
-        stdio: "ignore",
-        env: { PATH: TRUSTED_PATH },
-      });
-      if (result.status === 0) {
-        detectedSandboxMethod = "unshare";
-        log.debug("PID namespace isolation enabled (unprivileged unshare)");
-        return "unshare";
-      }
-    } catch {
-      // continue to try sudo
-    }
-  }
-
-  // sudo unshare (works on GHA runners). The probe runs the same privilege drop
-  // the sandbox will use (`setpriv`, below), so a host without it is "no
+  // sudo unshare first (works on GHA runners), the method whose seals hold. The probe runs the
+  // same privilege drop the sandbox will use (`setpriv`, below), so a host without it is "no
   // sandbox" rather than one that fails at the first command.
   if (privileged) {
     try {
@@ -203,6 +185,29 @@ function detectSandboxMethod(): SandboxMethod {
         detectedSandboxMethod = "sudo-unshare";
         log.debug("PID namespace isolation enabled (sudo unshare)");
         return "sudo-unshare";
+      }
+    } catch {
+      // fall back to the unprivileged method
+    }
+  }
+
+  // Only when sudo unshare is not available: unprivileged `unshare` has no privilege drop, so
+  // a command keeps CAP_SYS_ADMIN in its namespace and could umount every seal (see
+  // `sandboxInvocation`). For a non-root user the probe can only succeed where the process
+  // already holds that capability (a privileged container, file capabilities on `unshare`).
+  if (plain) {
+    try {
+      const result = spawnSync(plain.unshare, ["--pid", "--fork", "--mount-proc", "true"], {
+        timeout: 5000,
+        stdio: "ignore",
+        env: { PATH: TRUSTED_PATH },
+      });
+      if (result.status === 0) {
+        detectedSandboxMethod = "unshare";
+        log.warning(
+          "sandbox: using unprivileged unshare because sudo unshare is not available; it has no privilege drop, so a command keeps CAP_SYS_ADMIN in its namespace and can undo the read-only seals. Run the job where `sudo unshare` works to have them hold",
+        );
+        return "unshare";
       }
     } catch {
       // no sandbox available
