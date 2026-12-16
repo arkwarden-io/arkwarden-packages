@@ -65,17 +65,13 @@ const SKIP_DIRS = new Set(["node_modules", "dist", "build", "coverage", ".next",
 const SANDBOX_MOVE =
   "moved here from arkwarden-refactor; Refactor and ArkWarden Scan switch to it, deleting their copies, once a release carries it";
 const NOT_YET_ADOPTED: readonly { module: string; reason: string }[] = [
-  { module: "sandbox/allowList", reason: SANDBOX_MOVE },
-  { module: "sandbox/egressProxy", reason: SANDBOX_MOVE },
   { module: "sandbox/gitExec", reason: SANDBOX_MOVE },
   { module: "sandbox/home", reason: SANDBOX_MOVE },
-  { module: "sandbox/host", reason: SANDBOX_MOVE },
-  { module: "sandbox/network", reason: SANDBOX_MOVE },
-  { module: "sandbox/runner", reason: SANDBOX_MOVE },
-  { module: "sandbox/seal", reason: SANDBOX_MOVE },
-  { module: "sandbox/shellEnv", reason: SANDBOX_MOVE },
-  { module: "sandbox/trustedBinary", reason: SANDBOX_MOVE },
-  { module: "sandbox/workspaceCredentials", reason: SANDBOX_MOVE },
+  {
+    module: "attest/toolchainIntegrity",
+    reason:
+      "its only consumer, Refactor's scanner gate, moved into ArkWarden Scan, which keeps its own copy; Scan is not a sibling of this guard yet",
+  },
 ];
 
 /**
