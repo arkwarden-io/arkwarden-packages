@@ -44,6 +44,12 @@ export type ReviewFinding = {
   resource?: string;
 };
 
+/** The optional `run.engine` block: which program produced the report, and its version. */
+export type RunEngine = {
+  name: string;
+  version: string;
+};
+
 /**
  * The optional `run.review` block a pull-request review run reports: what the
  * PR introduced, resolved and left unchanged, measured base against head, and
@@ -97,6 +103,7 @@ const WIRE_FIELDS = Object.freeze({
     "status",
     "duration_ms",
     "engine_crosswalk_version",
+    "engine",
     "refactor",
     "review",
   ],
@@ -124,6 +131,10 @@ const WIRE_FIELDS = Object.freeze({
     "resource_uid",
     "import_outcome",
   ],
+  // The program that produced the report and its version, e.g. ArkWarden Scan's
+  // `{ name: "arkwarden-scan", version }`. A consumer must not read a missing
+  // block as any particular producer.
+  engine: ["name", "version"] as const satisfies readonly (keyof RunEngine)[],
   refactor: [
     "equivalence_verdict",
     "proposed_unproven",

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { type ReviewBlock, type ReviewFinding, reportWireContract } from "./contract.ts";
+import {
+  type ReviewBlock,
+  type ReviewFinding,
+  type RunEngine,
+  reportWireContract,
+} from "./contract.ts";
 import { CONTROL_IDS } from "./controls.ts";
 import {
   ASSESSABILITIES,
@@ -28,7 +33,7 @@ describe("contract document", () => {
       limits: Record<string, unknown>;
     };
     expect(Object.keys(doc.enums)).toHaveLength(12);
-    expect(Object.keys(doc.fields)).toHaveLength(16);
+    expect(Object.keys(doc.fields)).toHaveLength(17);
     // +1 for the embedded $comment.
     expect(Object.keys(doc.limits)).toHaveLength(Object.keys(WIRE_LIMITS).length + 1);
   });
@@ -116,6 +121,13 @@ describe("contract document", () => {
     // summary alone must be able to tell.
     const { fields } = reportWireContract() as { fields: Record<string, string[]> };
     expect(fields.standards_summary).toEqual(expect.arrayContaining(["complete", "clean"]));
+  });
+
+  it("carries the engine block as an optional run sub-block, with the type's exact keys", () => {
+    const { fields } = reportWireContract() as { fields: Record<string, string[]> };
+    expect(fields.run).toContain("engine");
+    const block: Required<RunEngine> = { name: "arkwarden-scan", version: "0.1.9" };
+    expect([...(fields.engine ?? [])].sort()).toEqual(Object.keys(block).sort());
   });
 
   it("carries the review block as an optional run sub-block, with the type's exact keys", () => {
@@ -344,7 +356,7 @@ const NOT_TEXT: Record<string, string[]> = {
     "standards_report",
     "run",
   ],
-  run: ["run_number", "mode", "pr_number", "status", "duration_ms", "refactor", "review"],
+  run: ["run_number", "mode", "pr_number", "status", "duration_ms", "engine", "refactor", "review"],
   finding: [
     "severity",
     "category",
@@ -356,6 +368,7 @@ const NOT_TEXT: Record<string, string[]> = {
     "suppression_source",
     "import_outcome",
   ],
+  engine: [],
   refactor: ["equivalence_verdict", "proposed_unproven", "moved_block_count", "uncovered_moves"],
   review: [
     "introduced",
