@@ -59,7 +59,7 @@ type PublishWritePolicyParams = {
    * (resolving a repo root, reading run state), and this is called from a hot
    * path that must never abort a run. Taking the builder lazily puts the
    * caller's derivation inside the same try/catch as the write, so a failure on
-   * either side degrades identically to "no policy published".
+   * either side degrades identically (see `publishWritePolicy`).
    */
   buildPolicy: () => WritePolicy | null;
 };
@@ -175,24 +175,27 @@ export function seedWritePolicy(tmpdir: string, filename: string): void {
  * policy published" is only safe because something else still refuses.
  *
  * One failure is not left to that: a restriction that could not be published while an earlier
- * record is on disk. The earlier record may be the permissive "no mode" one, and leaving it in
- * force would switch write-time enforcement off at exactly the moment a mode was chosen. So the
- * file is overwritten in place with content the gates cannot parse, which they read as "refuse
- * every write", until a later publish succeeds. A path that is not a plain file at all is
- * refused by the gates as it stands.
+ * record is on disk, which includes a builder that throws (the policy cannot be derived, so it
+ * cannot be shown to be "none"). The earlier record may be the permissive "no mode" one, and
+ * leaving it in force would switch write-time enforcement off at exactly the moment a mode was
+ * chosen. So the file is overwritten in place with content the gates cannot parse, which they
+ * read as "refuse every write", until a later publish succeeds. A path that is not a plain file
+ * at all is refused by the gates as it stands.
  */
 export function publishWritePolicy(params: PublishWritePolicyParams): void {
   // everything, including resolving the path, sits inside the try: this is
   // called from a hot path and must never be able to fail a run. A caller
   // without a usable tmpdir degrades to "no policy published", which the gates
   // read as "no restriction".
-  let restricts = false;
+  // until the builder has answered, the caller may be about to restrict: a builder that throws is
+  // treated as a restriction that could not be derived, never as "no restriction"
+  let restricts = true;
   let target: string | undefined;
   try {
+    target = writePolicyPath(params.tmpdir, params.filename);
     const policy = params.buildPolicy();
     if (policy) warnOnUnsupportedGlobs(policy);
     restricts = Boolean(policy);
-    target = writePolicyPath(params.tmpdir, params.filename);
     // serialised BEFORE the file is opened, so a record that cannot be serialised never
     // truncates the one in force. An absent `mode` is the "no restriction" signal.
     writeInPlace(target, policy ? JSON.stringify(policy) : NO_RESTRICTION);

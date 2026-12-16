@@ -277,10 +277,14 @@ describe("readWritePolicy", () => {
     expect(gate.readWritePolicy(p)).toBeNull();
   });
 
-  it("returns null when the root is missing — a policy that cannot anchor cannot judge", () => {
+  it('refuses every write when a mode is set but the root is missing — a restriction that cannot anchor is not "no restriction"', () => {
     const p = join(work, "policy-noroot.json");
     writeFileSync(p, JSON.stringify(policy({ root: "" })));
-    expect(gate.readWritePolicy(p)).toBeNull();
+    expect(gate.readWritePolicy(p)).toMatchObject({ unreadable: true });
+    writeFileSync(p, JSON.stringify({ mode: "Remediate", allowed: [] }));
+    expect(gate.readWritePolicy(p)).toMatchObject({ unreadable: true });
+    writeFileSync(p, JSON.stringify(policy({ root: 7 as unknown as string })));
+    expect(gate.readWritePolicy(p)).toMatchObject({ unreadable: true });
   });
 
   it("returns null for a missing file (the push-time gate stays the backstop)", () => {

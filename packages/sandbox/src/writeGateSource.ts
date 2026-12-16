@@ -242,7 +242,9 @@ function readWritePolicy(policyPath) {
     // policy file exists for the whole run but only restricts once a guarded
     // mode is chosen, mirroring the push-time gates' isGuardedMode() no-op.
     if (!parsed || typeof parsed.mode !== "string" || parsed.mode === "") return null;
-    if (typeof parsed.root !== "string" || parsed.root === "") return null;
+    // a mode with no usable root is a restriction that cannot be anchored: refuse every write,
+    // as for any other policy that cannot be trusted, rather than reading it as "no restriction"
+    if (typeof parsed.root !== "string" || parsed.root === "") return UNREADABLE_POLICY;
     return parsed;
   } catch (err) {
     // no policy published yet: the push-time guardrails remain the fail-closed
