@@ -20,8 +20,17 @@ const cp = vi.hoisted(() => ({
   spawnSync: vi.fn(),
 }));
 
+const tracking = vi.hoisted(() => ({ trackChild: vi.fn(), untrackChild: vi.fn() }));
+
 /** programs this test pretends are not installed in a root-owned directory. */
 const untrusted = vi.hoisted(() => new Set<string>());
+
+// a fake child has no real process group: nothing here may be left tracked for the exit handler
+// to signal
+vi.mock("./subprocess.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./subprocess.ts")>();
+  return { ...actual, trackChild: tracking.trackChild, untrackChild: tracking.untrackChild };
+});
 
 vi.mock("node:child_process", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:child_process")>();
@@ -1619,6 +1628,10 @@ describe("background processes", () => {
     });
     try {
       const shell = await loadShell();
+      const proc = new FakeProc();
+      proc.pid = 777;
+      cp.spawn.mockReturnValue(proc);
+      await startCommand(shell, "npm run dev");
       await shell.killBackground(777);
       // unprivileged process.kill is bypassed for the root-owned group
       expect(killSpy).not.toHaveBeenCalled();
@@ -1660,6 +1673,10 @@ describe("background processes", () => {
         const shell = await loadShell();
         // the sandbox method is probed lazily; run one call that resolves it
         expect(shell.getSandboxMethod()).toBe("sudo-unshare");
+        const proc = new FakeProc();
+        proc.pid = 555;
+        cp.spawn.mockReturnValue(proc);
+        await startCommand(shell, "npm run dev");
 
         shell.signalBackgroundGroup(555, "SIGTERM");
 
@@ -1674,6 +1691,29 @@ describe("background processes", () => {
       }
     });
 
+    it("never runs `sudo kill` for a pid the sandbox did not start, or one that has exited", async () => {
+      vi.stubEnv("CI", "true");
+      cp.spawnSync.mockReturnValueOnce({ status: 1 }).mockReturnValueOnce({ status: 0 });
+      const shell = await loadShell();
+      expect(shell.getSandboxMethod()).toBe("sudo-unshare");
+      const proc = new FakeProc();
+      proc.pid = 555;
+      cp.spawn.mockReturnValue(proc);
+      await startCommand(shell, "npm run dev");
+      cp.spawnSync.mockClear();
+
+      // 0 would be `-0`, 1 and -1 every process, and a pid nobody here started is not ours to kill
+      for (const pid of [0, 1, -1, -555, 1.5, Number.NaN, 556]) {
+        shell.signalBackgroundGroup(pid, "SIGKILL");
+      }
+      expect(cp.spawnSync).not.toHaveBeenCalled();
+
+      // once it has exited its pid is free for another process to reuse
+      proc.emit("exit", 0);
+      shell.signalBackgroundGroup(555, "SIGKILL");
+      expect(cp.spawnSync).not.toHaveBeenCalled();
+    });
+
     it("kills the group directly otherwise, and treats an already-gone group as fine", async () => {
       const killSpy = vi.spyOn(process, "kill").mockImplementation(() => {
         throw Object.assign(new Error("ESRCH"), { code: "ESRCH" });
@@ -1685,6 +1725,72 @@ describe("background processes", () => {
       } finally {
         killSpy.mockRestore();
       }
+    });
+  });
+
+  describe("sandboxed children are tracked, so the host's own teardown reaches them", () => {
+    it("tracks a sudo-unshare child with a signaller that goes through sudo, and untracks it on exit", async () => {
+      vi.stubEnv("CI", "true");
+      cp.spawnSync.mockReturnValueOnce({ status: 1 }).mockReturnValueOnce({ status: 0 });
+      const shell = await loadShell();
+      const proc = new FakeProc();
+      proc.pid = 4242;
+      cp.spawn.mockReturnValue(proc);
+      await startCommand(shell, "npm run dev");
+
+      expect(tracking.trackChild).toHaveBeenCalledTimes(1);
+      const options = tracking.trackChild.mock.calls[0]?.[0] as {
+        child: unknown;
+        killGroup: boolean;
+        signalGroup?: (signal: "SIGTERM" | "SIGKILL") => void;
+      };
+      expect(options.child).toBe(proc);
+      expect(options.killGroup).toBe(true);
+      cp.spawnSync.mockClear();
+      options.signalGroup?.("SIGKILL");
+      expect(cp.spawnSync).toHaveBeenCalledWith(
+        "/usr/bin/sudo",
+        ["kill", "-KILL", "-4242"],
+        expect.objectContaining({ stdio: "ignore" }),
+      );
+
+      expect(tracking.untrackChild).not.toHaveBeenCalled();
+      proc.emit("exit", 0);
+      expect(tracking.untrackChild).toHaveBeenCalledWith(proc);
+    });
+
+    it("tracks a plain unshare child as a group the host can signal itself", async () => {
+      vi.stubEnv("CI", "true");
+      cp.spawnSync.mockReturnValue({ status: 0 });
+      const shell = await loadShell();
+      expect(shell.getSandboxMethod()).toBe("unshare");
+      const proc = new FakeProc();
+      cp.spawn.mockReturnValue(proc);
+      await startCommand(shell, "npm run dev");
+      expect(tracking.trackChild).toHaveBeenCalledWith({ child: proc, killGroup: true });
+    });
+
+    it("tracks a foreground command too", async () => {
+      vi.stubEnv("CI", "true");
+      cp.spawnSync.mockReturnValueOnce({ status: 1 }).mockReturnValueOnce({ status: 0 });
+      const shell = await loadShell();
+      const proc = new FakeProc();
+      cp.spawn.mockReturnValue(proc);
+      const result = runCommand(shell, { command: "make build", timeout: 5000 });
+      proc.emit("exit", 0);
+      await result;
+      expect(tracking.trackChild).toHaveBeenCalledTimes(1);
+      expect(tracking.untrackChild).toHaveBeenCalledWith(proc);
+    });
+
+    it("tracks nothing outside CI, where there is no sandbox", async () => {
+      const shell = await loadShell();
+      const proc = new FakeProc();
+      cp.spawn.mockReturnValue(proc);
+      const result = runCommand(shell, { command: "ls", timeout: 5000 });
+      proc.emit("exit", 0);
+      await result;
+      expect(tracking.trackChild).not.toHaveBeenCalled();
     });
   });
 });

@@ -10,7 +10,13 @@ type TrackChildOptions = {
   child: ChildProcess;
   // if true, kill the entire process group (requires detached spawn)
   killGroup?: boolean;
+  // delivers a signal to the child's group when the host cannot (a group owned by root, which
+  // `process.kill(-pid)` is refused with EPERM). Used in place of the group kill; the child is
+  // then done when it has exited, as the group probe cannot see into the group either.
+  signalGroup?: (signal: "SIGTERM" | "SIGKILL") => void;
 };
+
+type Tracked = Pick<TrackChildOptions, "killGroup" | "signalGroup">;
 
 // sentinel codes for timeout rejections — callers use these to distinguish
 // timeouts from other errors without string-matching on the error message,
@@ -38,14 +44,17 @@ export class SpawnTimeoutError extends Error {
 }
 
 // track all spawned child processes for cleanup on Ctrl+C
-const activeChildren = new Map<ChildProcess, boolean>();
+const activeChildren = new Map<ChildProcess, Tracked>();
 
 // track a child process for cleanup on Ctrl+C
 export function trackChild(options: TrackChildOptions): void {
   // the signal handler cleans up all tracked children
   // so we only have to install it once some child gets tracked
   installSignalHandler();
-  activeChildren.set(options.child, options.killGroup ?? false);
+  activeChildren.set(options.child, {
+    killGroup: options.killGroup ?? false,
+    ...(options.signalGroup ? { signalGroup: options.signalGroup } : {}),
+  });
 }
 
 // untrack a child process
@@ -69,9 +78,15 @@ function groupIsAlive(pid: number): boolean {
 
 // kill all tracked children without exiting
 export function killTrackedChildren() {
-  for (const entry of activeChildren) {
-    const child = entry[0];
-    const killGroup = entry[1];
+  for (const [child, { killGroup, signalGroup }] of activeChildren) {
+    if (signalGroup) {
+      try {
+        signalGroup("SIGKILL");
+        continue;
+      } catch {
+        // fall through to direct kill
+      }
+    }
     if (killGroup && child.pid) {
       try {
         process.kill(-child.pid, "SIGKILL");
@@ -116,9 +131,21 @@ const SIGNAL_POLL_MS = 50;
  * `graceMs`. A group is only done when every member has gone, not when its leader has.
  */
 export async function terminateTrackedChildren(graceMs: number): Promise<void> {
-  const pending = [...activeChildren].map(([child, killGroup]) => ({ child, killGroup }));
-  const signalAll = (signal: NodeJS.Signals): void => {
-    for (const { child, killGroup } of pending) {
+  const pending = [...activeChildren].map(([child, { killGroup, signalGroup }]) => ({
+    child,
+    killGroup,
+    signalGroup,
+  }));
+  const signalAll = (signal: "SIGTERM" | "SIGKILL"): void => {
+    for (const { child, killGroup, signalGroup } of pending) {
+      if (signalGroup) {
+        try {
+          signalGroup(signal);
+          continue;
+        } catch {
+          // fall through to direct signal
+        }
+      }
       if (killGroup && child.pid) {
         try {
           process.kill(-child.pid, signal);
@@ -138,9 +165,9 @@ export async function terminateTrackedChildren(graceMs: number): Promise<void> {
   // is never probed or signalled again.
   const sweep = (): boolean => {
     for (let i = pending.length - 1; i >= 0; i--) {
-      const { child, killGroup } = pending[i]!;
+      const { child, killGroup, signalGroup } = pending[i]!;
       const running =
-        killGroup && child.pid
+        killGroup && child.pid && !signalGroup
           ? groupIsAlive(child.pid)
           : child.exitCode === null && child.signalCode === null;
       if (!running) pending.splice(i, 1);

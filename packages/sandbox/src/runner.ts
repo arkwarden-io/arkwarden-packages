@@ -69,6 +69,7 @@ import {
   writablePathDirs,
   writeToolOutputFile,
 } from "./seal.ts";
+import { trackChild, untrackChild } from "./subprocess.ts";
 import { TRUSTED_PATH, trustedBinary } from "./trustedBinary.ts";
 import { credentialCover } from "./workspaceCredentials.ts";
 
@@ -1040,7 +1041,36 @@ function spawnShell(params: SpawnParams): ChildProcess {
     offline: params.offline,
     privateHome: params.privateHome,
   });
-  return spawn(invocation.cmd, invocation.args, { ...spawnOpts, env: invocation.env });
+  const child = spawn(invocation.cmd, invocation.args, { ...spawnOpts, env: invocation.env });
+  trackSandboxChild(child, sandboxMethod);
+  return child;
+}
+
+/**
+ * The process groups of sandboxed children this process started and that have not exited. `sudo
+ * kill` runs as root, so it is only ever pointed at one of these: a pid from anywhere else (0, 1,
+ * a number that has been reused since) is not the sandbox's to signal.
+ */
+const sandboxGroups = new Set<number>();
+
+/**
+ * Register a sandboxed child with the host's own teardown (`SIGINT`/`SIGTERM`, a crash, a normal
+ * exit), which stops tracked children, and remember its group for `sudoKillGroup`. Under `sudo
+ * unshare` the group is root-owned and the host cannot signal it, so the signal goes through sudo.
+ */
+function trackSandboxChild(child: ChildProcess, method: SandboxedMethod): void {
+  const pid = child.pid;
+  if (!pid) return;
+  sandboxGroups.add(pid);
+  trackChild({
+    child,
+    killGroup: true,
+    ...(method === "sudo-unshare" ? { signalGroup: (signal) => sudoKillGroup(pid, signal) } : {}),
+  });
+  child.once("exit", () => {
+    sandboxGroups.delete(pid);
+    untrackChild(child);
+  });
 }
 
 /** signal a process group through `sudo`. Background procs spawned under
@@ -1049,6 +1079,9 @@ function spawnShell(params: SpawnParams): ChildProcess {
  * sudo-unshare probe) reaches it. A negative pid targets the whole group,
  * matching process.kill(-pid) semantics. Best-effort — swallows failures. */
 function sudoKillGroup(pid: number, signal: "SIGTERM" | "SIGKILL"): void {
+  // only a group this process started: this runs as root, and `-0`, `-1` and a reused pid reach
+  // the whole session or someone else's processes
+  if (!Number.isSafeInteger(pid) || pid < 2 || !sandboxGroups.has(pid)) return;
   const flag = signal === "SIGKILL" ? "-KILL" : "-TERM";
   // sudo by its absolute path, and `kill` looked up only in root-owned directories: this
   // spawn runs in the host process, so a `sudo` or `kill` planted on PATH would run

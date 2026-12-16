@@ -1,9 +1,15 @@
-import { spawnSync } from "node:child_process";
+import { spawn as nodeSpawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SpawnTimeoutError, spawn, terminateTrackedChildren } from "./subprocess.ts";
+import {
+  SpawnTimeoutError,
+  spawn,
+  terminateTrackedChildren,
+  trackChild,
+  untrackChild,
+} from "./subprocess.ts";
 
 /**
  * What outlives a killed child. The group kill exists for the processes a command starts and
@@ -212,5 +218,40 @@ describe.skipIf(!posix)("terminateTrackedChildren — the host is being signalle
     await terminateTrackedChildren(300);
     await running;
     expect(await waitUntil(() => !alive(grandchild), 2000)).toBe(true);
+  }, 20_000);
+});
+
+describe.skipIf(!posix)("trackChild — a group the host cannot signal itself", () => {
+  // a root-owned group (sudo unshare) answers EPERM to process.kill(-pid), so the signal has to be
+  // delivered by the caller; the tracked child is then done when it has exited, not when the group
+  // probe says so (that probe also answers EPERM)
+  it("delivers SIGTERM, then SIGKILL after the grace, through the caller's own signaller", async () => {
+    const child = nodeSpawn(
+      node,
+      ["-e", "process.on('SIGTERM',()=>{});console.log('ready');setInterval(()=>{},1000)"],
+      { env, stdio: ["ignore", "pipe", "ignore"] },
+    );
+    await new Promise<void>((done) => child.stdout?.once("data", () => done()));
+    const delivered: string[] = [];
+    trackChild({
+      child,
+      killGroup: true,
+      signalGroup: (signal) => {
+        delivered.push(signal);
+        child.kill(signal);
+      },
+    });
+    const exited = new Promise<void>((done) => child.once("exit", () => done()));
+    const direct = vi.spyOn(process, "kill");
+    try {
+      await terminateTrackedChildren(300);
+      await exited;
+      // never the host's own group kill, which a root-owned group would refuse
+      expect(direct.mock.calls.filter(([pid]) => pid === -(child.pid ?? 0))).toEqual([]);
+    } finally {
+      direct.mockRestore();
+      untrackChild(child);
+    }
+    expect(delivered).toEqual(["SIGTERM", "SIGKILL"]);
   }, 20_000);
 });

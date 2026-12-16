@@ -19,6 +19,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { findTrustedBinary, TRUSTED_DIRS } from "./trustedBinary.ts";
 
 const cp = vi.hoisted(() => ({ spawn: vi.fn(), spawnSync: vi.fn() }));
+const tracking = vi.hoisted(() => ({ trackChild: vi.fn(), untrackChild: vi.fn() }));
+
+// a fake child has no real process group: nothing here may be left tracked for the exit handler
+// to signal
+vi.mock("./subprocess.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./subprocess.ts")>();
+  return { ...actual, trackChild: tracking.trackChild, untrackChild: tracking.untrackChild };
+});
 
 vi.mock("node:child_process", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:child_process")>();

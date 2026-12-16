@@ -9,10 +9,18 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const cp = vi.hoisted(() => ({ spawn: vi.fn(), spawnSync: vi.fn() }));
+const tracking = vi.hoisted(() => ({ trackChild: vi.fn(), untrackChild: vi.fn() }));
 
 vi.mock("node:child_process", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:child_process")>();
   return { ...actual, spawn: cp.spawn, spawnSync: cp.spawnSync };
+});
+
+// a fake child has no real process group: nothing here may be left tracked for the exit handler
+// to signal
+vi.mock("./subprocess.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./subprocess.ts")>();
+  return { ...actual, trackChild: tracking.trackChild, untrackChild: tracking.untrackChild };
 });
 
 // every sandbox program is "found" in /usr/bin: these tests are about the command line
