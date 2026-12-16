@@ -213,6 +213,18 @@ function detectSandboxMethod(): SandboxMethod {
   return "none";
 }
 
+/**
+ * Variable names that change what a program loads or runs before its own code does: the dynamic
+ * loader's and glibc's, and the startup files, options and hooks of `bash`. Not given to a
+ * program that runs as root.
+ */
+const ROOT_UNSAFE_ENV =
+  /^(LD_|BASH_FUNC_|GLIBC_|MALLOC_)|^(GCONV_PATH|LOCPATH|NLSPATH|HOSTALIASES|RES_OPTIONS|BASH_ENV|ENV|SHELLOPTS|BASHOPTS|PS4|PROMPT_COMMAND|IFS|CDPATH|GLOBIGNORE)$/;
+
+function isRootUnsafeEnvName(name: string): boolean {
+  return ROOT_UNSAFE_ENV.test(name);
+}
+
 /** the programs each sandbox method is made of. */
 const UNSHARE_PROGRAMS = ["unshare", "bash", "mount", "umount", "stat"] as const;
 const SUDO_UNSHARE_PROGRAMS = [
@@ -833,11 +845,17 @@ function sandboxInvocation(
   }
 
   const envArgs: string[] = [];
+  // what root must not load: it runs `env`, `unshare` and the setup `bash` with these arguments
+  // as its environment, before the drop, so a loader or shell-startup variable would run the
+  // command's code as root. Those are exported inside the dropped shell instead, where they
+  // reach the command as they always did.
+  const afterDrop: string[] = [];
   for (const [k, v] of Object.entries(envWithoutPath)) {
-    if (v !== undefined) {
-      envArgs.push(`${k}=${v}`);
-    }
+    if (v === undefined) continue;
+    if (!isRootUnsafeEnvName(k)) envArgs.push(`${k}=${v}`);
+    else if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)) afterDrop.push(`export ${k}=${shSingleQuote(v)};`);
   }
+  const exportAfterDrop = afterDrop.length > 0 ? `${afterDrop.join(" ")} ` : "";
   // drop back to original user after PROC_CLEANUP / FS_MOUNTS so files aren't
   // owned by root. sudo is only needed for unshare + the mount setup; the
   // actual command should run as the normal user to avoid ownership
@@ -883,7 +901,7 @@ function sandboxInvocation(
       ...netFlag,
       root.bash,
       "-c",
-      `${setup} ${netup}exec ${shSingleQuote(root.setpriv)} ${dropArgs.join(" ")} ${shSingleQuote(root.bash)} -c ${shSingleQuote(pathRestore + homeInit + userCommand)}`,
+      `${setup} ${netup}exec ${shSingleQuote(root.setpriv)} ${dropArgs.join(" ")} ${shSingleQuote(root.bash)} -c ${shSingleQuote(exportAfterDrop + pathRestore + homeInit + userCommand)}`,
     ],
     // nothing rides sudo's own environment: it is handed over as `env` arguments
     env: {},

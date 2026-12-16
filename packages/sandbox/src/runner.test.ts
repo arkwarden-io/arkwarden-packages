@@ -1243,6 +1243,47 @@ describe("sandbox command construction", () => {
     expect(script.indexOf("/usr/bin/timeout")).toBeGreaterThan(script.indexOf("export PATH="));
   });
 
+  it("keeps loader and shell-startup variables out of the environment root runs with, and still gives them to the command", async () => {
+    vi.stubEnv("CI", "true");
+    cp.spawnSync.mockReturnValueOnce({ status: 1 }).mockReturnValueOnce({ status: 0 });
+    const shell = await loadShell();
+    const proc = new FakeProc();
+    cp.spawn.mockReturnValue(proc);
+    const run = shell.runSandboxed({
+      command: "make build",
+      env: {
+        ...shell.shellEnv("restricted"),
+        LD_PRELOAD: "/work/repo/evil.so",
+        LD_LIBRARY_PATH: "/work/repo/lib",
+        BASH_ENV: "/work/repo/rc",
+        SHELLOPTS: "xtrace",
+        PS4: "$(id)",
+        "BASH_FUNC_foo%%": "() { id; }",
+        KEEP_ME: "it's fine",
+      },
+      cwd: shell.resolveShellWorkingDirectory(undefined),
+      timeout: 5000,
+    });
+    proc.emit("exit", 0);
+    await run;
+
+    const args = (cp.spawn.mock.calls[0] ?? [])[1] as string[];
+    const script = args[args.length - 1] ?? "";
+    // none of them is an `env` argument: root's `env`, `unshare` and `bash` never load them
+    const rootEnv = args.filter((a) => /^[A-Za-z_][A-Za-z0-9_]*=/.test(a));
+    for (const name of ["LD_PRELOAD", "LD_LIBRARY_PATH", "BASH_ENV", "SHELLOPTS", "PS4"]) {
+      expect(
+        rootEnv.some((a) => a.startsWith(`${name}=`)),
+        name,
+      ).toBe(false);
+      // ...and they are set after the privilege drop, for the command
+      expect(script.indexOf(`export ${name}=`), name).toBeGreaterThan(script.indexOf("exec "));
+    }
+    expect(script).toContain("export LD_PRELOAD='\\''/work/repo/evil.so'\\''");
+    expect(args.join("\n")).not.toContain("BASH_FUNC_");
+    expect(rootEnv).toContain("KEEP_ME=it's fine");
+  });
+
   it("does not wrap background procs (no timeout) in a coreutils timeout", async () => {
     vi.stubEnv("CI", "true");
     cp.spawnSync.mockReturnValueOnce({ status: 1 }).mockReturnValueOnce({ status: 0 });
