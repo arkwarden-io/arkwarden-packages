@@ -1,11 +1,14 @@
 import { spawnSync } from "node:child_process";
 import {
   chmodSync,
+  closeSync,
+  constants,
   existsSync,
   linkSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readdirSync,
   readFileSync,
   realpathSync,
@@ -16,6 +19,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   actionRootDirs,
@@ -618,6 +622,44 @@ describe("harness assets written under a temp dir an earlier sandbox could write
     expect(() => writeHarnessFile(path, "evil", 0o755)).toThrow(/more than one link/);
     expect(readFileSync(shared, "utf8")).toBe("resource {}");
   });
+
+  // A FIFO with no reader blocks open(2) for ever, and openSync blocks the whole event loop, so
+  // the call runs in a child with a hard timeout: unfixed, the child is killed by the timeout
+  // (signal set); fixed, the open is refused straight away.
+  it.skipIf(process.platform === "win32")(
+    "writeHarnessFile refuses a FIFO planted at the name without blocking",
+    () => {
+      const fifo = join(dir, "arkwarden.sarif");
+      expect(spawnSync("mkfifo", [fifo]).status).toBe(0);
+      const module = pathToFileURL(join(import.meta.dirname, "seal.ts")).href;
+      const script = `import { writeHarnessFile } from ${JSON.stringify(module)};
+try { writeHarnessFile(${JSON.stringify(fifo)}, "{}", 0o644); console.log("wrote"); }
+catch (err) { console.log(String(err.code ?? err.message)); }`;
+      const run = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
+        encoding: "utf8",
+        timeout: 5000,
+      });
+      expect(run.signal).toBeNull();
+      expect(run.status).toBe(0);
+      expect(run.stdout.trim()).toMatch(/ENXIO|not a regular file/);
+    },
+    15_000,
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "writeHarnessFile refuses a FIFO that has a reader, and a device, as not regular files",
+    () => {
+      const fifo = join(dir, "read.fifo");
+      expect(spawnSync("mkfifo", [fifo]).status).toBe(0);
+      const reader = openSync(fifo, constants.O_RDONLY | constants.O_NONBLOCK);
+      try {
+        expect(() => writeHarnessFile(fifo, "{}", 0o644)).toThrow(/not a regular file/);
+      } finally {
+        closeSync(reader);
+      }
+      expect(() => writeHarnessFile("/dev/null", "{}", 0o644)).toThrow(/not a regular file/);
+    },
+  );
 
   describe("writes confined to a root", () => {
     let root: string;
