@@ -180,6 +180,17 @@ beforeEach(() => {
   // these tests sets GITHUB_ACTIONS, which would turn the sandbox on.
   vi.stubEnv("CI", "false");
   vi.stubEnv("GITHUB_ACTIONS", "");
+  // no other CI service's marker, which would make the sandbox say it is off
+  for (const name of [
+    "JENKINS_URL",
+    "CODEBUILD_BUILD_ID",
+    "TEAMCITY_VERSION",
+    "BITBUCKET_BUILD_NUMBER",
+    "bamboo_buildKey",
+    "GO_PIPELINE_NAME",
+  ]) {
+    vi.stubEnv(name, "");
+  }
   vi.stubEnv("GITHUB_WORKSPACE", "/work/repo");
   // a runner home that does not exist, so no script here carries the read-only home seal
   // (the tests that cover it name a real one)
@@ -196,6 +207,46 @@ describe("getSandboxMethod", () => {
     expect(shell.getSandboxMethod()).toBe("none");
     expect(shell.getSandboxMethod()).toBe("none");
     expect(cp.spawnSync).not.toHaveBeenCalled();
+  });
+
+  it("says so at warning level when a CI service it does not recognise is running it unsandboxed", async () => {
+    vi.stubEnv("JENKINS_URL", "https://ci.example.org/");
+    const shell = await loadShell();
+    const warnings: string[] = [];
+    const { setLogger } = await import("@arkwarden/core/logger");
+    setLogger({
+      info: () => {},
+      warning: (message: string) => warnings.push(message),
+      error: () => {},
+      success: () => {},
+      debug: () => {},
+    });
+    try {
+      expect(shell.getSandboxMethod()).toBe("none");
+      expect(warnings).toEqual([expect.stringMatching(/JENKINS_URL is set.*unsandboxed/)]);
+      expect(cp.spawnSync).not.toHaveBeenCalled();
+    } finally {
+      setLogger(undefined);
+    }
+  });
+
+  it("stays quiet outside CI when no CI marker is set", async () => {
+    const shell = await loadShell();
+    const warnings: string[] = [];
+    const { setLogger } = await import("@arkwarden/core/logger");
+    setLogger({
+      info: () => {},
+      warning: (message: string) => warnings.push(message),
+      error: () => {},
+      success: () => {},
+      debug: () => {},
+    });
+    try {
+      expect(shell.getSandboxMethod()).toBe("none");
+      expect(warnings).toEqual([]);
+    } finally {
+      setLogger(undefined);
+    }
   });
 
   it("prefers sudo unshare, whose privilege drop keeps the seals in place, when both probes pass", async () => {

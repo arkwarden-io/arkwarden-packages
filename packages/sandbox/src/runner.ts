@@ -86,6 +86,16 @@ export function isCiRun(): boolean {
   );
 }
 
+/** variables other CI services set that `isCiRun` does not look at, named in the warning when the sandbox is off. */
+const UNRECOGNISED_CI_MARKERS = [
+  "JENKINS_URL",
+  "CODEBUILD_BUILD_ID",
+  "TEAMCITY_VERSION",
+  "BITBUCKET_BUILD_NUMBER",
+  "bamboo_buildKey",
+  "GO_PIPELINE_NAME",
+] as const;
+
 const DEFAULT_TIMEOUT_MS = 30_000;
 const MIN_TIMEOUT_MS = 1_000;
 const MAX_TIMEOUT_MS = 120_000;
@@ -139,7 +149,16 @@ function detectSandboxMethod(): SandboxMethod {
   // only attempt in CI environments - sandbox has overhead and is primarily for untrusted code
   if (!isCiRun()) {
     detectedSandboxMethod = "none";
-    log.debug("sandbox disabled (not a CI run)");
+    const other = UNRECOGNISED_CI_MARKERS.filter((name) => process.env[name]);
+    if (other.length > 0) {
+      // a CI service this does not recognise: its commands would run unsandboxed, with the runner's
+      // credentials, and nothing else says so
+      log.warning(
+        `sandbox disabled: this looks like a CI run (${other.join(", ")} is set) but not one the sandbox recognises (CI=true, GITHUB_ACTIONS, TF_BUILD or GITLAB_CI), so commands run unsandboxed; set CI=true to turn the sandbox on`,
+      );
+    } else {
+      log.debug("sandbox disabled (not a CI run)");
+    }
     return "none";
   }
 
