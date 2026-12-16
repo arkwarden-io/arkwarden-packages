@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.5](https://github.com/arkwarden-io/arkwarden-packages/compare/sandbox-v0.3.4...sandbox-v0.3.5) (2026-12-16)
+
+
+### Bug Fixes
+
+* **sandbox:** close FIFO, hardlink, credential-cover and process-tracking gaps in the sandbox ([#72](https://github.com/arkwarden-io/arkwarden-packages/issues/72)) ([ee0b1e7](https://github.com/arkwarden-io/arkwarden-packages/commit/ee0b1e76be166cfc16d614e01789d948439beae4d852b5ee2fa5f2d3eb5eac01))
+* **sandbox:** refuse a final-component symlink in writeFileWithinCwd and openWithinCwd ([#71](https://github.com/arkwarden-io/arkwarden-packages/issues/71)) ([1fe1f43](https://github.com/arkwarden-io/arkwarden-packages/commit/1fe1f435f8ce4fbefa8620e99a0c794a09f2b43100ad055341e17d9fb7604c4b))
+
 ## [0.3.4](https://github.com/arkwarden-io/arkwarden-packages/compare/sandbox-v0.3.3...sandbox-v0.3.4) (2026-12-15)
 
 
