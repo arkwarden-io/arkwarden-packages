@@ -156,6 +156,16 @@ function repoRelativePath(rawPath, root) {
   return rel;
 }
 
+/** True when the existing file at realRoot/rel has more than one link (false for one not created yet). */
+function hasSecondLink(realRoot, rel) {
+  try {
+    const entry = lstatSync(join(realRoot, rel));
+    return entry.isFile() && entry.nlink > 1;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Refusal string when the write must be blocked, or null to allow. Deny-lists
  * are checked BEFORE the allow-list: a .tf file inside protected_paths matches
@@ -198,6 +208,13 @@ function refuseWrite(policy, rawPath, root) {
     return "write blocked (read-only module guardrail): '" + rel +
       "' is FETCHED module code under the local module cache, which is read-only. " +
       "Fix a module-internal concern at the CALL SITE via the module's inputs, never by editing the vendored copy.";
+  }
+  // A hardlink made inside the workspace is another name for the same inode, so a name the globs
+  // allow could be a protected file; the name cannot tell, so a file with a second link is refused.
+  if (hasSecondLink(realDeepest(root), rel)) {
+    return "write blocked (protected-paths guardrail): '" + rel +
+      "' has more than one hard link, so it may be another name for a protected file. " +
+      "Write to a file with a single link.";
   }
   if (!isGlobList(policy.allowed) || !matchesAny(rel, policy.allowed)) {
     // The refusal message must be buildable from a MALFORMED allow-list too: a
@@ -242,7 +259,9 @@ function readWritePolicy(policyPath) {
     // policy file exists for the whole run but only restricts once a guarded
     // mode is chosen, mirroring the push-time gates' isGuardedMode() no-op.
     if (!parsed || typeof parsed.mode !== "string" || parsed.mode === "") return null;
-    if (typeof parsed.root !== "string" || parsed.root === "") return null;
+    // a mode with no usable root is a restriction that cannot be anchored: refuse every write,
+    // as for any other policy that cannot be trusted, rather than reading it as "no restriction"
+    if (typeof parsed.root !== "string" || parsed.root === "") return UNREADABLE_POLICY;
     return parsed;
   } catch (err) {
     // no policy published yet: the push-time guardrails remain the fail-closed

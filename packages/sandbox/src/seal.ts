@@ -123,17 +123,20 @@ export function prepareHarnessSeal(tempDir: string, names: readonly string[]): v
 export function writeHarnessFile(path: string, content: string, mode: number, root?: string): void {
   const noFollow = constants.O_NOFOLLOW;
   const realRoot = root === undefined ? null : realpathSync.native(root);
+  // O_NONBLOCK: a FIFO planted at the name would otherwise block this open (and the whole event
+  // loop) until a reader appears; with it the open fails (ENXIO) or the fstat below refuses it.
+  // A regular file ignores the flag.
   // open through the resolved parent, so a link in it is followed at most once, now
   const target = realRoot === null ? path : join(realDirWithin(realRoot, path), basename(path));
   let fd: number;
   let created = false;
   try {
-    fd = openSync(target, constants.O_WRONLY | noFollow);
+    fd = openSync(target, constants.O_WRONLY | constants.O_NONBLOCK | noFollow);
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
     fd = openSync(
       target,
-      constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | noFollow,
+      constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NONBLOCK | noFollow,
       mode,
     );
     created = true;
@@ -492,8 +495,10 @@ export function reenterCommand(cwd: string): string {
  * Directories and files under the runner's real home that hold credentials a step may have
  * left there: the CLIs' config (`gh`, gcloud and the rest live in `.config`), the cloud
  * credentials, the container and cluster configs, ssh and gpg keys, and the plain-text
- * credential files of git, npm, pip, Terraform and curl. The host adds the ones its own tools
- * write (`HomeCredentialPaths`); it cannot take one of these away.
+ * credential files of git, npm, yarn, pip, cargo, Maven, Terraform and OpenTofu, Vault, Postgres
+ * and curl. It must stay a superset of `RUNNER_HOME_READ_TARGETS` in `nativeFsDenies.ts`, the
+ * files the agent's native Read is denied (a test holds the two together). The host adds the ones
+ * its own tools write (`HomeCredentialPaths`); it cannot take one of these away.
  */
 const HOME_HIDDEN_DIRS = [
   ".config",
@@ -504,6 +509,7 @@ const HOME_HIDDEN_DIRS = [
   ".ssh",
   ".gnupg",
   ".terraform.d",
+  ".tofu.d",
 ] as const;
 const HOME_HIDDEN_FILES = [
   ".netrc",
@@ -511,6 +517,15 @@ const HOME_HIDDEN_FILES = [
   ".pypirc",
   ".git-credentials",
   ".terraformrc",
+  ".vault-token",
+  ".yarnrc.yml",
+  ".yarnrc",
+  ".cargo/credentials",
+  ".cargo/credentials.toml",
+  ".m2/settings.xml",
+  ".m2/settings-security.xml",
+  ".bunfig.toml",
+  ".pgpass",
 ] as const;
 
 /**

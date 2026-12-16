@@ -174,23 +174,30 @@ console.log("done");`,
 
   // the load-bearing property of the thunk parameter: deriving the policy can
   // itself throw, and this runs on a hot path that must never fail a run.
-  it("never throws when the BUILDER throws — warns and leaves the previous policy intact", () => {
+  it("never throws when the BUILDER throws — warns and refuses every write, not leaving a record in force", () => {
+    const target = writePolicyPath(dir, FILENAME);
+    for (const earlier of [(): WritePolicy | null => policy, (): WritePolicy | null => null]) {
+      publishWritePolicy({ tmpdir: dir, filename: FILENAME, buildPolicy: earlier });
+      expect(() =>
+        publishWritePolicy({
+          tmpdir: dir,
+          filename: FILENAME,
+          buildPolicy: () => {
+            throw new Error("repo root unresolvable");
+          },
+        }),
+      ).not.toThrow();
+      expect(warning).toHaveBeenCalledWith(
+        expect.stringContaining("every native write is refused until one is published"),
+      );
+      // neither the earlier restriction nor the permissive no-mode record stays in force: the
+      // file is one no gate can parse, which they answer by refusing every write
+      expect(() => JSON.parse(readFileSync(target, "utf8"))).toThrow();
+      warning.mockClear();
+    }
+    // and a later successful publish restores a usable policy
     publishWritePolicy({ tmpdir: dir, filename: FILENAME, buildPolicy: () => policy });
-    expect(() =>
-      publishWritePolicy({
-        tmpdir: dir,
-        filename: FILENAME,
-        buildPolicy: () => {
-          throw new Error("repo root unresolvable");
-        },
-      }),
-    ).not.toThrow();
-    expect(warning).toHaveBeenCalledWith(
-      expect.stringContaining("write-time path enforcement is disabled"),
-    );
-    // the previously published policy is untouched — no partial overwrite.
-    const written = JSON.parse(readFileSync(writePolicyPath(dir, FILENAME), "utf8"));
-    expect(written).toEqual(policy);
+    expect(JSON.parse(readFileSync(target, "utf8"))).toEqual(policy);
   });
 
   it("never throws when the tmpdir is unusable — degrades to no policy published", () => {

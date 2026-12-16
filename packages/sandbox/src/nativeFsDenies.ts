@@ -264,8 +264,9 @@ export function runnerHomeWriteDenyClaude(runnerHome: string | undefined): strin
  * a native READ would hand to the model: private keys, cloud and registry tokens. The
  * write list above keeps a later step from trusting a poisoned file; this keeps the agent
  * from reading one. Narrower on purpose: config files that hold no secret
- * (`.aws/config`, `.ssh/config`, `.ssh/known_hosts`) stay readable. */
-const RUNNER_HOME_READ_TARGETS = [
+ * (`.aws/config`, `.ssh/config`, `.ssh/known_hosts`) stay readable. Every entry must
+ * also be covered for the shell by `homeSealCommands` (seal.ts); a test holds the two together. */
+export const RUNNER_HOME_READ_TARGETS = [
   ".ssh/id_*",
   // AWS: the long-lived keys, plus the caches the CLI writes for SSO logins and assumed roles
   // (a cached session token is as good as the keys)

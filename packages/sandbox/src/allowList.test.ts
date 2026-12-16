@@ -13,6 +13,31 @@ describe("isShellNetworkHost", () => {
   });
 
   it.each([
+    "*.co.uk",
+    "*.com.au",
+    "*.github.io",
+    "*.githubusercontent.com",
+    "*.amazonaws.com",
+    "*.s3.amazonaws.com",
+    "*.cloudfront.net",
+    "*.blob.core.windows.net",
+    "*.appspot.com",
+  ])("rejects the wildcard %s, which covers hosts anyone can register", (entry) => {
+    expect(isShellNetworkHost(entry)).toBe(false);
+    expect(parseShellNetworkHosts(entry)).toEqual({ hosts: [], ignored: [entry] });
+  });
+
+  it.each([
+    "*.example.co.uk",
+    "*.corp.github.io",
+    "github.io",
+    "s3.amazonaws.com",
+    "example.co.uk",
+  ])("still accepts %s, which names one owner's hosts or one exact host", (entry) => {
+    expect(isShellNetworkHost(entry)).toBe(true);
+  });
+
+  it.each([
     "*",
     "*.com",
     "**.example.com",

@@ -137,6 +137,18 @@ describe("the shell's network, as the host words it", () => {
     expect(shellNetworkPolicy()).toEqual({ mode: "allowlist", hosts: [], extra: [] });
   });
 
+  it("refuses an allow-list holding an entry that is not valid, such as a public-suffix wildcard", () => {
+    expect(() =>
+      configureShellNetwork({ mode: "allowlist", hosts: ["a.example.com", "*.co.uk"] }),
+    ).toThrow(/allow-list entry "\*\.co\.uk"/);
+    expect(() => configureShellNetwork({ mode: "allowlist", hosts: ["*.com"] })).toThrow(
+      /allow-list entry/,
+    );
+    expect(shellNetworkPolicy().hosts).toEqual([]);
+    // the hosts are not used in open mode
+    expect(() => configureShellNetwork({ mode: "open", hosts: [] })).not.toThrow();
+  });
+
   it("refuses a different allow-list once the proxy has started, and takes the same one again", async () => {
     install();
     configureShellNetwork({ mode: "allowlist", hosts: ["a.example.com", "b.example.com"] });
@@ -227,6 +239,18 @@ describe("the shell's network, as the host words it", () => {
       { host: "one.example.org", reason: "not-allowed", count: 1 },
     ]);
   });
+
+  it("logs a bounded number of distinct refused hosts, then says the rest are not listed", async () => {
+    install();
+    const proxy = await ensureEgressProxy();
+    for (let i = 0; i < 260; i++) await connectStatus(proxy.socketPath, `x${i}.attacker.example`);
+    const refusals = lines.filter(
+      (line) => line.level === "warning" && line.text.includes("refused"),
+    );
+    expect(refusals.length).toBeLessThanOrEqual(201);
+    expect(refusals.at(-1)?.text).toMatch(/further refused hosts/);
+    expect(refusals.filter((line) => line.text.includes("further refused hosts"))).toHaveLength(1);
+  }, 30_000);
 
   it("has refused nothing before any proxy starts", () => {
     install();

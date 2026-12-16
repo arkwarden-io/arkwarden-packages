@@ -375,6 +375,42 @@ describe("the proxy over its unix socket", () => {
     ]);
   });
 
+  it("bounds what it remembers of refused hosts: past the cap the rest are counted together", async () => {
+    const seen: string[] = [];
+    proxy = await startEgressProxy({
+      socketPath: join(dir, "proxy.sock"),
+      hosts: HOSTS,
+      resolve: resolver({}),
+      onRefused: (verdict) => seen.push(verdict.host),
+    });
+    for (let i = 0; i < 260; i++) await request(connectTo(`x${i}.attacker.example:443`));
+    const refused = proxy.refused();
+    expect(refused.length).toBeLessThanOrEqual(201);
+    expect(refused.reduce((sum, entry) => sum + entry.count, 0)).toBe(260);
+    expect(refused).toContainEqual({ host: "(other hosts)", reason: "not-allowed", count: 60 });
+    // every request is still reported to onRefused, which bounds its own output
+    expect(seen).toHaveLength(260);
+    // a host already counted keeps counting by name
+    await request(connectTo("x0.attacker.example:443"));
+    expect(proxy.refused().find((entry) => entry.host === "x0.attacker.example")?.count).toBe(2);
+  }, 30_000);
+
+  it("refuses to start with an entry that is not a valid allow-list entry, and keeps its own copy of the list", async () => {
+    for (const bad of ["*.co.uk", "*.github.io", "*.com", "*", "10.0.0.1", "Example.com"]) {
+      await expect(
+        startEgressProxy({ socketPath: join(dir, "bad.sock"), hosts: ["github.com", bad] }),
+      ).rejects.toThrow(/allow-list entry/);
+    }
+    const hosts = ["github.com"];
+    proxy = await startEgressProxy({
+      socketPath: join(dir, "proxy.sock"),
+      hosts,
+      resolve: resolver({ "attacker.example.org": ["93.184.216.34"] }),
+    });
+    hosts.push("attacker.example.org");
+    expect(await request(connectTo("attacker.example.org:443"))).toMatch(/^HTTP\/1\.1 403 /);
+  });
+
   it("refuses a plain http request, naming the host", async () => {
     await start({});
     const answer = await request(

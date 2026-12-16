@@ -19,6 +19,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { findTrustedBinary, TRUSTED_DIRS } from "./trustedBinary.ts";
 
 const cp = vi.hoisted(() => ({ spawn: vi.fn(), spawnSync: vi.fn() }));
+const tracking = vi.hoisted(() => ({ trackChild: vi.fn(), untrackChild: vi.fn() }));
+
+// a fake child has no real process group: nothing here may be left tracked for the exit handler
+// to signal
+vi.mock("./subprocess.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./subprocess.ts")>();
+  return { ...actual, trackChild: tracking.trackChild, untrackChild: tracking.untrackChild };
+});
 
 vi.mock("node:child_process", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:child_process")>();
@@ -33,7 +41,16 @@ class FakeProc extends EventEmitter {
   kill = vi.fn(() => true);
 }
 
-const LAUNCHERS = ["sudo", "env", "unshare", "bash", "setpriv", "mount", "umount"] as const;
+const LAUNCHERS = [
+  "sudo",
+  "env",
+  "unshare",
+  "bash",
+  "setpriv",
+  "mount",
+  "umount",
+  "timeout",
+] as const;
 
 /** what this machine can build the real sandbox from; the tests below need all of it */
 const installed = LAUNCHERS.every((name) => findTrustedBinary(name) !== undefined);
@@ -118,7 +135,7 @@ describe("a program planted on PATH is never what the sandbox runs", () => {
     "builds the sudo-unshare launch from absolute, root-owned programs only",
     async () => {
       // unprivileged unshare is refused, sudo unshare works
-      cp.spawnSync.mockReturnValueOnce({ status: 1 }).mockReturnValueOnce({ status: 0 });
+      cp.spawnSync.mockReturnValueOnce({ status: 0 });
       const shell = await loadShell();
       expect(shell.getSandboxMethod()).toBe("sudo-unshare");
       await runLs(shell);
@@ -154,6 +171,11 @@ describe("a program planted on PATH is never what the sandbox runs", () => {
       const script = args[args.length - 1] ?? "";
       const rootPhase = script.slice(0, script.indexOf("exec "));
       expect(rootPhase).not.toContain(`${planted}/`);
+      // the in-namespace time bound runs by absolute path too: a `timeout` planted on the command's
+      // own PATH must not be the one that wraps a later command
+      const userPhase = script.slice(script.indexOf("exec "));
+      expect(userPhase).toContain(`'\\''${findTrustedBinary("timeout")}'\\'' --kill-after=5`);
+      expect(userPhase).not.toMatch(/(^|[^/\w])timeout --kill-after/);
       expect(rootPhase.startsWith("export PATH='/usr/sbin:/usr/bin:/sbin:/bin';")).toBe(true);
       // the world-writable PATH directory is made read-only inside the namespace, so a
       // command there cannot add a program for a later, unsandboxed spawn to find
@@ -165,7 +187,7 @@ describe("a program planted on PATH is never what the sandbox runs", () => {
   );
 
   it.skipIf(!installed)("does the same on the unprivileged unshare path", async () => {
-    cp.spawnSync.mockReturnValue({ status: 0 });
+    cp.spawnSync.mockReturnValueOnce({ status: 1 }).mockReturnValue({ status: 0 });
     const shell = await loadShell();
     expect(shell.getSandboxMethod()).toBe("unshare");
     await runLs(shell);

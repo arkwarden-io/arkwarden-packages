@@ -69,6 +69,7 @@ import {
   writablePathDirs,
   writeToolOutputFile,
 } from "./seal.ts";
+import { trackChild, untrackChild } from "./subprocess.ts";
 import { TRUSTED_PATH, trustedBinary } from "./trustedBinary.ts";
 import { credentialCover } from "./workspaceCredentials.ts";
 
@@ -84,6 +85,16 @@ export function isCiRun(): boolean {
     process.env.GITLAB_CI === "true"
   );
 }
+
+/** variables other CI services set that `isCiRun` does not look at, named in the warning when the sandbox is off. */
+const UNRECOGNISED_CI_MARKERS = [
+  "JENKINS_URL",
+  "CODEBUILD_BUILD_ID",
+  "TEAMCITY_VERSION",
+  "BITBUCKET_BUILD_NUMBER",
+  "bamboo_buildKey",
+  "GO_PIPELINE_NAME",
+] as const;
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 const MIN_TIMEOUT_MS = 1_000;
@@ -138,7 +149,16 @@ function detectSandboxMethod(): SandboxMethod {
   // only attempt in CI environments - sandbox has overhead and is primarily for untrusted code
   if (!isCiRun()) {
     detectedSandboxMethod = "none";
-    log.debug("sandbox disabled (not a CI run)");
+    const other = UNRECOGNISED_CI_MARKERS.filter((name) => process.env[name]);
+    if (other.length > 0) {
+      // a CI service this does not recognise: its commands would run unsandboxed, with the runner's
+      // credentials, and nothing else says so
+      log.warning(
+        `sandbox disabled: this looks like a CI run (${other.join(", ")} is set) but not one the sandbox recognises (CI=true, GITHUB_ACTIONS, TF_BUILD or GITLAB_CI), so commands run unsandboxed; set CI=true to turn the sandbox on`,
+      );
+    } else {
+      log.debug("sandbox disabled (not a CI run)");
+    }
     return "none";
   }
 
@@ -162,26 +182,8 @@ function detectSandboxMethod(): SandboxMethod {
     );
     return "none";
   }
-  // try unprivileged unshare first (works on some systems)
-  if (plain) {
-    try {
-      const result = spawnSync(plain.unshare, ["--pid", "--fork", "--mount-proc", "true"], {
-        timeout: 5000,
-        stdio: "ignore",
-        env: { PATH: TRUSTED_PATH },
-      });
-      if (result.status === 0) {
-        detectedSandboxMethod = "unshare";
-        log.debug("PID namespace isolation enabled (unprivileged unshare)");
-        return "unshare";
-      }
-    } catch {
-      // continue to try sudo
-    }
-  }
-
-  // sudo unshare (works on GHA runners). The probe runs the same privilege drop
-  // the sandbox will use (`setpriv`, below), so a host without it is "no
+  // sudo unshare first (works on GHA runners), the method whose seals hold. The probe runs the
+  // same privilege drop the sandbox will use (`setpriv`, below), so a host without it is "no
   // sandbox" rather than one that fails at the first command.
   if (privileged) {
     try {
@@ -204,6 +206,29 @@ function detectSandboxMethod(): SandboxMethod {
         return "sudo-unshare";
       }
     } catch {
+      // fall back to the unprivileged method
+    }
+  }
+
+  // Only when sudo unshare is not available: unprivileged `unshare` has no privilege drop, so
+  // a command keeps CAP_SYS_ADMIN in its namespace and could umount every seal (see
+  // `sandboxInvocation`). For a non-root user the probe can only succeed where the process
+  // already holds that capability (a privileged container, file capabilities on `unshare`).
+  if (plain) {
+    try {
+      const result = spawnSync(plain.unshare, ["--pid", "--fork", "--mount-proc", "true"], {
+        timeout: 5000,
+        stdio: "ignore",
+        env: { PATH: TRUSTED_PATH },
+      });
+      if (result.status === 0) {
+        detectedSandboxMethod = "unshare";
+        log.warning(
+          "sandbox: using unprivileged unshare because sudo unshare is not available; it has no privilege drop, so a command keeps CAP_SYS_ADMIN in its namespace and can undo the read-only seals. Run the job where `sudo unshare` works to have them hold",
+        );
+        return "unshare";
+      }
+    } catch {
       // no sandbox available
     }
   }
@@ -211,6 +236,18 @@ function detectSandboxMethod(): SandboxMethod {
   detectedSandboxMethod = "none";
   log.info("PID namespace isolation not available");
   return "none";
+}
+
+/**
+ * Variable names that change what a program loads or runs before its own code does: the dynamic
+ * loader's and glibc's, and the startup files, options and hooks of `bash`. Not given to a
+ * program that runs as root.
+ */
+const ROOT_UNSAFE_ENV =
+  /^(LD_|BASH_FUNC_|GLIBC_|MALLOC_)|^(GCONV_PATH|LOCPATH|NLSPATH|HOSTALIASES|RES_OPTIONS|BASH_ENV|ENV|SHELLOPTS|BASHOPTS|PS4|PROMPT_COMMAND|IFS|CDPATH|GLOBIGNORE)$/;
+
+function isRootUnsafeEnvName(name: string): boolean {
+  return ROOT_UNSAFE_ENV.test(name);
 }
 
 /** the programs each sandbox method is made of. */
@@ -221,6 +258,7 @@ const SUDO_UNSHARE_PROGRAMS = [
   "unshare",
   "bash",
   "setpriv",
+  "timeout",
   "mount",
   "umount",
   "stat",
@@ -832,11 +870,17 @@ function sandboxInvocation(
   }
 
   const envArgs: string[] = [];
+  // what root must not load: it runs `env`, `unshare` and the setup `bash` with these arguments
+  // as its environment, before the drop, so a loader or shell-startup variable would run the
+  // command's code as root. Those are exported inside the dropped shell instead, where they
+  // reach the command as they always did.
+  const afterDrop: string[] = [];
   for (const [k, v] of Object.entries(envWithoutPath)) {
-    if (v !== undefined) {
-      envArgs.push(`${k}=${v}`);
-    }
+    if (v === undefined) continue;
+    if (!isRootUnsafeEnvName(k)) envArgs.push(`${k}=${v}`);
+    else if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)) afterDrop.push(`export ${k}=${shSingleQuote(v)};`);
   }
+  const exportAfterDrop = afterDrop.length > 0 ? `${afterDrop.join(" ")} ` : "";
   // drop back to original user after PROC_CLEANUP / FS_MOUNTS so files aren't
   // owned by root. sudo is only needed for unshare + the mount setup; the
   // actual command should run as the normal user to avoid ownership
@@ -852,10 +896,14 @@ function sandboxInvocation(
   // — it survives to (and past) the JS ceiling. `timeout` runs as the same
   // unprivileged user as the command, kills reliably, and --kill-after=5
   // escalates to SIGKILL 5s after the initial SIGTERM if the child ignores it.
+  // `timeout` and the `bash` it starts are run by absolute path from root-owned directories, like
+  // every other program of the launch: this line runs after the PATH restore, so a bare name would
+  // be looked up on the command's own PATH, where a planted `timeout` that drops its options
+  // would remove the only foreground time bound.
   // Background procs pass no timeoutMs (they run until kill_background).
   const userCommand =
     params.timeoutMs && params.timeoutMs > 0
-      ? `timeout --kill-after=5 --signal=TERM ${Math.ceil(params.timeoutMs / 1000)}s bash -c ${shSingleQuote(params.command)}`
+      ? `${shSingleQuote(root.timeout)} --kill-after=5 --signal=TERM ${Math.ceil(params.timeoutMs / 1000)}s ${shSingleQuote(root.bash)} -c ${shSingleQuote(params.command)}`
       : params.command;
   envArgs.push(`SANDBOX_PATH=${sandboxPath}`);
   // the relay runs as the user, not root: root must never exec a binary the
@@ -878,7 +926,7 @@ function sandboxInvocation(
       ...netFlag,
       root.bash,
       "-c",
-      `${setup} ${netup}exec ${shSingleQuote(root.setpriv)} ${dropArgs.join(" ")} ${shSingleQuote(root.bash)} -c ${shSingleQuote(pathRestore + homeInit + userCommand)}`,
+      `${setup} ${netup}exec ${shSingleQuote(root.setpriv)} ${dropArgs.join(" ")} ${shSingleQuote(root.bash)} -c ${shSingleQuote(exportAfterDrop + pathRestore + homeInit + userCommand)}`,
     ],
     // nothing rides sudo's own environment: it is handed over as `env` arguments
     env: {},
@@ -1017,7 +1065,36 @@ function spawnShell(params: SpawnParams): ChildProcess {
     offline: params.offline,
     privateHome: params.privateHome,
   });
-  return spawn(invocation.cmd, invocation.args, { ...spawnOpts, env: invocation.env });
+  const child = spawn(invocation.cmd, invocation.args, { ...spawnOpts, env: invocation.env });
+  trackSandboxChild(child, sandboxMethod);
+  return child;
+}
+
+/**
+ * The process groups of sandboxed children this process started and that have not exited. `sudo
+ * kill` runs as root, so it is only ever pointed at one of these: a pid from anywhere else (0, 1,
+ * a number that has been reused since) is not the sandbox's to signal.
+ */
+const sandboxGroups = new Set<number>();
+
+/**
+ * Register a sandboxed child with the host's own teardown (`SIGINT`/`SIGTERM`, a crash, a normal
+ * exit), which stops tracked children, and remember its group for `sudoKillGroup`. Under `sudo
+ * unshare` the group is root-owned and the host cannot signal it, so the signal goes through sudo.
+ */
+function trackSandboxChild(child: ChildProcess, method: SandboxedMethod): void {
+  const pid = child.pid;
+  if (!pid) return;
+  sandboxGroups.add(pid);
+  trackChild({
+    child,
+    killGroup: true,
+    ...(method === "sudo-unshare" ? { signalGroup: (signal) => sudoKillGroup(pid, signal) } : {}),
+  });
+  child.once("exit", () => {
+    sandboxGroups.delete(pid);
+    untrackChild(child);
+  });
 }
 
 /** signal a process group through `sudo`. Background procs spawned under
@@ -1026,6 +1103,9 @@ function spawnShell(params: SpawnParams): ChildProcess {
  * sudo-unshare probe) reaches it. A negative pid targets the whole group,
  * matching process.kill(-pid) semantics. Best-effort — swallows failures. */
 function sudoKillGroup(pid: number, signal: "SIGTERM" | "SIGKILL"): void {
+  // only a group this process started: this runs as root, and `-0`, `-1` and a reused pid reach
+  // the whole session or someone else's processes
+  if (!Number.isSafeInteger(pid) || pid < 2 || !sandboxGroups.has(pid)) return;
   const flag = signal === "SIGKILL" ? "-KILL" : "-TERM";
   // sudo by its absolute path, and `kill` looked up only in root-owned directories: this
   // spawn runs in the host process, so a `sudo` or `kill` planted on PATH would run

@@ -32,6 +32,7 @@ import { chmodSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { BlockList, connect, isIP, type Socket } from "node:net";
 import { errorMessage } from "@arkwarden/core/errors";
+import { assertShellNetworkHosts } from "./allowList.ts";
 
 /** the only port a tunnel may reach: the proxy carries HTTPS, nothing else. */
 const ALLOWED_PORT = 443;
@@ -67,6 +68,11 @@ type Verdict =
       addresses: readonly VettedAddress[];
     }
   | Refusal;
+
+/** how many distinct host and reason pairs a proxy remembers; the rest are counted under `OTHER_HOSTS`. */
+const MAX_REFUSED_HOSTS = 200;
+/** the host name a summary shows for the refusals past the cap. */
+const OTHER_HOSTS = "(other hosts)";
 
 /** one refused host, as the run summary reports it. */
 export interface RefusedHost {
@@ -310,6 +316,9 @@ function refuseTunnel(
 
 /** Start the proxy on `socketPath` (owner-only). Resolves once it is listening. */
 export async function startEgressProxy(opts: EgressProxyOptions): Promise<EgressProxy> {
+  // validated and copied once: a caller that goes on changing its own array does not change a running proxy's list
+  assertShellNetworkHosts(opts.hosts);
+  const hosts: readonly string[] = Object.freeze([...opts.hosts]);
   // the label goes into a status line as it is: Node throws on a character a reason phrase
   // cannot carry (outside any handler, ending the process), and a line break would forge a
   // header in the raw CONNECT answer. Printable ASCII only, refused before anything listens.
@@ -327,7 +336,16 @@ export async function startEgressProxy(opts: EgressProxyOptions): Promise<Egress
     const key = `${host}\u0000${verdict.reason}`;
     const seen = refused.get(key);
     if (seen) seen.count += 1;
-    else refused.set(key, { host, reason: verdict.reason, count: 1 });
+    else if (refused.size < MAX_REFUSED_HOSTS) {
+      refused.set(key, { host, reason: verdict.reason, count: 1 });
+    } else {
+      // names are chosen by whoever asks, so every new one is a new entry: past the cap the rest
+      // are counted together, per reason, and the map stops growing
+      const otherKey = `\u0000other\u0000${verdict.reason}`;
+      const other = refused.get(otherKey);
+      if (other) other.count += 1;
+      else refused.set(otherKey, { host: OTHER_HOSTS, reason: verdict.reason, count: 1 });
+    }
     opts.onRefused?.({ ...verdict, host });
   };
 
@@ -358,7 +376,7 @@ export async function startEgressProxy(opts: EgressProxyOptions): Promise<Egress
     client.on("error", () => client.destroy());
     void (async () => {
       const verdict = await vetConnectTarget(req.url ?? "", {
-        hosts: opts.hosts,
+        hosts,
         ...(opts.resolve ? { resolve: opts.resolve } : {}),
         ...(opts.resolveTimeoutMs !== undefined ? { resolveTimeoutMs: opts.resolveTimeoutMs } : {}),
       });
