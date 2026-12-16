@@ -179,6 +179,25 @@ describe("refuseWrite — the order of the gates", () => {
   });
 });
 
+describe("refuseWrite — a hardlink alias of a file the policy protects", () => {
+  it("refuses a write to an allowed-looking name that shares an inode with another path", () => {
+    mkdirSync(join(repo, "app"), { recursive: true });
+    const alias = join(repo, "app", "alias.tf");
+    rmSync(alias, { force: true });
+    linkSync(join(repo, "prod", "main.tf"), alias);
+    // by name it is an ordinary allowed file, and the protected one is refused as ever
+    expect(gate.refuseWrite(policy(), "prod/main.tf", repo)).toMatch(/protected-paths/);
+    expect(gate.refuseWrite(policy(), "app/alias.tf", repo)).toMatch(/more than one hard link/);
+    rmSync(alias);
+    expect(gate.refuseWrite(policy(), "app/alias.tf", repo)).toBeNull();
+  });
+
+  it("still allows a new file and a file with a single link", () => {
+    expect(gate.refuseWrite(policy(), "modules/net/not-yet.tf", repo)).toBeNull();
+    expect(gate.refuseWrite(policy(), "main.tf", repo)).toBeNull();
+  });
+});
+
 describe("repoRelativePath — the symlink and drive cases the lexical resolver misses", () => {
   it("resolves to a POSIX repo-relative path", () => {
     expect(gate.repoRelativePath("modules/net/vpc.tf", repo)).toBe("modules/net/vpc.tf");
