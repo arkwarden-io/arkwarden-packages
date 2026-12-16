@@ -1232,11 +1232,15 @@ describe("sandbox command construction", () => {
 
     const args = (cp.spawn.mock.calls[0] ?? [])[1] as string[];
     const script = args[args.length - 1] ?? "";
-    // timeout runs as the user, inside setpriv, so it can kill the root-owned group
-    expect(script).toContain("timeout --kill-after=5 --signal=TERM 5s bash -c");
+    // timeout runs as the user, inside setpriv, so it can kill the root-owned group; it and the
+    // bash it starts are found by absolute path, never on the command's own PATH
+    expect(script).toMatch(
+      /'\\''\/usr\/bin\/timeout'\\'' --kill-after=5 --signal=TERM 5s '\\''\/usr\/bin\/bash'\\'' -c /,
+    );
+    expect(script).not.toMatch(/(^|[^/\w])timeout --kill-after/);
     expect(script).toContain("make build");
     // ...and it sits after the PATH restore, inside the bash -c payload
-    expect(script.indexOf("timeout --kill-after")).toBeGreaterThan(script.indexOf("export PATH="));
+    expect(script.indexOf("/usr/bin/timeout")).toBeGreaterThan(script.indexOf("export PATH="));
   });
 
   it("does not wrap background procs (no timeout) in a coreutils timeout", async () => {

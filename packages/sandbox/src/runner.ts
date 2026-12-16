@@ -221,6 +221,7 @@ const SUDO_UNSHARE_PROGRAMS = [
   "unshare",
   "bash",
   "setpriv",
+  "timeout",
   "mount",
   "umount",
   "stat",
@@ -852,10 +853,14 @@ function sandboxInvocation(
   // — it survives to (and past) the JS ceiling. `timeout` runs as the same
   // unprivileged user as the command, kills reliably, and --kill-after=5
   // escalates to SIGKILL 5s after the initial SIGTERM if the child ignores it.
+  // `timeout` and the `bash` it starts are run by absolute path from root-owned directories, like
+  // every other program of the launch: this line runs after the PATH restore, so a bare name would
+  // be looked up on the command's own PATH, where a planted `timeout` that drops its options
+  // would remove the only foreground time bound.
   // Background procs pass no timeoutMs (they run until kill_background).
   const userCommand =
     params.timeoutMs && params.timeoutMs > 0
-      ? `timeout --kill-after=5 --signal=TERM ${Math.ceil(params.timeoutMs / 1000)}s bash -c ${shSingleQuote(params.command)}`
+      ? `${shSingleQuote(root.timeout)} --kill-after=5 --signal=TERM ${Math.ceil(params.timeoutMs / 1000)}s ${shSingleQuote(root.bash)} -c ${shSingleQuote(params.command)}`
       : params.command;
   envArgs.push(`SANDBOX_PATH=${sandboxPath}`);
   // the relay runs as the user, not root: root must never exec a binary the
