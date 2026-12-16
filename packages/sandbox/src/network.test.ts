@@ -137,6 +137,18 @@ describe("the shell's network, as the host words it", () => {
     expect(shellNetworkPolicy()).toEqual({ mode: "allowlist", hosts: [], extra: [] });
   });
 
+  it("refuses an allow-list holding an entry that is not valid, such as a public-suffix wildcard", () => {
+    expect(() =>
+      configureShellNetwork({ mode: "allowlist", hosts: ["a.example.com", "*.co.uk"] }),
+    ).toThrow(/allow-list entry "\*\.co\.uk"/);
+    expect(() => configureShellNetwork({ mode: "allowlist", hosts: ["*.com"] })).toThrow(
+      /allow-list entry/,
+    );
+    expect(shellNetworkPolicy().hosts).toEqual([]);
+    // the hosts are not used in open mode
+    expect(() => configureShellNetwork({ mode: "open", hosts: [] })).not.toThrow();
+  });
+
   it("refuses a different allow-list once the proxy has started, and takes the same one again", async () => {
     install();
     configureShellNetwork({ mode: "allowlist", hosts: ["a.example.com", "b.example.com"] });

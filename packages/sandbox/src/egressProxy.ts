@@ -32,6 +32,7 @@ import { chmodSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { BlockList, connect, isIP, type Socket } from "node:net";
 import { errorMessage } from "@arkwarden/core/errors";
+import { assertShellNetworkHosts } from "./allowList.ts";
 
 /** the only port a tunnel may reach: the proxy carries HTTPS, nothing else. */
 const ALLOWED_PORT = 443;
@@ -315,6 +316,9 @@ function refuseTunnel(
 
 /** Start the proxy on `socketPath` (owner-only). Resolves once it is listening. */
 export async function startEgressProxy(opts: EgressProxyOptions): Promise<EgressProxy> {
+  // validated and copied once: a caller that goes on changing its own array does not change a running proxy's list
+  assertShellNetworkHosts(opts.hosts);
+  const hosts: readonly string[] = Object.freeze([...opts.hosts]);
   // the label goes into a status line as it is: Node throws on a character a reason phrase
   // cannot carry (outside any handler, ending the process), and a line break would forge a
   // header in the raw CONNECT answer. Printable ASCII only, refused before anything listens.
@@ -372,7 +376,7 @@ export async function startEgressProxy(opts: EgressProxyOptions): Promise<Egress
     client.on("error", () => client.destroy());
     void (async () => {
       const verdict = await vetConnectTarget(req.url ?? "", {
-        hosts: opts.hosts,
+        hosts,
         ...(opts.resolve ? { resolve: opts.resolve } : {}),
         ...(opts.resolveTimeoutMs !== undefined ? { resolveTimeoutMs: opts.resolveTimeoutMs } : {}),
       });

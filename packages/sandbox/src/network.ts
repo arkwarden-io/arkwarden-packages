@@ -40,7 +40,7 @@ import { closeSync, fstatSync, lstatSync, mkdtempSync, openSync, rmSync } from "
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { log } from "@arkwarden/core/logger";
-import type { ShellNetworkPolicy } from "./allowList.ts";
+import { assertShellNetworkHosts, type ShellNetworkPolicy } from "./allowList.ts";
 import {
   displayHost,
   type EgressProxy,
@@ -67,6 +67,7 @@ export function configureShellNetwork(next: ShellNetworkPolicy): void {
       "the shell network allow-list cannot change once its proxy has started; configure it before the first command runs",
     );
   }
+  if (next.mode === "allowlist") assertShellNetworkHosts(next.hosts);
   policy = { mode: next.mode, hosts: [...next.hosts], extra: [...(next.extra ?? [])] };
   announced = false;
 }
@@ -308,7 +309,7 @@ function refusalLogger(): (verdict: { host: string; reason: RefusalReason }) => 
 export function ensureEgressProxy(): Promise<EgressProxy> {
   proxy ??= (async () => {
     const dir = egressSocketDir();
-    const hosts = policy.hosts;
+    const hosts = [...policy.hosts];
     const host = getSandboxHost();
     const instance = await startEgressProxy({
       socketPath: join(dir, "proxy.sock"),
