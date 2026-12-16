@@ -373,6 +373,7 @@ exports[`published export surface > @arkwarden/sandbox/activity 1`] = `
 
 exports[`published export surface > @arkwarden/sandbox/allowList 1`] = `
 [
+  "assertShellNetworkHosts",
   "isShellNetworkHost",
   "parseShellNetworkHosts",
 ]
@@ -437,6 +438,7 @@ exports[`published export surface > @arkwarden/sandbox/nativeFsDenies 1`] = `
   "GIT_NATIVE_READ_DENY_OPENCODE",
   "GIT_NATIVE_WRITE_DENY_CLAUDE",
   "GIT_NATIVE_WRITE_DENY_OPENCODE",
+  "RUNNER_HOME_READ_TARGETS",
   "harnessPrivateDirDenyClaude",
   "harnessTmpdirWriteDenyClaude",
   "runnerHomeReadDenyClaude",
