@@ -236,6 +236,20 @@ exports[`published export surface > @arkwarden/crosswalk/frameworks 1`] = `
 ]
 `;
 
+exports[`published export surface > @arkwarden/crosswalk/mapping 1`] = `
+[
+  "CROSSWALK_REVIEWED",
+  "CROSSWALK_TABLES",
+  "ENGINE_CROSSWALK_VERSION",
+  "THEME_TO_NIST",
+  "cyberEssentialsScore",
+  "hubControlsForThemes",
+  "mapConcernToControls",
+  "packControlsForConcern",
+  "packControlsForThemes",
+]
+`;
+
 exports[`published export surface > @arkwarden/crosswalk/themes 1`] = `
 [
   "CROSSWALK_THEMES",

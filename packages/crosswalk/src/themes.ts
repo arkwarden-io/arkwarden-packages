@@ -16,9 +16,8 @@
  * means an org saves a rule the engine will refuse to emit.
  *
  * Sorted, because the validation error message lists them and an arbitrary
- * order makes a long message harder to scan. The hub MAPPING each theme resolves
- * to is deliberately NOT here: that is the engine's own crosswalk layer, and it
- * versions on its own cadence.
+ * order makes a long message harder to scan. The MAPPING each theme resolves to
+ * is `mapping.ts`, which versions its tables on its own cadence.
  */
 export const CROSSWALK_THEMES = [
   "backup-resilience",

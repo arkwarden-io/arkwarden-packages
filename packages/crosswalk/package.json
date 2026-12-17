@@ -1,7 +1,7 @@
 {
   "name": "@arkwarden/crosswalk",
   "version": "0.2.2",
-  "description": "The compliance crosswalk vocabulary shared by the Action and the Cloud: the framework registry (id, authority, revision, licence, tier) and the reviewed theme set an authored policy rule may cite.",
+  "description": "The compliance crosswalk vocabulary shared by the Action and the Cloud: the framework registry (id, authority, revision, licence, tier), the reviewed theme set an authored policy rule may cite, and the mapping from a finding to the controls it evidences.",
   "license": "AGPL-3.0-only",
   "author": "Gabriel Ignat",
   "repository": {
@@ -20,6 +20,11 @@
         "import": "./dist/frameworks.js",
         "default": "./dist/frameworks.js"
       },
+      "./mapping": {
+        "types": "./dist/mapping.d.ts",
+        "import": "./dist/mapping.js",
+        "default": "./dist/mapping.js"
+      },
       "./themes": {
         "types": "./dist/themes.d.ts",
         "import": "./dist/themes.js",
@@ -36,6 +41,12 @@
       "import": "./dist/frameworks.js",
       "default": "./dist/frameworks.js"
     },
+    "./mapping": {
+      "@arkwarden/source": "./src/mapping.ts",
+      "types": "./dist/mapping.d.ts",
+      "import": "./dist/mapping.js",
+      "default": "./dist/mapping.js"
+    },
     "./themes": {
       "@arkwarden/source": "./src/themes.ts",
       "types": "./dist/themes.d.ts",
@@ -50,6 +61,9 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json"
+  },
+  "devDependencies": {
+    "@arkwarden/report-contract": "workspace:^"
   },
   "engines": {
     "node": ">=24"
