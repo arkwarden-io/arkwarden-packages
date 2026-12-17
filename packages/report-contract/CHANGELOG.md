@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.4](https://github.com/arkwarden-io/arkwarden-packages/compare/report-contract-v0.2.3...report-contract-v0.2.4) (2026-12-16)
+
+
+### Features
+
+* **report-contract:** declare an optional run.engine block naming the program that produced a report ([#77](https://github.com/arkwarden-io/arkwarden-packages/issues/77)) ([552718e](https://github.com/arkwarden-io/arkwarden-packages/commit/552718eef9695cdd048620f1a3cc66f28b72739b0c692d703950e0bfd371d197))
+
 ## [0.2.3](https://github.com/arkwarden-io/arkwarden-packages/compare/report-contract-v0.2.2...report-contract-v0.2.3) (2026-12-11)
 
 
