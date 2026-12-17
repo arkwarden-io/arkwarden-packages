@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.5](https://github.com/arkwarden-io/arkwarden-packages/compare/core-v0.3.4...core-v0.3.5) (2026-12-17)
+
+
+### Features
+
+* **crosswalk:** add a mapping subpath that labels a finding with the controls it evidences and scores Cyber Essentials ([#79](https://github.com/arkwarden-io/arkwarden-packages/issues/79)) ([e9f4fbc](https://github.com/arkwarden-io/arkwarden-packages/commit/e9f4fbc272686bbbccac0ba54a91f6137e5b484cededbe32fa60c9c2eb8619e3))
+
 ## [0.3.4](https://github.com/arkwarden-io/arkwarden-packages/compare/core-v0.3.3...core-v0.3.4) (2026-12-15)
 
 
