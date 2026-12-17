@@ -72,11 +72,6 @@ const NOT_YET_ADOPTED: readonly { module: string; reason: string }[] = [
     reason:
       "its only consumer, Refactor's scanner gate, moved into ArkWarden Scan, which keeps its own copy; Scan is not a sibling of this guard yet",
   },
-  {
-    module: "crosswalk/mapping",
-    reason:
-      "new in this release; Refactor and the Cloud switch to it, deleting their own mapping tables, once a release carries it",
-  },
 ];
 
 /**
