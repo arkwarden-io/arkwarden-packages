@@ -81,6 +81,7 @@ console.log(cyberEssentialsScore([{ ...finding, severity: "high", suppressed: fa
 - `hubControlsForThemes(themes)` returns the NIST SP 800-53 references and every hub-anchored layer requirement that intersects them. `THEME_TO_NIST` is the table behind it.
 - `cyberEssentialsScore(findings)` is 100 minus a severity-weighted penalty for each open finding that maps to a Cyber Essentials control, never below 0.
 - `ENGINE_CROSSWALK_VERSION` and `CROSSWALK_REVIEWED` stamp the revision of the mapping tables.
+- `CROSSWALK_TABLES` holds every reviewed table the functions read, for a consumer that pins a digest of the mapping. Treat it as read-only.
 
 `themes`
 

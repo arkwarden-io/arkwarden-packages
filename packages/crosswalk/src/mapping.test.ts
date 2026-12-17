@@ -2,6 +2,7 @@ import { CONTROL_IDS } from "@arkwarden/report-contract/controls";
 import { describe, expect, it } from "vitest";
 import { canEmbedControlText, FRAMEWORKS } from "./frameworks.ts";
 import {
+  CROSSWALK_TABLES,
   cyberEssentialsScore,
   hubControlsForThemes,
   mapConcernToControls,
@@ -208,6 +209,21 @@ describe("the mapping's tables", () => {
       }
     }
     expect(fired.size, "the sweep must fire every prose-matched theme").toBe(12);
+  });
+
+  it("exposes the tables the functions read, so a consumer can pin them", () => {
+    expect(CROSSWALK_TABLES.themeToNist).toBe(THEME_TO_NIST);
+    expect(Object.keys(CROSSWALK_TABLES.themeToPackControls).sort()).toEqual(
+      [...CROSSWALK_THEMES].sort(),
+    );
+    expect(CROSSWALK_TABLES.crosswalk.map((rule) => rule.theme).sort()).toEqual(
+      [...CROSSWALK_THEMES].sort(),
+    );
+    for (const [ruleId, theme] of Object.entries(CROSSWALK_TABLES.themeLocked)) {
+      expect(mapConcernToControls({ rule_id: ruleId, evidence: "" }).themes, ruleId).toEqual([
+        theme,
+      ]);
+    }
   });
 });
 

@@ -1045,6 +1045,23 @@ const THEME_TO_PACK_CONTROLS: Record<string, string[]> = {
   "change-control": [],
 };
 
+/**
+ * Every reviewed table the functions here read, for a consumer that pins them.
+ * A program that attests compliance verdicts can hash these and fail closed when
+ * a dependency update changes a mapping it has not reviewed. Read-only by
+ * contract: they are the very objects the mapping reads.
+ */
+export const CROSSWALK_TABLES = {
+  crosswalk: CROSSWALK,
+  themeToPackControls: THEME_TO_PACK_CONTROLS,
+  // a locked rule bypasses the signal match entirely, so re-pointing one at
+  // another theme is as much a mapping change as editing the tables above.
+  themeLocked: Object.fromEntries(THEME_LOCKED) as Readonly<Record<string, string>>,
+  themeToNist: THEME_TO_NIST,
+  nistTitles: NIST_800_53_TITLES,
+  hubLayers: HUB_LAYERS,
+} as const;
+
 /** The maintained-pack control ids a concern's themes evidence (deduped, sorted).
  *  Empty when nothing maps. Pure. See {@link THEME_TO_PACK_CONTROLS}. */
 export function packControlsForThemes(themes: string[]): string[] {
