@@ -1,6 +1,6 @@
 # @arkwarden/crosswalk
 
-The shared vocabulary for mapping infrastructure checks to compliance frameworks: a registry of frameworks with their licence status, and the closed set of themes a policy rule may cite.
+The shared vocabulary for mapping infrastructure checks to compliance frameworks: a registry of frameworks with their licence status, the closed set of themes a policy rule may cite, and the reviewed mapping from a finding to the controls it evidences.
 
 ## Install
 
@@ -17,6 +17,7 @@ There is no root import. Import each module by its subpath, for example `@arkwar
 | Subpath | Provides |
 | --- | --- |
 | `@arkwarden/crosswalk/frameworks` | The framework registry: identifier, authority, jurisdiction, pinned revision, licence class and tier. |
+| `@arkwarden/crosswalk/mapping` | The mapping from a finding to its themes and control references, the pack control ids it evidences, and a Cyber Essentials score. |
 | `@arkwarden/crosswalk/themes` | The reviewed set of crosswalk themes and a type guard for it. |
 
 ## Usage
@@ -49,6 +50,19 @@ if (isCrosswalkTheme(input)) {
 }
 ```
 
+Label a finding with the control ids it evidences:
+
+```ts
+import { cyberEssentialsScore, packControlsForConcern } from "@arkwarden/crosswalk/mapping";
+
+const finding = {
+  rule_id: "trivy:AVD-AWS-0088",
+  evidence: "S3 bucket does not have server-side encryption enabled",
+};
+console.log(packControlsForConcern(finding)); // [..., "A2.1", "SC-28", ...]
+console.log(cyberEssentialsScore([{ ...finding, severity: "high", suppressed: false }])); // 88
+```
+
 ## API reference
 
 `frameworks`
@@ -60,6 +74,14 @@ if (isCrosswalkTheme(input)) {
 - `FrameworkRegistryEntry` has `id`, `name`, `authority`, `jurisdiction`, `revision`, `licence`, `tier` and `hubAnchored`.
 - `FrameworkLicence` is `"public-domain"`, `"open-government"`, `"cc-by-4.0"` or `"ids-only"`. `FrameworkTier` is `"starter"` or `"maintained"`.
 
+`mapping`
+
+- `mapConcernToControls({ rule_id, evidence, category? })` returns the themes a finding matches and every control reference (`ControlRef`: `framework`, `control`, `title`) they carry, or empty lists when nothing matches. A `style` finding maps to nothing.
+- `packControlsForConcern(finding)` and `packControlsForThemes(themes)` return the sorted, de-duplicated pack control ids, the values a finding carries in `compliance[]`.
+- `hubControlsForThemes(themes)` returns the NIST SP 800-53 references and every hub-anchored layer requirement that intersects them. `THEME_TO_NIST` is the table behind it.
+- `cyberEssentialsScore(findings)` is 100 minus a severity-weighted penalty for each open finding that maps to a Cyber Essentials control, never below 0.
+- `ENGINE_CROSSWALK_VERSION` and `CROSSWALK_REVIEWED` stamp the revision of the mapping tables.
+
 `themes`
 
 - `CROSSWALK_THEMES` is the sorted, read-only list of themes, including `encryption-at-rest`, `least-privilege`, `logging-audit` and `public-exposure`.
@@ -67,7 +89,7 @@ if (isCrosswalkTheme(input)) {
 
 ## Notes
 
-- The registry holds identity and provenance, not control mappings. It tells you which frameworks exist, which revision a mapping was written against and what you may lawfully reproduce.
+- The registry holds identity and provenance, not control mappings. It tells you which frameworks exist, which revision a mapping was written against and what you may lawfully reproduce. The mappings are in `mapping`, and are indicative, not an audit verdict.
 - For an `ids-only` framework, ship control identifiers and your own short titles, never the framework's text. `canEmbedControlText` encodes this.
 - `revision` is provenance meant for an auditor. Treat two different values for the same framework as a defect.
 - A rule cites a theme, and the control citations are derived from reviewed mappings. This stops a rule from claiming a mapping that was never assessed.
