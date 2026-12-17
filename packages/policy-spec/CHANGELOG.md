@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.2.8](https://github.com/arkwarden-io/arkwarden-packages/compare/policy-spec-v0.2.7...policy-spec-v0.2.8) (2026-12-17)
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @arkwarden/crosswalk bumped to 0.2.3
+
 ## [0.2.7](https://github.com/arkwarden-io/arkwarden-packages/compare/policy-spec-v0.2.6...policy-spec-v0.2.7) (2026-12-16)
 
 

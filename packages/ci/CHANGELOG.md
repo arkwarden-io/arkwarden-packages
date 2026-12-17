@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.3.7](https://github.com/arkwarden-io/arkwarden-packages/compare/ci-v0.3.6...ci-v0.3.7) (2026-12-17)
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @arkwarden/core bumped to 0.3.5
+    * @arkwarden/sandbox bumped to 0.3.7
+
 ## [0.3.6](https://github.com/arkwarden-io/arkwarden-packages/compare/ci-v0.3.5...ci-v0.3.6) (2026-12-16)
 
 
