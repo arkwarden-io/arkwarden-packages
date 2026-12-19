@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.5](https://github.com/arkwarden-io/arkwarden-packages/compare/models-v0.2.4...models-v0.2.5) (2026-12-19)
+
+
+### Features
+
+* **models:** resolve GPT Astra and GPT Sol to GPT-6.3 Astra and GPT-6.2 Sol on every route ([#84](https://github.com/arkwarden-io/arkwarden-packages/issues/84)) ([2d4647b](https://github.com/arkwarden-io/arkwarden-packages/commit/2d4647b86545bd9ed5026a2c39d6944a660c0cf728709c230284be8db011fbec))
+
 ## [0.2.4](https://github.com/arkwarden-io/arkwarden-packages/compare/models-v0.2.3...models-v0.2.4) (2026-12-13)
 
 
