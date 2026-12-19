@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.2.4](https://github.com/arkwarden-io/arkwarden-packages/compare/crosswalk-v0.2.3...crosswalk-v0.2.4) (2026-12-19)
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * devDependencies
+    * @arkwarden/report-contract bumped to 0.2.5
+
 ## [0.2.3](https://github.com/arkwarden-io/arkwarden-packages/compare/crosswalk-v0.2.2...crosswalk-v0.2.3) (2026-12-17)
 
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.5](https://github.com/arkwarden-io/arkwarden-packages/compare/report-contract-v0.2.4...report-contract-v0.2.5) (2026-12-19)
+
+
+### Features
+
+* **report-contract:** declare the Action version, harness, model source and provider, and runner on a run ([#82](https://github.com/arkwarden-io/arkwarden-packages/issues/82)) ([1f80d95](https://github.com/arkwarden-io/arkwarden-packages/commit/1f80d95fd3ac97361af263a6db7c78a379291c6741bd6b0660112f28aee5632b))
+
 ## [0.2.4](https://github.com/arkwarden-io/arkwarden-packages/compare/report-contract-v0.2.3...report-contract-v0.2.4) (2026-12-16)
 
 
