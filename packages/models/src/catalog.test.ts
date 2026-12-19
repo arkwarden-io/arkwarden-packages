@@ -90,7 +90,7 @@ describe("resolveModelSlug", () => {
 
   it("resolves openai alias", () => {
     const resolved = resolveModelSlug("openai/gpt-sol");
-    expect(resolved).toBe("openai/gpt-6-sol");
+    expect(resolved).toBe("openai/gpt-6.2-sol");
   });
 
   it("resolves a Vercel AI Gateway alias to the gateway's own nested id", () => {
@@ -99,7 +99,7 @@ describe("resolveModelSlug", () => {
   });
 
   it("follows the fallback chain, so a deprecated alias never yields a retired id", () => {
-    expect(resolveModelSlug("openai/gpt")).toBe("openai/gpt-6-sol");
+    expect(resolveModelSlug("openai/gpt")).toBe("openai/gpt-6.2-sol");
     expect(resolveModelSlug("opencode/claude-opus")).toBe("opencode/claude-sonnet-5-5");
   });
 
@@ -144,10 +144,10 @@ describe("resolveCliModel", () => {
   // the pre-5.6 tier slugs are what existing repos have STORED; they must keep
   // resolving, onto the renamed tier, on every route.
   it("folds the pre-5.6 gpt / gpt-mini / gpt-5.4 slugs forward onto Sol / Luna", () => {
-    expect(resolveCliModel("openai/gpt")).toBe("openai/gpt-6-sol");
+    expect(resolveCliModel("openai/gpt")).toBe("openai/gpt-6.2-sol");
     expect(resolveCliModel("openai/gpt-mini")).toBe("openai/gpt-6-luna");
-    expect(resolveCliModel("openai/gpt-5.4")).toBe("openai/gpt-6-sol");
-    expect(resolveCliModel("opencode/gpt")).toBe("opencode/gpt-6-sol");
+    expect(resolveCliModel("openai/gpt-5.4")).toBe("openai/gpt-6.2-sol");
+    expect(resolveCliModel("opencode/gpt")).toBe("opencode/gpt-6.2-sol");
     expect(resolveCliModel("openrouter/gpt-mini")).toBe("openrouter/openai/gpt-6-luna");
   });
 
@@ -398,9 +398,11 @@ describe("modelAliases registry", () => {
   it.each([
     ["claude-opus", "claude-opus-5-5"],
     ["claude-sonnet", "claude-sonnet-5-5"],
-    ["gpt-sol", "gpt-6-sol"],
+    ["gpt-astra", "gpt-6.3-astra"],
+    ["gpt-sol", "gpt-6.2-sol"],
     ["gpt-terra", "gpt-5.6-terra"],
     ["gpt-luna", "gpt-6-luna"],
+    ["gemini-pro", "gemini-4-carbon"],
   ])("%s resolves to %s on every route", (key, model) => {
     const routes = modelAliases.filter((a) => a.slug === `${a.provider}/${key}`);
     expect(routes.length).toBeGreaterThan(1);
