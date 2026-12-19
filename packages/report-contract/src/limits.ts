@@ -94,6 +94,11 @@ export const WIRE_LIMITS = Object.freeze({
   /** `run.engine`: the name and the version of the program that produced the report. */
   engine_name: 64,
   engine_version: 64,
+  /** providers listed in `run.providers`; the rest are dropped. */
+  run_providers: 50,
+  /** a provider's registry address, e.g. `registry.terraform.io/hashicorp/aws`. */
+  provider_source: 200,
+  provider_version: 64,
   /** `run.pr_number` is 1 to this. */
   pr_number_max: 1_000_000,
   /** a refactor run's third-party module source and version. */
@@ -176,6 +181,7 @@ export const WIRE_FIELD_LIMITS = Object.freeze({
     suppression_expires: "suppression_expires",
   },
   engine: { name: "engine_name", version: "engine_version" },
+  provider: { source: "provider_source", version: "provider_version" },
   refactor: { module_source: "module_source", module_version: "module_version" },
   review: { base_sha: "review_sha", head_sha: "review_sha", review_url: "review_url" },
   review_finding: { rule_id: "rule_id", file: "file", resource: "review_resource" },

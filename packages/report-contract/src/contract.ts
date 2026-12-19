@@ -53,6 +53,56 @@ export type RunEngine = {
 };
 
 /**
+ * One entry of the optional `run.providers` list: a Terraform or OpenTofu provider the run
+ * used and the version it resolved, read from the lock file. `source` is a lowercase registry
+ * address (`host/namespace/type`), `version` the exact version string.
+ */
+export type RunProvider = {
+  source: string;
+  version: string;
+};
+
+/**
+ * A registry address: lowercase `host/namespace/type`, the host optionally with a port. It is
+ * a shape check, not a lookup, so an address the registry does not carry still passes.
+ */
+export const PROVIDER_SOURCE_PATTERN =
+  /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::\d{1,5})?\/[a-z0-9][a-z0-9_-]*\/[a-z0-9][a-z0-9_-]*$/;
+
+/**
+ * Read `run.providers` from an untrusted value. The run dimensions are advisory, so a value
+ * the contract does not accept is DROPPED and never rejects the report: a non-array is
+ * `undefined`, an entry that is not an object or whose `source` or `version` is missing,
+ * not a string, over its cap or (for `source`) not a registry address is skipped, and any
+ * other key on an entry is not carried. The first `WIRE_LIMITS.run_providers` valid entries
+ * are kept. When none is valid the result is `undefined`, so the field is omitted rather than
+ * sent as an empty list. Pure.
+ */
+export function sanitizeRunProviders(value: unknown): RunProvider[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const kept: RunProvider[] = [];
+  for (const entry of value) {
+    if (kept.length >= WIRE_LIMITS.run_providers) break;
+    if (typeof entry !== "object" || entry === null) continue;
+    const { source, version } = entry as Record<string, unknown>;
+    if (
+      typeof source !== "string" ||
+      source.length > WIRE_LIMITS.provider_source ||
+      !PROVIDER_SOURCE_PATTERN.test(source)
+    )
+      continue;
+    if (
+      typeof version !== "string" ||
+      version.length === 0 ||
+      version.length > WIRE_LIMITS.provider_version
+    )
+      continue;
+    kept.push({ source, version });
+  }
+  return kept.length > 0 ? kept : undefined;
+}
+
+/**
  * The optional `run.review` block a pull-request review run reports: what the
  * PR introduced, resolved and left unchanged, measured base against head, and
  * what the review posted. It is PR-scoped, so a consumer must never fold it into
@@ -112,6 +162,7 @@ const WIRE_FIELDS = Object.freeze({
     "duration_ms",
     "engine_crosswalk_version",
     "engine",
+    "providers",
     "refactor",
     "review",
   ],
@@ -143,6 +194,9 @@ const WIRE_FIELDS = Object.freeze({
   // `{ name: "arkwarden-scan", version }`. A consumer must not read a missing
   // block as any particular producer.
   engine: ["name", "version"] as const satisfies readonly (keyof RunEngine)[],
+  // One provider the run used. `run.providers` is a list of these, capped at
+  // `WIRE_LIMITS.run_providers`; a consumer drops an entry it cannot read.
+  provider: ["source", "version"] as const satisfies readonly (keyof RunProvider)[],
   refactor: [
     "equivalence_verdict",
     "proposed_unproven",
