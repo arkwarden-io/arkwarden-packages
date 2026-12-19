@@ -56,7 +56,7 @@ console.log(capWire("abcdef", 4)); // abc…
 
 `enums`
 
-- `SEVERITIES`, `POSTURES`, `ASSESSABILITIES`, `CATEGORIES`, `RUN_MODES`, `RUN_STATUSES`, `REVIEW_GATE_VERDICTS`, `IMPORT_OUTCOMES`, `SUPPRESSION_SOURCES`, `EQUIVALENCE_VERDICTS`, `CONVENTION_VERDICTS` and `STANDARDS_BANDS` are read-only arrays of the allowed values.
+- `SEVERITIES`, `POSTURES`, `ASSESSABILITIES`, `CATEGORIES`, `RUN_MODES`, `RUN_STATUSES`, `REVIEW_GATE_VERDICTS`, `IMPORT_OUTCOMES`, `MODEL_SOURCES`, `RUNNER_KINDS`, `SUPPRESSION_SOURCES`, `EQUIVALENCE_VERDICTS`, `CONVENTION_VERDICTS` and `STANDARDS_BANDS` are read-only arrays of the allowed values.
 - The matching types `Severity`, `Posture`, `Assessability` and so on are derived from them.
 
 `limits`
@@ -80,6 +80,12 @@ console.log(capWire("abcdef", 4)); // abc…
 
 - `reportWireContract()` returns the contract as a plain object with `version`, `enums`, `fields`, `control_ids` and `limits`.
 - `ReviewBlock` and `ReviewFinding` describe the optional pull-request review section of a report.
+- A report's `run` may also carry these optional fields, all of which describe the run for analytics:
+  - `action_version`, `harness` and `model_provider` are text of at most 40 characters.
+  - `runner_os` is text of at most 20 characters.
+  - `model_source` is one of `managed`, `own_key` or `free_fallback`.
+  - `runner_kind` is one of `github-hosted` or `self-hosted`.
+  - A producer clips the text fields with `clipField("run", field, text)`, and sends no field it has no value for.
 
 ## Notes
 
