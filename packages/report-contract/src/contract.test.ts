@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  PROVIDER_SOURCE_PATTERN,
   type ReviewBlock,
   type ReviewFinding,
   type RunEngine,
+  type RunProvider,
   reportWireContract,
+  sanitizeRunProviders,
 } from "./contract.ts";
 import { CONTROL_IDS } from "./controls.ts";
 import {
@@ -35,7 +38,7 @@ describe("contract document", () => {
       limits: Record<string, unknown>;
     };
     expect(Object.keys(doc.enums)).toHaveLength(14);
-    expect(Object.keys(doc.fields)).toHaveLength(17);
+    expect(Object.keys(doc.fields)).toHaveLength(18);
     // +1 for the embedded $comment.
     expect(Object.keys(doc.limits)).toHaveLength(Object.keys(WIRE_LIMITS).length + 1);
   });
@@ -170,6 +173,23 @@ describe("contract document", () => {
       expect(clipped, field).toHaveLength(cap);
       expect(clipped.endsWith(TRUNCATION_MARKER), field).toBe(true);
     }
+  });
+
+  it("carries the providers list on a run, with the entry's exact keys and its caps", () => {
+    const { fields, limits } = reportWireContract() as {
+      fields: Record<string, string[]>;
+      limits: Record<string, number>;
+    };
+    expect(fields.run).toContain("providers");
+    const entry: Required<RunProvider> = {
+      source: "registry.terraform.io/hashicorp/aws",
+      version: "6.12.0",
+    };
+    expect([...(fields.provider ?? [])].sort()).toEqual(Object.keys(entry).sort());
+    expect(limits.run_providers).toBe(50);
+    expect(limits.provider_source).toBe(200);
+    expect(limits.provider_version).toBe(64);
+    expect(clipField("provider", "version", "v".repeat(65))).toHaveLength(64);
   });
 
   it("carries the review block as an optional run sub-block, with the type's exact keys", () => {
@@ -407,6 +427,7 @@ const NOT_TEXT: Record<string, string[]> = {
     "status",
     "duration_ms",
     "engine",
+    "providers",
     "refactor",
     "review",
   ],
@@ -422,6 +443,7 @@ const NOT_TEXT: Record<string, string[]> = {
     "import_outcome",
   ],
   engine: [],
+  provider: [],
   refactor: ["equivalence_verdict", "proposed_unproven", "moved_block_count", "uncovered_moves"],
   review: [
     "introduced",
@@ -523,5 +545,77 @@ describe("caps the Cloud holds tighter than the shared one", () => {
         expect(out.length, `${group}.${field}`).toBeLessThanOrEqual(max);
       }
     }
+  });
+});
+
+describe("sanitizeRunProviders drops what it cannot accept and never throws", () => {
+  const aws = { source: "registry.terraform.io/hashicorp/aws", version: "6.12.0" };
+  const azurerm = { source: "registry.terraform.io/hashicorp/azurerm", version: "5.15.0" };
+
+  it("keeps valid entries in order", () => {
+    expect(sanitizeRunProviders([aws, azurerm])).toEqual([aws, azurerm]);
+  });
+
+  it("omits the field when the value is not a list or nothing valid remains", () => {
+    for (const bad of [undefined, null, "aws", 3, {}, aws, [], [null], [1, "x"], [{}]])
+      expect(sanitizeRunProviders(bad), JSON.stringify(bad)).toBeUndefined();
+  });
+
+  it("drops an entry with a missing, mistyped, empty or over-long source or version", () => {
+    const bad = [
+      { source: aws.source },
+      { version: "1.0.0" },
+      { source: 5, version: "1.0.0" },
+      { source: aws.source, version: 6 },
+      { source: aws.source, version: "" },
+      { source: aws.source, version: "1".repeat(65) },
+      { source: `registry.terraform.io/hashicorp/${"a".repeat(200)}`, version: "1.0.0" },
+    ];
+    expect(sanitizeRunProviders([...bad, aws])).toEqual([aws]);
+  });
+
+  it("accepts the limits exactly", () => {
+    const version = "1".repeat(64);
+    expect(sanitizeRunProviders([{ source: aws.source, version }])).toEqual([
+      { source: aws.source, version },
+    ]);
+    const source = `registry.terraform.io/hashicorp/${"a".repeat(200 - 32)}`;
+    expect(source).toHaveLength(200);
+    expect(sanitizeRunProviders([{ source, version: "1" }])).toHaveLength(1);
+  });
+
+  it("requires a lowercase host/namespace/type address", () => {
+    for (const ok of [
+      "registry.terraform.io/hashicorp/aws",
+      "registry.opentofu.org/integrations/github",
+      "example.com:8443/acme/my_provider",
+    ])
+      expect(PROVIDER_SOURCE_PATTERN.test(ok), ok).toBe(true);
+    for (const bad of [
+      "hashicorp/aws",
+      "registry.terraform.io/HashiCorp/aws",
+      "registry.terraform.io/hashicorp/aws/extra",
+      "registry.terraform.io//aws",
+      "https://registry.terraform.io/hashicorp/aws",
+      " registry.terraform.io/hashicorp/aws",
+      "registry.terraform.io/hashicorp/aws\n",
+      "",
+    ])
+      expect(PROVIDER_SOURCE_PATTERN.test(bad), JSON.stringify(bad)).toBe(false);
+  });
+
+  it("carries only source and version", () => {
+    expect(sanitizeRunProviders([{ ...aws, token: "secret" }])).toEqual([aws]);
+  });
+
+  it("keeps the first 50 valid entries, counting only the valid ones", () => {
+    const many = Array.from({ length: 80 }, (_, i) => ({
+      source: `registry.terraform.io/acme/p${i}`,
+      version: "1.0.0",
+    }));
+    const out = sanitizeRunProviders([{ source: "nope", version: "1" }, ...many]);
+    expect(out).toHaveLength(50);
+    expect(out?.[0]).toEqual(many[0]);
+    expect(out?.[49]).toEqual(many[49]);
   });
 });
