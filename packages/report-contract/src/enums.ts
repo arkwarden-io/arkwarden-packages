@@ -118,6 +118,22 @@ export type Assessability = (typeof ASSESSABILITIES)[number];
 export const IMPORT_OUTCOMES = ["imported", "import_available", "not_applicable"] as const;
 export type ImportOutcome = (typeof IMPORT_OUTCOMES)[number];
 
+/**
+ * Where the AI model a run used came from, for analytics on who pays for it.
+ *
+ * - `managed`: the platform's own model access.
+ * - `own_key`: the customer's own provider key.
+ * - `free_fallback`: the free model a run falls back to when neither is available.
+ *
+ * Optional per run: a run that resolved no model sends none, which is NOT any of these.
+ */
+export const MODEL_SOURCES = ["managed", "own_key", "free_fallback"] as const;
+export type ModelSource = (typeof MODEL_SOURCES)[number];
+
+/** Whether the CI runner that produced a run was hosted by the CI provider or by the customer. */
+export const RUNNER_KINDS = ["github-hosted", "self-hosted"] as const;
+export type RunnerKind = (typeof RUNNER_KINDS)[number];
+
 /** Where a suppression came from — the repo's own source, a repo policy file, or
  *  an org-level policy applied at ingest. */
 export const SUPPRESSION_SOURCES = ["inline", "policy", "org"] as const;

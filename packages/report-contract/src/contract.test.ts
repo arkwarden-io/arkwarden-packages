@@ -10,9 +10,11 @@ import {
   ASSESSABILITIES,
   CONVENTION_VERDICTS,
   IMPORT_OUTCOMES,
+  MODEL_SOURCES,
   POSTURES,
   REVIEW_GATE_VERDICTS,
   RUN_MODES,
+  RUNNER_KINDS,
   SEVERITIES,
   STANDARDS_BANDS,
 } from "./enums.ts";
@@ -32,7 +34,7 @@ describe("contract document", () => {
       fields: Record<string, string[]>;
       limits: Record<string, unknown>;
     };
-    expect(Object.keys(doc.enums)).toHaveLength(12);
+    expect(Object.keys(doc.enums)).toHaveLength(14);
     expect(Object.keys(doc.fields)).toHaveLength(17);
     // +1 for the embedded $comment.
     expect(Object.keys(doc.limits)).toHaveLength(Object.keys(WIRE_LIMITS).length + 1);
@@ -128,6 +130,46 @@ describe("contract document", () => {
     expect(fields.run).toContain("engine");
     const block: Required<RunEngine> = { name: "arkwarden-scan", version: "0.1.9" };
     expect([...(fields.engine ?? [])].sort()).toEqual(Object.keys(block).sort());
+  });
+
+  it("carries the Action version, harness, model source and provider, and runner on a run", () => {
+    const { fields, enums, limits } = reportWireContract() as {
+      fields: Record<string, string[]>;
+      enums: Record<string, string[]>;
+      limits: Record<string, number>;
+    };
+    expect(fields.run).toEqual(
+      expect.arrayContaining([
+        "action_version",
+        "harness",
+        "model_source",
+        "model_provider",
+        "runner_kind",
+        "runner_os",
+      ]),
+    );
+    expect(enums.model_source).toEqual(["managed", "own_key", "free_fallback"]);
+    expect(enums.model_source).toEqual([...MODEL_SOURCES]);
+    expect(enums.runner_kind).toEqual(["github-hosted", "self-hosted"]);
+    expect(enums.runner_kind).toEqual([...RUNNER_KINDS]);
+    expect(limits.run_action_version).toBe(40);
+    expect(limits.run_harness).toBe(40);
+    expect(limits.run_model_provider).toBe(40);
+    expect(limits.run_runner_os).toBe(20);
+  });
+
+  it("caps each new run text field at its own limit and marks a clipped value", () => {
+    for (const [field, cap] of [
+      ["action_version", 40],
+      ["harness", 40],
+      ["model_provider", 40],
+      ["runner_os", 20],
+    ] as const) {
+      expect(clipField("run", field, "x".repeat(cap))).toBe("x".repeat(cap));
+      const clipped = clipField("run", field, "x".repeat(cap + 1));
+      expect(clipped, field).toHaveLength(cap);
+      expect(clipped.endsWith(TRUNCATION_MARKER), field).toBe(true);
+    }
   });
 
   it("carries the review block as an optional run sub-block, with the type's exact keys", () => {
@@ -356,7 +398,18 @@ const NOT_TEXT: Record<string, string[]> = {
     "standards_report",
     "run",
   ],
-  run: ["run_number", "mode", "pr_number", "status", "duration_ms", "engine", "refactor", "review"],
+  run: [
+    "run_number",
+    "mode",
+    "pr_number",
+    "model_source",
+    "runner_kind",
+    "status",
+    "duration_ms",
+    "engine",
+    "refactor",
+    "review",
+  ],
   finding: [
     "severity",
     "category",

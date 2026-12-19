@@ -81,6 +81,14 @@ export const WIRE_LIMITS = Object.freeze({
   run_trigger: 64,
   /** the AI model the run resolved. */
   run_model: 128,
+  /** `run.action_version`: the version of the Action that sent the report. */
+  run_action_version: 40,
+  /** `run.harness`: the agent harness that drove the run. */
+  run_harness: 40,
+  /** `run.model_provider`: who served the model (a provider name, never a key or an endpoint). */
+  run_model_provider: 40,
+  /** `run.runner_os`: the runner's operating system. */
+  run_runner_os: 20,
   /** the engine crosswalk revision stamped on the run. */
   crosswalk_version: 64,
   /** `run.engine`: the name and the version of the program that produced the report. */
@@ -146,6 +154,10 @@ export const WIRE_FIELD_LIMITS = Object.freeze({
     external_run_id: "run_external_id",
     trigger: "run_trigger",
     model: "run_model",
+    action_version: "run_action_version",
+    harness: "run_harness",
+    model_provider: "run_model_provider",
+    runner_os: "run_runner_os",
     engine_crosswalk_version: "crosswalk_version",
   },
   finding: {
