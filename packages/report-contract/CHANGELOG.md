@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.6](https://github.com/arkwarden-io/arkwarden-packages/compare/report-contract-v0.2.5...report-contract-v0.2.6) (2026-12-19)
+
+
+### Features
+
+* **report-contract:** declare the providers a run used ([#87](https://github.com/arkwarden-io/arkwarden-packages/issues/87)) ([034719c](https://github.com/arkwarden-io/arkwarden-packages/commit/034719c68bc76448343d7b01db91ab7306fbbc1187052ed3eb6806a51e087a8b))
+
 ## [0.2.5](https://github.com/arkwarden-io/arkwarden-packages/compare/report-contract-v0.2.4...report-contract-v0.2.5) (2026-12-19)
 
 
