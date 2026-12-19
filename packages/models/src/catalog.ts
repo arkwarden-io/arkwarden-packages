@@ -320,30 +320,21 @@ export const providers = {
         resolve: "opencode/claude-fable-5-2",
         subagentModel: "claude-sonnet",
       },
-      // TEMPORARY fallback (`fallbackReviewBy` marks it so) — clear it ONLY when
-      // opus completes a run through opencode, never when the endpoint merely
-      // answers. Re-checked 2026-11-19: Zen LISTS claude-opus-5-5 and the
-      // catalogue drift check is green, which is the same evidence that proved
-      // nothing in September, so the fallback stays until a run completes. Zen LISTS
-      // claude-opus-5 in /zen/v1/models (so the drift test passes) and the raw
-      // endpoint returns 200, but upstream measured `opencode run --model
-      // opencode/claude-opus-5` emitting nothing for 240s in CI as late as
-      // 2026-09-03: opencode retries above the AI SDK with no part.updated, so
-      // a run just produces nothing until it is killed. A raw-endpoint 200 is
-      // not runtime availability. The move to claude-opus-5-5 proves nothing
-      // either way: the fallback stays until a run completes on the new id.
+      // Opus through OpenCode Zen is PARKED (decided 2026-12-19): the alias redirects to
+      // Sonnet, and the redirect stays a dated one only so the user is WARNED that their Opus
+      // choice was overridden (a plain fallback would redirect silently). ArkWarden does not pay
+      // for Zen models; this route only serves customers who bring their own OPENCODE_API_KEY,
+      // and Opus through opencode was last measured hanging silently (no output for 240s,
+      // 2026-09-03). Nobody re-tests it until offering Zen-configured models becomes a product
+      // item of its own; then clear the fallback only when an opus run completes through
+      // opencode, never when the endpoint merely answers. The far review date keeps the daily
+      // catalogue check from nagging meanwhile.
       "claude-opus": {
         displayName: "Claude Opus",
         resolve: "opencode/claude-opus-5-5",
         subagentModel: "claude-sonnet",
         fallback: "opencode/claude-sonnet",
-        // Renewed 2026-12-19 with no new evidence: no opus run through opencode has been done.
-        // This route only serves runs with the customer's own OPENCODE_API_KEY; managed runs go
-        // through the ArkWarden proxy and the free fallback is opencode/big-pickle.
-        // the daily catalogue run (catalog.main.test.ts) fails after this date: run opus
-        // through opencode, then drop the fallback if it completes, or renew the date with
-        // the new evidence.
-        fallbackReviewBy: "2027-01-09",
+        fallbackReviewBy: "2027-06-30",
       },
       "claude-sonnet": {
         displayName: "Claude Sonnet",
