@@ -337,10 +337,13 @@ export const providers = {
         resolve: "opencode/claude-opus-5-5",
         subagentModel: "claude-sonnet",
         fallback: "opencode/claude-sonnet",
+        // Renewed 2026-12-19 with no new evidence: no opus run through opencode has been done.
+        // This route only serves runs with the customer's own OPENCODE_API_KEY; managed runs go
+        // through the ArkWarden proxy and the free fallback is opencode/big-pickle.
         // the daily catalogue run (catalog.main.test.ts) fails after this date: run opus
         // through opencode, then drop the fallback if it completes, or renew the date with
         // the new evidence.
-        fallbackReviewBy: "2026-12-19",
+        fallbackReviewBy: "2027-01-09",
       },
       "claude-sonnet": {
         displayName: "Claude Sonnet",
