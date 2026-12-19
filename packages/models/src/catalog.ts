@@ -158,7 +158,7 @@ export const providers = {
       // explicit Astra pick spends Astra money.
       "gpt-astra": {
         displayName: "GPT Astra",
-        resolve: "openai/gpt-6-astra",
+        resolve: "openai/gpt-6.3-astra",
         subagentModel: "gpt-sol",
       },
       // Sol/Terra/Luna are OpenAI's durable capability tiers, so they ARE the
@@ -167,13 +167,14 @@ export const providers = {
       // and are carried below as deprecated aliases.
       "gpt-sol": {
         displayName: "GPT Sol",
-        resolve: "openai/gpt-6-sol",
+        resolve: "openai/gpt-6.2-sol",
         preferred: true,
       },
       // gpt-5.6's balanced mid-tier, selectable on its own. It is NOT Sol's
       // subagent: GPT-6 Sol costs less per output token than 5.6 Terra, so Sol
-      // reviews with itself until a GPT-6 Terra ships. GPT-6 has no Terra tier
-      // on any route here yet, so this stays on 5.6.
+      // reviews with itself. GPT-6.1 Terra exists on the direct API, OpenRouter and
+      // Vercel but Zen does not serve it, and an alias must name one model on every
+      // route (catalog.test.ts), so this stays on 5.6 until Zen lists 6.1 Terra.
       "gpt-terra": {
         displayName: "GPT Terra",
         resolve: "openai/gpt-5.6-terra",
@@ -352,14 +353,14 @@ export const providers = {
       // GPT-6 flagship — see openai above. on Zen's served list.
       "gpt-astra": {
         displayName: "GPT Astra",
-        resolve: "opencode/gpt-6-astra",
+        resolve: "opencode/gpt-6.3-astra",
         subagentModel: "gpt-sol",
       },
       "gpt-sol": {
         displayName: "GPT Sol",
-        resolve: "opencode/gpt-6-sol",
+        resolve: "opencode/gpt-6.2-sol",
       },
-      // see openai/gpt-terra — no GPT-6 Terra tier yet, so this stays on 5.6.
+      // see openai/gpt-terra — stays on 5.6 until Zen serves GPT-6.1 Terra.
       "gpt-terra": {
         displayName: "GPT Terra",
         resolve: "opencode/gpt-5.6-terra",
@@ -527,7 +528,7 @@ export const providers = {
       // GPT-6 flagship — see openai above.
       "gpt-astra": {
         displayName: "GPT Astra",
-        resolve: "openrouter/openai/gpt-6-astra",
+        resolve: "openrouter/openai/gpt-6.3-astra",
         subagentModel: "gpt-sol",
       },
       // pinned to explicit versioned ids (not the `~openai/gpt-<tier>-latest`
@@ -536,9 +537,9 @@ export const providers = {
       // tiers from the direct and Zen routes.
       "gpt-sol": {
         displayName: "GPT Sol",
-        resolve: "openrouter/openai/gpt-6-sol",
+        resolve: "openrouter/openai/gpt-6.2-sol",
       },
-      // see openai/gpt-terra — no GPT-6 Terra tier yet, so this stays on 5.6.
+      // see openai/gpt-terra — stays on 5.6 until Zen serves GPT-6.1 Terra.
       "gpt-terra": {
         displayName: "GPT Terra",
         resolve: "openrouter/openai/gpt-5.6-terra",
@@ -646,14 +647,14 @@ export const providers = {
       },
       "gpt-astra": {
         displayName: "GPT Astra",
-        resolve: "vercel/openai/gpt-6-astra",
+        resolve: "vercel/openai/gpt-6.3-astra",
         subagentModel: "gpt-sol",
       },
       "gpt-sol": {
         displayName: "GPT Sol",
-        resolve: "vercel/openai/gpt-6-sol",
+        resolve: "vercel/openai/gpt-6.2-sol",
       },
-      // see openai/gpt-terra — no GPT-6 Terra tier yet, so this stays on 5.6.
+      // see openai/gpt-terra — stays on 5.6 until Zen serves GPT-6.1 Terra.
       "gpt-terra": {
         displayName: "GPT Terra",
         resolve: "vercel/openai/gpt-5.6-terra",
