@@ -175,6 +175,7 @@ const WIRE_FIELDS = Object.freeze({
     "category",
     "assessability",
     "evidence",
+    "description",
     "file",
     "line",
     "code_snippet",
