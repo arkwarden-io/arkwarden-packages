@@ -61,24 +61,12 @@ chosen ref. It is not an authorization boundary. These settings are:
 
 Check them after any change to the repository's or the environment's settings.
 
-## Breaking changes: one footer per commit
+## Changes that break a caller
 
-release-please keeps only the **last** `BREAKING CHANGE:` footer of a commit, and it
-copies that one into the changelog of every package the commit touched. A squash
-merge with six footers therefore documented one of them, under all eight packages.
-There is no config switch for this (`changelog-sections` only groups by type), so
-the rule is in how the commits are written:
-
-- Split a breaking change by package: one commit per package, scope = the package
-  name (`fix(sandbox)!: ...`), so the commit touches only that package's path.
-- Put exactly one `BREAKING CHANGE:` footer on it, naming the package and listing
-  every break for that package in that one footer (separate them with semicolons).
-- When a squash merge would still fold several packages into one commit, put the
-  per-package notes in a `BEGIN_COMMIT_OVERRIDE` / `END_COMMIT_OVERRIDE` block in
-  the merged PR's body, or correct the generated `CHANGELOG.md` files in the
-  release PR before merging it.
-- Read the release PR's changelogs before merging: each package's "BREAKING
-  CHANGES" list must name only that package's breaks, and all of them.
+No commit is marked as breaking: the title check refuses `!`, and a `BREAKING CHANGE:`
+footer would move the version of every package the commit touches. Say in the pull
+request, per package, what a caller must change, and carry it into the release and
+upgrade notes.
 
 ## The cross-repo contract tests
 
