@@ -96,6 +96,9 @@ export const WIRE_LIMITS = Object.freeze({
   engine_version: 64,
   /** providers listed in `run.providers`; the rest are dropped. */
   run_providers: 50,
+  /** sources listed in `run.incomplete_sources`, and the length of each name. */
+  run_incomplete_sources: 64,
+  run_incomplete_source: 64,
   /** a provider's registry address, e.g. `registry.terraform.io/hashicorp/aws`. */
   provider_source: 200,
   provider_version: 64,

@@ -163,6 +163,10 @@ const WIRE_FIELDS = Object.freeze({
     "engine_crosswalk_version",
     "engine",
     "providers",
+    // The sources whose findings the report may be missing: one that did not run, read only part of
+    // the repository, or had findings cut. `[]` says every source was read in full; absent says the
+    // program did not state it. A report without it must not be read as complete.
+    "incomplete_sources",
     "refactor",
     "review",
   ],
