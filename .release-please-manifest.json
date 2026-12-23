@@ -3,8 +3,8 @@
   "packages/ci": "0.3.7",
   "packages/core": "0.3.5",
   "packages/models": "0.2.5",
-  "packages/report-contract": "0.2.6",
+  "packages/report-contract": "0.2.7",
   "packages/sandbox": "0.3.7",
-  "packages/crosswalk": "0.2.5",
-  "packages/policy-spec": "0.2.10"
+  "packages/crosswalk": "0.2.6",
+  "packages/policy-spec": "0.2.11"
 }
