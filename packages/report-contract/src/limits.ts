@@ -34,6 +34,8 @@ export const WIRE_LIMITS = Object.freeze({
   compliance_per_finding: 64,
   rule_id: 256,
   evidence: 2000,
+  /** what the check looks for and why it matters, in the scanner's own words. `evidence` is what it saw. */
+  finding_description: 2000,
   file: 1024,
   code_snippet: 2000,
   remediation_hint: 2000,
@@ -173,6 +175,7 @@ export const WIRE_FIELD_LIMITS = Object.freeze({
     source: "finding_source",
     rule_id: "rule_id",
     evidence: "evidence",
+    description: "finding_description",
     file: "file",
     code_snippet: "code_snippet",
     remediation_hint: "remediation_hint",

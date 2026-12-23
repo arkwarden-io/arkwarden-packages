@@ -522,6 +522,12 @@ describe("caps the Cloud holds tighter than the shared one", () => {
     expect(WIRE_LIMITS.suppression_reason).toBe(500);
   });
 
+  it("gives a finding's description its own cap, above a proven fix's", () => {
+    const text = "d".repeat(2500);
+    expect(clipField("finding", "description", text)).toHaveLength(2000);
+    expect(clipField("proven_fix", "description", text)).toHaveLength(600);
+  });
+
   it("clips by group and field, so the same name gets the right one of its two caps", () => {
     const hint = "h".repeat(1500);
     expect(clipField("finding", "remediation_hint", hint)).toBe(hint);
