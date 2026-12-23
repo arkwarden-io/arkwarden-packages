@@ -182,9 +182,7 @@ function readCostLimit(raw: string | undefined): number | undefined {
 
 /** What a `max_run_cost_usd` input said: nothing, something unreadable, or a limit. */
 export type RunQuotaInput =
-  | { kind: "absent" }
-  | { kind: "invalid"; raw: string }
-  | { kind: "ok"; value: number };
+  { kind: "absent" } | { kind: "invalid"; raw: string } | { kind: "ok"; value: number };
 
 /**
  * Read the `max_run_cost_usd` input with the three outcomes kept apart. The deprecated
