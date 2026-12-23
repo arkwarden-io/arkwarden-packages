@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.7](https://github.com/arkwarden-io/arkwarden-packages/compare/report-contract-v0.2.6...report-contract-v0.2.7) (2026-12-23)
+
+
+### Features
+
+* **report-contract:** declare a finding's description ([#97](https://github.com/arkwarden-io/arkwarden-packages/issues/97)) ([83269e0](https://github.com/arkwarden-io/arkwarden-packages/commit/83269e06101cd73dc8f22c021dd5a8d076ec52482233dd63cce39da828ba7081))
+
 ## [0.2.6](https://github.com/arkwarden-io/arkwarden-packages/compare/report-contract-v0.2.5...report-contract-v0.2.6) (2026-12-19)
 
 
