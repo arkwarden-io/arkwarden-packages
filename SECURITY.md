@@ -51,7 +51,7 @@ pursue or support legal action against you, and we will work with you to underst
 quickly. Good faith means: only test against your own repositories and files, do not access, modify or
 retain data that is not yours, give us reasonable time to fix before public disclosure, and stop as soon
 as you have enough to write the report. If you are unsure whether something is in bounds, ask first at
-<security@arkwarden.io>. Asking is always in bounds.
+<contact@arkwarden.io>. Asking is always in bounds.
 
 This is not a bug-bounty programme; we pay no monetary rewards.
 
