@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.7](https://github.com/arkwarden-io/arkwarden-packages/compare/crosswalk-v0.2.6...crosswalk-v0.2.7) (2026-12-24)
+
+
+### Bug Fixes
+
+* **crosswalk:** name Cyber Essentials v3.3 (April 2026) as the mapped revision ([#100](https://github.com/arkwarden-io/arkwarden-packages/issues/100)) ([8359be1](https://github.com/arkwarden-io/arkwarden-packages/commit/8359be1ae1b1c0a91e856d9030602c8269047e769d2273a0aba88f6ba2e950c4))
+
 ## [0.2.6](https://github.com/arkwarden-io/arkwarden-packages/compare/crosswalk-v0.2.5...crosswalk-v0.2.6) (2026-12-23)
 
 
