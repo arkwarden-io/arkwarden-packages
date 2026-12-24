@@ -94,7 +94,7 @@ export const FRAMEWORKS: readonly FrameworkRegistryEntry[] = [
     name: "Cyber Essentials",
     authority: "NCSC",
     jurisdiction: "UK",
-    revision: "v3.1 (Montpellier)",
+    revision: "v3.3 (April 2026)",
     licence: "open-government",
     tier: "starter",
     hubAnchored: false,
