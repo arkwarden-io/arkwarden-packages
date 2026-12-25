@@ -192,6 +192,16 @@ describe("contract document", () => {
     expect(clipField("provider", "version", "v".repeat(65))).toHaveLength(64);
   });
 
+  it("lets a run name the sources its findings may be missing, with a bound on the list", () => {
+    const { fields, limits } = reportWireContract() as {
+      fields: Record<string, string[]>;
+      limits: Record<string, number>;
+    };
+    expect(fields.run).toContain("incomplete_sources");
+    expect(limits.run_incomplete_sources).toBe(64);
+    expect(limits.run_incomplete_source).toBe(64);
+  });
+
   it("carries the review block as an optional run sub-block, with the type's exact keys", () => {
     const { fields, enums } = reportWireContract() as {
       fields: Record<string, string[]>;
@@ -428,6 +438,7 @@ const NOT_TEXT: Record<string, string[]> = {
     "duration_ms",
     "engine",
     "providers",
+    "incomplete_sources",
     "refactor",
     "review",
   ],
