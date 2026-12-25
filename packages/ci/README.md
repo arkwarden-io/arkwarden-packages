@@ -69,8 +69,9 @@ await server.close();
 
 `diffCoverage`
 
-- `createDiffCoverageState({ diffPath, totalLines, toc, previous? })` starts tracking a diff file described by a table of contents.
-- `recordDiffReadFromToolUse({ state, toolName, input, cwd })` records a read of the diff file and returns whether it counted.
+- `createDiffCoverageState({ diffPath, totalLines, toc, content?, previous? })` starts tracking a diff file described by a table of contents.
+- `recordDiffReadFromToolResult({ state, toolName, input, output, cwd })` records the lines of the diff file that a successful read or shell call returned, and returns whether any counted. It needs `content`.
+- `recordDiffReadFromToolUse({ state, toolName, input, cwd })` records a read from its arguments, for a state without `content`. With `content` it records nothing.
 - `getDiffCoverageBreakdown({ state })` returns covered and unread ranges, in total and per file.
 - `renderDiffCoverageBreakdown({ diffPath, breakdown })` formats that breakdown as text.
 - `parseDiffTocEntries`, `countLines`, `countLinesInRanges` and `DEFAULT_READ_LIMIT` are the supporting helpers.

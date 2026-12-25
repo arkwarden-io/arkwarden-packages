@@ -4,6 +4,10 @@
   "description": "Shared utilities: injectable logger, secret redaction, env filtering, retry, timers, time parsing.",
   "license": "AGPL-3.0-only",
   "author": "Gabriel Ignat",
+  "homepage": "https://github.com/arkwarden-io/arkwarden-packages/tree/main/packages/core#readme",
+  "bugs": {
+    "url": "https://github.com/arkwarden-io/arkwarden-packages/issues"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/arkwarden-io/arkwarden-packages.git",

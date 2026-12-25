@@ -265,6 +265,21 @@ describe("release.yml", () => {
     expect(scripts(build)).toMatch(/pnpm install --frozen-lockfile --ignore-scripts/);
   });
 
+  it("publishes only what a second build, without id-token, reproduced", () => {
+    const rebuild = jobs.get("rebuild");
+    expect(rebuild).toBeDefined();
+    expect(rebuild ? holdsOidc(rebuild) : true).toBe(false);
+    expect(rebuild?.environment).toBeUndefined();
+    // a rebuild that ran something else would not be comparable
+    const built = (job: Job | undefined) =>
+      (job?.steps ?? []).filter((step) => !/^actions\/upload-artifact@/.test(step.uses ?? ""));
+    expect(built(rebuild)).toEqual(built(build));
+    // it must not be fed by the first build
+    expect([rebuild?.needs ?? []].flat()).not.toContain("build");
+    expect([publish?.needs ?? []].flat()).toContain("rebuild");
+    expect(scripts(publish)).toContain('"$EXPECTED_SUMS_SHA256" != "$REBUILT_SUMS_SHA256"');
+  });
+
   it("publishes only a tarball it was handed, with install scripts off", () => {
     expect(publish).toBeDefined();
     const needs = [publish?.needs ?? []].flat();
@@ -280,7 +295,7 @@ describe("release.yml", () => {
     const resolve = jobs.get("resolve");
     expect(resolve).toBeDefined();
     expect(resolve ? holdsOidc(resolve) : true).toBe(false);
-    for (const name of ["verify", "build", "publish"]) {
+    for (const name of ["verify", "build", "rebuild", "publish"]) {
       const job = jobs.get(name);
       expect([job?.needs ?? []].flat(), `${name} waits for resolve`).toContain("resolve");
       const checkouts = (job?.steps ?? []).filter((step) =>
@@ -299,6 +314,12 @@ describe("release.yml", () => {
     expect(text).toMatch(/merge-base --is-ancestor/);
     expect(text).toMatch(/refs\/tags\//);
     expect(text).toMatch(/"\$tagged" != "\$sha"/);
+  });
+
+  it("stops, rather than falling back to GITHUB_TOKEN, when the release token is empty", () => {
+    const text = scripts(jobs.get("release-please"));
+    expect(text).toMatch(/-z "\$RELEASE_PLEASE_TOKEN" \]; then[\s\S]*?exit 1/);
+    expect(JSON.stringify(jobs.get("release-please")?.steps)).not.toMatch(/secrets\.GITHUB_TOKEN/);
   });
 
   it("checks the tarball's file list against the released commit's manifest before publishing", () => {

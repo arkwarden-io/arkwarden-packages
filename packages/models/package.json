@@ -4,6 +4,10 @@
   "description": "Model catalog (providers, aliases, slug and env-var resolution) plus client-side cost/token quotas and usage accounting.",
   "license": "AGPL-3.0-only",
   "author": "Gabriel Ignat",
+  "homepage": "https://github.com/arkwarden-io/arkwarden-packages/tree/main/packages/models#readme",
+  "bugs": {
+    "url": "https://github.com/arkwarden-io/arkwarden-packages/issues"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/arkwarden-io/arkwarden-packages.git",

@@ -4,6 +4,10 @@
   "description": "The authored-policy rule spec shared by the Action and the Cloud: validate, evaluate against planned values, and self-test a rule so a vacuously-satisfied policy cannot be saved or emitted.",
   "license": "AGPL-3.0-only",
   "author": "Gabriel Ignat",
+  "homepage": "https://github.com/arkwarden-io/arkwarden-packages/tree/main/packages/policy-spec#readme",
+  "bugs": {
+    "url": "https://github.com/arkwarden-io/arkwarden-packages/issues"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/arkwarden-io/arkwarden-packages.git",

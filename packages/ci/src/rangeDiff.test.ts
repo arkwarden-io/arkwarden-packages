@@ -19,7 +19,7 @@ describe("computeIncrementalDiff", () => {
     expect(diff).toBeNull(); // identical patches: nothing incremental to report
     expect(exec).toHaveBeenCalledTimes(1);
     expect(exec).toHaveBeenCalledWith(
-      "sh",
+      expect.stringMatching(/^\/.*\/sh$/),
       expect.arrayContaining([sha("a"), "main", sha("b")]),
       expect.objectContaining({ log: false }),
     );
@@ -384,6 +384,32 @@ describe("computeIncrementalDiff against a real repository", () => {
       cwd: repo,
     });
     expect(diff).toContain("+changed 30");
+  });
+
+  it("runs no program that was planted on PATH", async () => {
+    const before = git("rev-parse", "HEAD");
+    writeFileSync(join(repo, "f.txt"), body(3));
+    git("commit", "-qam", "two");
+    const head = git("rev-parse", "HEAD");
+    const planted = join(repo, "bin");
+    mkdirSync(planted);
+    for (const name of ["sh", "git", "mktemp", "rm"])
+      writeFileSync(join(planted, name), `#!/bin/sh\necho ${name} >> '${marker}'\nexit 1\n`, {
+        mode: 0o755,
+      });
+    vi.stubEnv("PATH", `${planted}:${process.env.PATH ?? ""}`);
+    try {
+      const diff = await computeIncrementalDiff({
+        baseBranch: "main",
+        beforeSha: before,
+        headSha: head,
+        cwd: repo,
+      });
+      expect(existsSync(marker)).toBe(false);
+      expect(diff).toContain("+changed 30");
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("does not run a textconv driver the repository's own config names", async () => {

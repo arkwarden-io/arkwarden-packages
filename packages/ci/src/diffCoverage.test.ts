@@ -5,6 +5,7 @@ import {
   countLinesInRanges,
   createDiffCoverageState,
   DEFAULT_READ_LIMIT,
+  type DiffCoverageState,
   getDiffCoverageBreakdown,
   parseDiffTocEntries,
   recordDiffReadFromToolResult,
@@ -692,5 +693,51 @@ describe("shell reads credited from their output", () => {
     expect(run("Bash", { command: `cat ${diffPath}` })).toBe(true);
     expect(run("arkwarden__shell", { args: { cmd: `cat ${diffPath}` } })).toBe(true);
     expect(run("bash", { command: 5 })).toBe(false);
+  });
+});
+
+describe("coverage comes from what a read returned, not what it asked for", () => {
+  const content = [
+    "alpha line one",
+    "bravo line two",
+    "",
+    "charlie line three",
+    "delta line four",
+  ].join("\n");
+  const state = () =>
+    createDiffCoverageState({ diffPath: "/tmp/pr.diff", totalLines: 5, toc: "", content });
+  const call = { toolName: "Read", input: { file_path: "/tmp/pr.diff" }, cwd: "/tmp" };
+  const numbered = (...lines: number[]) =>
+    lines.map((n) => `${n}\t${content.split("\n")[n - 1]}`).join("\n");
+  const covered = (s: DiffCoverageState) => getDiffCoverageBreakdown({ state: s }).coveredRanges;
+
+  it("credits nothing for the call alone, or for one that failed", () => {
+    const s = state();
+    expect(recordDiffReadFromToolUse({ state: s, ...call })).toBe(false);
+    expect(
+      recordDiffReadFromToolResult({ state: s, ...call, output: "File content exceeds limit" }),
+    ).toBe(false);
+    expect(covered(s)).toEqual([]);
+  });
+
+  it("credits only the lines a cut-short read returned", () => {
+    const s = state();
+    recordDiffReadFromToolResult({ state: s, ...call, output: numbered(1, 2) });
+    // line 3 is blank: there is nothing in it left to read
+    expect(covered(s)).toEqual([{ startLine: 1, endLine: 3 }]);
+  });
+
+  it("credits a whole read, with a one-based offset and a short range", () => {
+    const s = state();
+    recordDiffReadFromToolResult({ state: s, ...call, output: numbered(1, 2, 3, 4, 5) });
+    expect(covered(s)).toEqual([{ startLine: 1, endLine: 5 }]);
+    const one = state();
+    recordDiffReadFromToolResult({
+      state: one,
+      ...call,
+      input: { file_path: "/tmp/pr.diff", offset: 4, limit: 1 },
+      output: "00004| charlie line three",
+    });
+    expect(covered(one)).toEqual([{ startLine: 4, endLine: 4 }]);
   });
 });

@@ -41,7 +41,7 @@ export type DiffCoverageState = {
   coveredRanges: DiffLineRange[];
   coveragePreflightRan: boolean;
   lastBreakdown?: string | undefined;
-  /** the diff file's lines; with them, shell reads are credited from their output */
+  /** the diff file's lines; with them, reads are credited from their output only */
   diffLines?: string[] | undefined;
   /** absolute paths of `cp` copies of the diff file, read like the diff file itself */
   aliasPaths?: string[] | undefined;
@@ -85,7 +85,7 @@ export function createDiffCoverageState(params: {
   diffPath: string;
   totalLines: number;
   toc: string;
-  /** the diff file's text; pass it to credit shell reads through `recordDiffReadFromToolResult` */
+  /** the diff file's text; pass it to credit reads from their output, through `recordDiffReadFromToolResult` */
   content?: string | undefined;
   previous?: DiffCoverageState | undefined;
 }): DiffCoverageState {
@@ -102,6 +102,12 @@ export function createDiffCoverageState(params: {
   };
 }
 
+/**
+ * Record a read call from its arguments, for a state that holds no diff content. Arguments say
+ * what was asked for, not what came back: a call that failed or was cut short would count too.
+ * With the content on the state this credits nothing, and `recordDiffReadFromToolResult`
+ * credits the read from what it returned.
+ */
 export function recordDiffReadFromToolUse(params: {
   state: DiffCoverageState | undefined;
   toolName: string;
@@ -109,7 +115,7 @@ export function recordDiffReadFromToolUse(params: {
   cwd: string;
 }): boolean {
   const state = params.state;
-  if (!state) return false;
+  if (!state || state.diffLines) return false;
   if (!isReadTool(params.toolName)) return false;
   const readTarget = extractReadTarget({ input: params.input });
   if (!readTarget) return false;
@@ -441,14 +447,14 @@ function readNumber(params: { value: unknown }): number | undefined {
   return undefined;
 }
 
-// -- shell reads, matched on what the call printed ------------------------------------------
+// -- reads matched on what the call returned ---------------------------------------------
 //
-// A shell read has no offset/limit to trust: the output is capped, filtered and reformatted
-// on the way back (`cat -n` gutters, `tr -s` or `sed -E` squeezing, `head`/`tail`), so the
-// call's own text is the only evidence of which lines the agent saw. A call counts when it
-// names the diff file (literally, through a glob that matches it, or through a `cp` copy of it)
-// and its output contains a run of lines that match consecutive lines of the diff once
-// whitespace and any line-number gutter are ignored.
+// A call's arguments are not evidence of what the agent saw: a read can fail or be cut short,
+// and a shell's output is capped, filtered and reformatted on the way back (`cat -n` gutters,
+// `tr -s` or `sed -E` squeezing, `head`/`tail`). A call counts when it names the diff file
+// (in a shell also through a glob that matches it, or through a `cp` copy of it) and its output
+// contains a run of lines that match consecutive lines of the diff once whitespace and any
+// line-number gutter are ignored.
 
 /** Fewest consecutive matching lines that count as a read, unless the output is shorter. */
 const MIN_MATCH_RUN = 3;
@@ -467,10 +473,10 @@ type DiffLineIndex = {
 const diffLineIndexes = new WeakMap<DiffCoverageState, DiffLineIndex>();
 
 /**
- * Record the lines of the diff file that a shell call printed, from the call's own output.
- * Returns true when it credited at least one line. Needs the diff content on the state (see
- * `createDiffCoverageState`); without it, nothing is credited. A `cp` of the diff file is
- * remembered so that a later read of the copy counts too.
+ * Record the lines of the diff file that a read or shell call returned, from the call's own
+ * output. Returns true when it credited at least one line. Needs the diff content on the state
+ * (see `createDiffCoverageState`); without it, nothing is credited. Do not pass the output of a
+ * failed call. A `cp` of the diff file is remembered so that a later read of the copy counts too.
  */
 export function recordDiffReadFromToolResult(params: {
   state: DiffCoverageState | undefined;
@@ -481,9 +487,65 @@ export function recordDiffReadFromToolResult(params: {
 }): boolean {
   const state = params.state;
   if (!state?.diffLines) return false;
-  if (!isShellTool(params.toolName)) return false;
+  const ranges = isReadTool(params.toolName)
+    ? readToolRanges({ ...params, state })
+    : isShellTool(params.toolName)
+      ? shellRanges({ ...params, state })
+      : [];
+  for (const range of ranges) {
+    state.coveredRanges = mergeRanges({ ranges: state.coveredRanges, nextRange: range });
+  }
+  return ranges.length > 0;
+}
+
+/** What a read tool returned, limited to the lines it asked for. */
+function readToolRanges(params: {
+  state: DiffCoverageState;
+  toolName: string;
+  input: unknown;
+  output: unknown;
+  cwd: string;
+}): DiffLineRange[] {
+  const { state, output } = params;
+  const target = extractReadTarget({ input: params.input });
+  if (!target || typeof output !== "string") return [];
+  const path = normalizePath({ path: target.path, cwd: params.cwd });
+  if (path !== normalize(state.diffPath) && !state.aliasPaths?.includes(path)) return [];
+  const asked = resolveReadRange({
+    totalLines: state.totalLines,
+    offset: target.offset,
+    limit: target.limit,
+    startLine: target.startLine,
+    endLine: target.endLine,
+    offsetBase: resolveOffsetBase({ toolName: params.toolName }),
+  });
+  if (!asked) return [];
+  // hosts disagree on whether `offset` counts from 0 or 1; the output settles which line it was
+  const window = { startLine: Math.max(1, asked.startLine - 1), endLine: asked.endLine };
+  const matched = matchOutputToDiff({
+    state,
+    output,
+    minRun: Math.min(MIN_MATCH_RUN, asked.endLine - asked.startLine + 1),
+  });
+  const isBlank = (line: number) => lineKey(state.diffLines?.[line - 1] ?? "") === "";
+  return intersectRangesWithRange({ ranges: matched, target: window }).map((range) => {
+    // blank lines carry nothing to match, so those next to a matched run were read with it
+    let { startLine, endLine } = range;
+    while (startLine > window.startLine && isBlank(startLine - 1)) startLine--;
+    while (endLine < window.endLine && isBlank(endLine + 1)) endLine++;
+    return { startLine, endLine };
+  });
+}
+
+function shellRanges(params: {
+  state: DiffCoverageState;
+  input: unknown;
+  output: unknown;
+  cwd: string;
+}): DiffLineRange[] {
+  const state = params.state;
   const command = extractShellCommand({ input: params.input });
-  if (!command) return false;
+  if (!command) return [];
 
   const diffPaths = [normalize(state.diffPath), ...(state.aliasPaths ?? [])];
   const stages = splitShellStages({ command });
@@ -492,14 +554,9 @@ export function recordDiffReadFromToolResult(params: {
   const named = stages.some((stage) =>
     stage.some((token) => namesDiffFile({ token, diffPaths, cwd: params.cwd })),
   );
-  if (!named || typeof params.output !== "string") return false;
+  if (!named || typeof params.output !== "string") return [];
 
-  const ranges = matchOutputToDiff({ state, output: params.output });
-  if (ranges.length === 0) return false;
-  for (const range of ranges) {
-    state.coveredRanges = mergeRanges({ ranges: state.coveredRanges, nextRange: range });
-  }
-  return true;
+  return matchOutputToDiff({ state, output: params.output });
 }
 
 function isShellTool(toolName: string): boolean {
@@ -607,7 +664,7 @@ function lineKey(line: string): string {
 
 /** `cat -n`, `grep -n` and read-tool line-number prefixes; diff lines never start with a digit. */
 function stripGutter(line: string): string {
-  return line.replace(/^\s*\d+[:\t→ ]/, "");
+  return line.replace(/^\s*\d+[:\t→| ]/, "");
 }
 
 function getDiffLineIndex(params: { state: DiffCoverageState }): DiffLineIndex {
@@ -633,16 +690,22 @@ function getDiffLineIndex(params: { state: DiffCoverageState }): DiffLineIndex {
  * Ranges of the diff whose lines appear, in order, in `output`. A run of identical text found
  * in several places counts at each of them: the agent has seen that text.
  */
-function matchOutputToDiff(params: { state: DiffCoverageState; output: string }): DiffLineRange[] {
+function matchOutputToDiff(params: {
+  state: DiffCoverageState;
+  output: string;
+  minRun?: number | undefined;
+}): DiffLineRange[] {
   const { entries, byKey } = getDiffLineIndex({ state: params.state });
   const out: { raw: string; stripped: string }[] = [];
   for (const line of params.output.split("\n")) {
     const raw = lineKey(line);
-    if (raw.length === 0) continue;
-    out.push({ raw, stripped: lineKey(stripGutter(line)) });
+    const stripped = lineKey(stripGutter(line));
+    // blank, or a blank line with its gutter: it must not break the run around it
+    if (raw.length === 0 || stripped.length === 0) continue;
+    out.push({ raw, stripped });
   }
   const ranges: DiffLineRange[] = [];
-  const minRun = Math.min(MIN_MATCH_RUN, out.length);
+  const minRun = Math.min(params.minRun ?? MIN_MATCH_RUN, out.length);
   let j = 0;
   while (j < out.length) {
     let longest = 0;
