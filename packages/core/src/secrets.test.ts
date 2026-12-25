@@ -49,6 +49,43 @@ describe("isSensitiveEnvName", () => {
     expect(isSensitiveEnvName("GITHUB_WORKSPACE")).toBe(false);
   });
 
+  it("flags well-known credential variables that no suffix covers", () => {
+    for (const name of [
+      "AWS_ACCESS_KEY_ID",
+      "R2_ACCESS_KEY_ID",
+      "GPG_PRIVATE_KEY_BASE64",
+      "GCP_SA_KEY_B64",
+      "GOOGLE_CREDENTIALS_JSON",
+      "GCP_SA_JSON",
+      "ORG_GRADLE_PROJECT_mavenCentralPassword",
+      "ORG_GRADLE_PROJECT_signingInMemoryKey",
+      "BUNDLE_GEMS__CONTRIBSYS__COM",
+      "BUNDLE_RUBYGEMS__PKG__GITHUB__COM",
+      "NuGetPackageSourceCredentials_internal",
+      "POETRY_PYPI_TOKEN_PYPI",
+      "SSHPASS",
+      "SQLCMDPASSWORD",
+      "KUBE_CONFIG",
+      "KUBE_CONFIG_DATA",
+      "KUBECONFIG_DATA",
+      "KUBE_CLIENT_KEY_DATA",
+      "VSS_NUGET_EXTERNAL_FEED_ENDPOINTS",
+      "ARTIFACTS_CREDENTIALPROVIDER_EXTERNAL_FEED_ENDPOINTS",
+      "YARN_NPM_AUTH_IDENT",
+    ]) {
+      expect(isSensitiveEnvName(name), name).toBe(true);
+    }
+    for (const name of [
+      "BUNDLE_PATH",
+      "ORG_GRADLE_PROJECT_version",
+      "ACCESS_KEY_ID_ROTATION_DAYS",
+      "GIT_ASKPASS",
+      "PACKAGE_JSON",
+    ]) {
+      expect(isSensitiveEnvName(name), name).toBe(false);
+    }
+  });
+
   it("flags secret-bearing prefixes the suffix patterns miss", () => {
     // ends in _URL, but with its _TOKEN sibling it mints OIDC tokens
     expect(isSensitiveEnvName("ACTIONS_ID_TOKEN_REQUEST_URL")).toBe(true);
