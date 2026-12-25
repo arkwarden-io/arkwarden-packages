@@ -96,8 +96,6 @@ try {
 
 - `redactSecrets(text)` masks registered secrets and known token shapes.
 - `registerSecret(value)` registers an exact secret value to mask for the life of the process. The registry keeps at most `MAX_REGISTERED_SECRETS` (1024) distinct literals (one per line of a multi-line value); a registration past that throws a `RangeError` and registers nothing, rather than silently dropping an older secret from masking.
-- `withSecrets(values, fn)` masks exact secret values only while `fn` runs (awaited), then withdraws them. Use it in a long-lived host that mints a credential per run or tenant, so the registry does not grow without bound.
-- `registerScopedSecret(value)` masks a value until the innermost open `withSecrets` scope ends, or for the life of the process when none is open. `sanitizeSecret` and `normalizeEnv` mask with it by default.
 - `registerTokenPrefix(prefix)` registers a literal token prefix, such as `acme_`, to mask by shape.
 
 `secrets`
