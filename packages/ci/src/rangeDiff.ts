@@ -6,6 +6,7 @@ import {
   GIT_PROGRAM_PINS,
   gitRepositoryRoot,
 } from "@arkwarden/sandbox/shell";
+import { requireTrustedBinary, TRUSTED_PATH } from "@arkwarden/sandbox/trustedBinary";
 import { verifiedGitPath } from "./gitAuth.ts";
 
 /**
@@ -48,24 +49,33 @@ type ComputeIncrementalDiffParams = {
   exec?: ShellExec | undefined;
   /**
    * The git executable. Defaults to the hash-checked one `resolveGit()` found (see
-   * `verifiedGitPath`), and to `git` from `PATH` only when that was never called.
+   * `verifiedGitPath`), and to the one in a root-owned directory when that was never called.
    */
   gitPath?: string | undefined;
   /** the repository to run in; defaults to the process's working directory. */
   cwd?: string | undefined;
 };
 
+/** Windows (development) has no root-owned directories to look in, so names go to `PATH` there. */
+const POSIX = process.platform !== "win32";
+
+function systemProgram(name: string): string {
+  return POSIX ? requireTrustedBinary(name) : name;
+}
+
 /**
- * The git to run: the caller's, else the verified one. `PATH` is the last resort and only when
- * `resolveGit()` never ran; a binary that no longer matches its hash is an error, not a reason
- * to fall back to whatever `PATH` offers.
+ * The git to run: the caller's, else the verified one, else the system's when `resolveGit()`
+ * never ran; a binary that no longer matches its hash is an error, not a reason to fall back.
+ * No program here is looked up on the caller's `PATH`, which can hold a directory the checkout
+ * or an agent can write.
  */
 function gitToRun(gitPath: string | undefined): string {
   if (gitPath) return gitPath;
   try {
     return verifiedGitPath();
   } catch (err) {
-    if (err instanceof Error && err.message.startsWith("git binary not initialized")) return "git";
+    if (err instanceof Error && err.message.startsWith("git binary not initialized"))
+      return systemProgram("git");
     throw err;
   }
 }
@@ -122,7 +132,7 @@ export async function computeIncrementalDiff(
   try {
     // $1=beforeSha, $2=baseBranch, $3=headSha
     const raw = await exec(
-      "sh",
+      systemProgram("sh"),
       [
         "-c",
         // $4 is the git to run; `g` is it with the pins. Only the merge-bases are read in the
@@ -153,6 +163,8 @@ export async function computeIncrementalDiff(
         env: {
           ...GIT_CONFIG_ISOLATION_ENV,
           ...SYNTHETIC_IDENTITY,
+          // what the script runs by name (mktemp, rm) comes from the same directories
+          ...(POSIX ? { PATH: TRUSTED_PATH } : {}),
           // the global config, where actions/checkout records safe.directory, is not
           // read; git accepts the setting from the environment's command-scope config.
           GIT_CONFIG_COUNT: "1",

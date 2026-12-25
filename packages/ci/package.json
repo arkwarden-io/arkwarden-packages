@@ -4,6 +4,10 @@
   "description": "CI primitives: incremental range-diff between PR versions, and diff read-coverage tracking.",
   "license": "AGPL-3.0-only",
   "author": "Gabriel Ignat",
+  "homepage": "https://github.com/arkwarden-io/arkwarden-packages/tree/main/packages/ci#readme",
+  "bugs": {
+    "url": "https://github.com/arkwarden-io/arkwarden-packages/issues"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/arkwarden-io/arkwarden-packages.git",

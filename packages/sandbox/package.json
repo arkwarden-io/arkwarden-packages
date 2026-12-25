@@ -4,6 +4,10 @@
   "description": "Process supervision and the sandbox around an untrusted command: bounded spawn with wall-clock and activity timeouts, process-group kill, signal teardown, a safe synchronous shell primitive, and a namespace runner with read-only seals and an egress allow-list proxy.",
   "license": "AGPL-3.0-only",
   "author": "Gabriel Ignat",
+  "homepage": "https://github.com/arkwarden-io/arkwarden-packages/tree/main/packages/sandbox#readme",
+  "bugs": {
+    "url": "https://github.com/arkwarden-io/arkwarden-packages/issues"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/arkwarden-io/arkwarden-packages.git",
