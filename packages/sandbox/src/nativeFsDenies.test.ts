@@ -325,6 +325,10 @@ describe("runnerHomeWriteDenyClaude", () => {
       "/home/runner/.gemrc",
       "/home/runner/.nuget/NuGet/NuGet.Config",
       "/home/runner/.config/NuGet/NuGet.Config",
+      "/home/runner/.gem/credentials",
+      "/home/runner/.config/gem/gemrc",
+      "/home/runner/.local/share/gem/credentials",
+      "/home/runner/.local/share/powershell/Modules/x/x.psm1",
     ];
     for (const path of trusted) {
       for (const tool of ["Edit", "Write", "MultiEdit", "NotebookEdit"]) {
@@ -415,6 +419,15 @@ describe("runnerHomeReadDenyClaude", () => {
       "/home/runner/.pgpass",
       "/home/runner/.gnupg/private-keys-v1.d/ABCDEF.key",
       "/home/runner/.tofu.d/credentials.tfrc.json",
+      "/home/runner/.pip/pip.conf",
+      "/home/runner/.wgetrc",
+      "/home/runner/.curlrc",
+      "/home/runner/.gemrc",
+      "/home/runner/.gem/credentials",
+      "/home/runner/.config/gem/gemrc",
+      "/home/runner/.local/share/gem/credentials",
+      "/home/runner/.nuget/NuGet/NuGet.Config",
+      "/home/runner/.config/NuGet/NuGet.Config",
     ]) {
       for (const tool of ["Read", "Grep", "Glob"]) {
         expect(claudeDenies(entries, tool, path), `${tool} ${path}`).toBe(true);

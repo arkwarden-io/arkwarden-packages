@@ -166,12 +166,25 @@ describe("homeSealCommands", () => {
       ".ssh",
       ".gnupg",
       ".terraform.d",
+      ".nuget/NuGet",
     ]) {
       expect(script).toContain(
         `[ ! -d '/home/runner/${dir}' ] || '${MOUNT}' -t tmpfs -o ro tmpfs '/home/runner/${dir}'`,
       );
     }
-    for (const file of [".netrc", ".npmrc", ".pypirc", ".git-credentials", ".terraformrc"]) {
+    for (const file of [
+      ".netrc",
+      ".npmrc",
+      ".pypirc",
+      ".git-credentials",
+      ".terraformrc",
+      ".pip/pip.conf",
+      ".wgetrc",
+      ".curlrc",
+      ".gemrc",
+      ".gem/credentials",
+      ".local/share/gem/credentials",
+    ]) {
       expect(script).toContain(
         `[ ! -f '/home/runner/${file}' ] || '${MOUNT}' --bind /dev/null '/home/runner/${file}'`,
       );
