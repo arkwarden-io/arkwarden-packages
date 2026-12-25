@@ -2,14 +2,11 @@ import { spawnSync } from "node:child_process";
 import {
   closeSync,
   existsSync,
-  lstatSync,
   mkdirSync,
   mkdtempSync,
-  readdirSync,
   readFileSync,
   readSync,
   realpathSync,
-  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -17,25 +14,8 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { afterAll, describe, expect, it, vi } from "vitest";
-import { openWithinCwd, resolveWithinCwd, writeFileWithinCwd } from "./pathSafety.ts";
-
-// Runs once, right after the real rename inside writeFileWithinCwd, so a test can swap a directory
-// for a link in exactly the window the error path has to survive.
-const afterRename = vi.hoisted(() => ({ hook: undefined as (() => void) | undefined }));
-
-vi.mock("node:fs", async (importOriginal) => {
-  const real = await importOriginal<typeof import("node:fs")>();
-  return {
-    ...real,
-    renameSync: (from: string, to: string) => {
-      real.renameSync(from, to);
-      const hook = afterRename.hook;
-      afterRename.hook = undefined;
-      hook?.();
-    },
-  };
-});
+import { afterAll, describe, expect, it } from "vitest";
+import { openWithinCwd, resolveWithinCwd } from "./pathSafety.ts";
 
 // `resolve("workspace-root")` yields an absolute path under the test cwd, so the
 // assertions are drive-correct on Windows and POSIX alike.
@@ -246,105 +226,6 @@ describe("resolveWithinCwd — returns the real path", () => {
     writeFileSync(resolved, "x");
     expect(existsSync(join(outside, "out.txt"))).toBe(false);
     expect(readFileSync(join(workspace, "real", "out.txt"), "utf8")).toBe("x");
-  });
-});
-
-describe("writeFileWithinCwd", () => {
-  function workspace(): string {
-    const root = mkdtempSync(join(tmpdir(), "iw-pathsafety-write-"));
-    dirs.push(root);
-    mkdirSync(join(root, "ws", "reports"), { recursive: true });
-    return join(root, "ws");
-  }
-
-  it("writes the file, returns its real path and leaves no temporary file behind", () => {
-    const ws = workspace();
-    const written = writeFileWithinCwd(ws, "reports/out.sarif", '{"a":1}');
-    expect(written).toBe(join(realpathSync.native(ws), "reports", "out.sarif"));
-    expect(readFileSync(written, "utf8")).toBe('{"a":1}');
-    expect(readdirSync(join(ws, "reports"))).toEqual(["out.sarif"]);
-  });
-
-  it("replaces an existing file whole", () => {
-    const ws = workspace();
-    writeFileSync(join(ws, "reports", "out.sarif"), "old contents that are longer");
-    writeFileWithinCwd(ws, "reports/out.sarif", Buffer.from("new"));
-    expect(readFileSync(join(ws, "reports", "out.sarif"), "utf8")).toBe("new");
-  });
-
-  it.skipIf(process.platform === "win32")("creates the file owner-only by default", () => {
-    const ws = workspace();
-    const written = writeFileWithinCwd(ws, "reports/secret.json", "{}");
-    const { mode } = process.getBuiltinModule("node:fs").statSync(written);
-    expect(mode & 0o077).toBe(0);
-  });
-
-  it("refuses a path that escapes, a missing directory and the workspace itself", () => {
-    const ws = workspace();
-    expect(() => writeFileWithinCwd(ws, "../out.sarif", "x")).toThrow(/escapes the workspace/);
-    expect(() => writeFileWithinCwd(ws, "missing/out.sarif", "x")).toThrow(/ENOENT/);
-    expect(() => writeFileWithinCwd(ws, ".", "x")).toThrow(/workspace itself/);
-  });
-
-  it("refuses to write through a symlinked directory that leaves the workspace", () => {
-    const ws = workspace();
-    const outside = join(ws, "..", "outside");
-    mkdirSync(outside);
-    if (!linkOrNull(outside, join(ws, "out"))) return; // no symlink privilege
-    expect(() => writeFileWithinCwd(ws, "out/x.txt", "x")).toThrow(/escapes the workspace/);
-    expect(readdirSync(outside)).toEqual([]);
-  });
-
-  it("refuses a final-component symlink to a file inside the workspace and leaves the target alone", () => {
-    const ws = workspace();
-    const victim = join(ws, "victim.txt");
-    writeFileSync(victim, "precious");
-    const link = join(ws, "reports", "out.sarif");
-    if (!fileLinkOrNull(victim, link)) return; // no symlink privilege
-    expect(() => writeFileWithinCwd(ws, "reports/out.sarif", "x")).toThrow(/is a symlink/);
-    expect(readFileSync(victim, "utf8")).toBe("precious");
-    expect(lstatSync(link).isSymbolicLink()).toBe(true);
-    expect(readdirSync(join(ws, "reports"))).toEqual(["out.sarif"]);
-  });
-
-  it("refuses a final-component symlink to a file outside the workspace and leaves the target alone", () => {
-    const ws = workspace();
-    const outside = join(ws, "..", "outside");
-    mkdirSync(outside);
-    const victim = join(outside, "victim.txt");
-    writeFileSync(victim, "precious");
-    const link = join(ws, "out.sarif");
-    if (!fileLinkOrNull(victim, link)) return; // no symlink privilege
-    expect(() => writeFileWithinCwd(ws, "out.sarif", "x")).toThrow(
-      /is a symlink|escapes the workspace/,
-    );
-    expect(readFileSync(victim, "utf8")).toBe("precious");
-    expect(readdirSync(outside)).toEqual(["victim.txt"]);
-  });
-
-  it("never deletes a file outside the workspace when a directory is swapped for a link after the rename", () => {
-    const ws = workspace();
-    const outside = join(ws, "..", "outside");
-    mkdirSync(outside);
-    const victim = join(outside, "x.txt");
-    writeFileSync(victim, "precious");
-    mkdirSync(join(ws, "sub"));
-    let linked = false;
-    afterRename.hook = () => {
-      renameSync(join(ws, "sub"), join(ws, "sub.moved"));
-      linked = linkOrNull(outside, join(ws, "sub")) !== null; // false: no symlink privilege
-    };
-    let failure = "";
-    try {
-      writeFileWithinCwd(ws, "sub/x.txt", "new");
-    } catch (err) {
-      failure = String(err);
-    } finally {
-      afterRename.hook = undefined;
-    }
-    if (linked) expect(failure).toMatch(/changed while it was in use.*left in place/);
-    // the cleanup used to unlink by path, which now resolved through the link
-    expect(readFileSync(victim, "utf8")).toBe("precious");
   });
 });
 

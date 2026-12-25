@@ -491,7 +491,6 @@ exports[`published export surface > @arkwarden/sandbox/pathSafety 1`] = `
 [
   "openWithinCwd",
   "resolveWithinCwd",
-  "writeFileWithinCwd",
 ]
 `;
 
