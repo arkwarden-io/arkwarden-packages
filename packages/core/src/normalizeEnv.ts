@@ -1,5 +1,5 @@
 import { log } from "./logger.ts";
-import { registerScopedSecret } from "./redact.ts";
+import { registerSecret } from "./redact.ts";
 import { isSensitiveEnvEntry, isSensitiveEnvName } from "./secrets.ts";
 
 /**
@@ -11,16 +11,10 @@ import { isSensitiveEnvEntry, isSensitiveEnvName } from "./secrets.ts";
  * default registers the value with this package's own sink-independent
  * redaction registry, and a GitHub Actions host passes a function that ALSO
  * calls `core.setSecret` (call both — they mask different sinks).
- *
- * The default is scope-aware (`registerScopedSecret`): inside a `withSecrets`
- * scope the value is masked until that scope ends, and outside one it is masked
- * for the life of the process, which is right for a one-shot run whose
- * `process.env` lives as long. A long-lived host that sanitises per-run values
- * wraps each run in `withSecrets` so none of them outlive it.
  */
 type MaskSecret = (value: string) => void;
 
-const defaultMask: MaskSecret = (value) => registerScopedSecret(value);
+const defaultMask: MaskSecret = (value) => registerSecret(value);
 
 /**
  * Trim surrounding whitespace from a sensitive value and register it for log

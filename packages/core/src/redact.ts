@@ -25,7 +25,6 @@
  * startup. The built-in list covers well-known provider shapes plus the `tmpx_` prefix.
  */
 
-import { AsyncLocalStorage } from "node:async_hooks";
 import { isSensitiveEnvName } from "./secrets.ts";
 
 const REDACTED = "***";
@@ -35,19 +34,14 @@ const REDACTED = "***";
  * registry, or the per-line scan over it, without bound. Past it `registerSecret` THROWS and
  * registers nothing: dropping the oldest instead would silently stop masking the values
  * registered first, which are the process-lifetime ones (a signing key, the run token). A
- * one-shot process registers a handful; a host that needs more should scope them with
- * `withSecrets`, which has no cap because its values leave when the scope ends.
+ * one-shot process, which every consumer is, registers a handful.
  */
 export const MAX_REGISTERED_SECRETS = 1024;
 
 // Literal secret values to scrub on sight — the sink-independent companion to
 // core.setSecret, seeded by mint/auth code that already registers with @actions/core.
 const registeredSecrets = new Set<string>();
-// the literals each open `withSecrets` scope holds, so `registerScopedSecret` can add to it
-const currentScope = new AsyncLocalStorage<string[]>();
-// values held only while a `withSecrets` scope is open, with how many scopes hold each
-const scopedSecrets = new Map<string, number>();
-// the same values, longest first, rebuilt lazily after a registration
+// the registered values, longest first, rebuilt lazily after a registration
 let orderedSecrets: string[] | null = null;
 
 /** The strings to scrub for one secret value: the value itself, and each line of a multi-line one. */
@@ -74,76 +68,24 @@ function literalsOf(value: string): string[] {
  * {@link MAX_REGISTERED_SECRETS} distinct literals are kept: a registration that would pass
  * it throws a `RangeError` and registers none of the value's literals (a multi-line value
  * adds one per line), so masking never fails without the caller hearing of it. A value
- * already registered adds nothing and never throws. A long-lived host that mints a
- * credential per run or per tenant should use `withSecrets` instead, so the registry does
- * not grow with every run and a later run does not consult an earlier one's secrets.
+ * already registered adds nothing and never throws.
  */
 export function registerSecret(value: string | undefined | null): void {
   if (typeof value !== "string") return;
   const fresh = new Set(literalsOf(value).filter((literal) => !registeredSecrets.has(literal)));
   if (registeredSecrets.size + fresh.size > MAX_REGISTERED_SECRETS) {
     throw new RangeError(
-      `registerSecret: more than ${MAX_REGISTERED_SECRETS} secret literals are registered, so this value could not be masked. Register per-run values with withSecrets instead.`,
+      `registerSecret: more than ${MAX_REGISTERED_SECRETS} secret literals are registered, so this value could not be masked.`,
     );
   }
   for (const literal of fresh) registeredSecrets.add(literal);
   orderedSecrets = null;
 }
 
-/** Hold `literals` in the scoped registry, one more time each. */
-function holdScoped(literals: readonly string[]): void {
-  for (const literal of literals) scopedSecrets.set(literal, (scopedSecrets.get(literal) ?? 0) + 1);
-  orderedSecrets = null;
-}
-
-/**
- * Register a secret for as long as the innermost open `withSecrets` scope lasts, or for the
- * life of the process (as `registerSecret`) when no scope is open. This is what a value
- * that is only known inside a scope (sanitised from a per-run env, minted mid-run) should
- * be masked with, so a long-lived host that wraps each run in `withSecrets` keeps none of
- * them afterwards.
- */
-export function registerScopedSecret(value: string | undefined | null): void {
-  const scope = currentScope.getStore();
-  if (!scope) {
-    registerSecret(value);
-    return;
-  }
-  if (typeof value !== "string") return;
-  const literals = literalsOf(value);
-  holdScoped(literals);
-  scope.push(...literals);
-}
-
-/**
- * Mask `values` for the duration of `fn` (awaited, if it returns a promise) and withdraw
- * them afterwards, even when `fn` throws. A value also registered with `registerSecret`,
- * or held by an overlapping scope, stays masked until that registration ends. Values that
- * code inside `fn` registers with `registerScopedSecret` are withdrawn with this scope.
- */
-export async function withSecrets<T>(
-  values: readonly (string | undefined | null)[],
-  fn: () => T | Promise<T>,
-): Promise<T> {
-  const held = values.flatMap((value) => (typeof value === "string" ? literalsOf(value) : []));
-  holdScoped(held);
-  try {
-    return await currentScope.run(held, fn);
-  } finally {
-    for (const literal of held) {
-      const left = (scopedSecrets.get(literal) ?? 1) - 1;
-      if (left > 0) scopedSecrets.set(literal, left);
-      else scopedSecrets.delete(literal);
-    }
-    orderedSecrets = null;
-  }
-}
-
 /** Test-only: clear the literal registry between cases. Does NOT clear token
  *  prefixes — those are installed once at startup, not per-operation. */
 export function _resetRegisteredSecrets(): void {
   registeredSecrets.clear();
-  scopedSecrets.clear();
   orderedSecrets = null;
 }
 
@@ -531,9 +473,7 @@ export function redactSecrets(text: string): string {
 
   // longest first: when one registered value is a prefix of another, replacing the short
   // one first would leave the long one's tail in the output (`***12345678XYZ`)
-  orderedSecrets ??= [...new Set([...registeredSecrets, ...scopedSecrets.keys()])].sort(
-    (a, b) => b.length - a.length,
-  );
+  orderedSecrets ??= [...registeredSecrets].sort((a, b) => b.length - a.length);
   for (const secret of orderedSecrets) {
     if (out.includes(secret)) out = out.split(secret).join(REDACTED);
   }

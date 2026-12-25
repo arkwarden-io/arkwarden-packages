@@ -1,16 +1,4 @@
-import { randomBytes } from "node:crypto";
-import {
-  closeSync,
-  constants,
-  fstatSync,
-  fsyncSync,
-  lstatSync,
-  openSync,
-  realpathSync,
-  renameSync,
-  unlinkSync,
-  writeSync,
-} from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, openSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { type RealpathOps, realpathDeepest as sharedRealpathDeepest } from "./pathMatch.ts";
 
@@ -78,9 +66,8 @@ function realpathDeepest(target: string): string | null {
  * between this check and the caller's open, and the open would follow the new link. The
  * real path names no link at the moment of the check, so a later swap must replace a real
  * directory rather than retarget a link the attacker already owns. That narrows the race
- * without closing it: open the result with {@link openWithinCwd}, or write it with
- * {@link writeFileWithinCwd}, which refuse a final-component symlink and re-check the
- * directory afterwards. Quote the caller's own `userPath` in messages, not this value.
+ * without closing it: open the result with {@link openWithinCwd}, which refuses a
+ * final-component symlink and re-checks the directory afterwards. Quote the caller's own `userPath` in messages, not this value.
  */
 export function resolveWithinCwd(cwd: string, userPath: string): string {
   const base = resolve(cwd);
@@ -111,10 +98,6 @@ export function resolveWithinCwd(cwd: string, userPath: string): string {
 
 /** `O_NOFOLLOW` where the platform has it; Windows does not, and `constants` lacks it there. */
 const O_NOFOLLOW: number = constants.O_NOFOLLOW ?? 0;
-
-function errorText(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
 
 /** `O_NONBLOCK` where the platform has it: opening a FIFO without it blocks the process for ever. */
 const O_NONBLOCK: number = constants.O_NONBLOCK ?? 0;
@@ -181,84 +164,5 @@ export function openWithinCwd(cwd: string, userPath: string): number {
   } catch (err) {
     closeSync(fd);
     throw err;
-  }
-}
-
-/**
- * Write `data` to a file inside `cwd`, replacing any existing file atomically, and return
- * the real path written. The path is confined by {@link resolveWithinCwd}, and a final
- * component that is a symlink, to a file inside the workspace or out of it, is refused
- * rather than followed or replaced. The bytes go to
- * a new temporary file in the verified real directory, created exclusively
- * (`O_CREAT | O_EXCL | O_NOFOLLOW`, mode 0600 unless `mode` says otherwise), flushed, and
- * renamed over the target. A link planted at the target after the check is replaced by the
- * rename instead of being written through, and an exclusive create never follows a planted
- * name; one that was already there is refused up front, because the real path has followed it
- * and the rename would otherwise overwrite the file it points at. The directory must
- * still resolve to the same real path before and after the rename; when a component was
- * swapped for a link in between, the call throws.
- *
- * Nothing is unlinked once a swap is seen. A path that names the file now resolves through the
- * link, so removing it by path would delete `<link target>/<name>`, a file outside the
- * workspace, which is worse than the race being reported. Node has no `unlinkat` on a
- * verified directory descriptor, so the file (or, before the rename, the temporary file) is left
- * where it was written and the error says so.
- *
- * The directory must already exist: creating it here would follow whatever links a
- * concurrent writer put in its way. Node has no `openat`, so the directory cannot be held
- * by descriptor; the re-check is what catches a swapped component.
- */
-export function writeFileWithinCwd(
-  cwd: string,
-  userPath: string,
-  data: string | Uint8Array,
-  options?: { mode?: number },
-): string {
-  const real = resolveWithinCwd(cwd, userPath);
-  if (real === resolveWithinCwd(cwd, ".")) {
-    throw new Error(`path '${userPath}' is the workspace itself, not a file.`);
-  }
-  assertNotSymlink(cwd, userPath);
-  const dir = dirname(real);
-  const temp = join(dir, `.${basename(real)}.${randomBytes(6).toString("hex")}.tmp`);
-  const fd = openSync(
-    temp,
-    constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | O_NOFOLLOW,
-    options?.mode ?? 0o600,
-  );
-  let renamed = false;
-  let swapped = false;
-  try {
-    try {
-      const bytes = typeof data === "string" ? Buffer.from(data, "utf8") : data;
-      let offset = 0;
-      while (offset < bytes.length) offset += writeSync(fd, bytes, offset);
-      fsyncSync(fd);
-    } finally {
-      closeSync(fd);
-    }
-    try {
-      assertDirectoryUnchanged(dir, userPath);
-    } catch (err) {
-      // the temporary file is not unlinked by path either: see above
-      swapped = true;
-      throw new Error(`${errorText(err)} The temporary file ${basename(temp)} was left in place.`);
-    }
-    renameSync(temp, real);
-    renamed = true;
-    try {
-      assertDirectoryUnchanged(dir, userPath);
-    } catch (err) {
-      throw new Error(`${errorText(err)} The file was written and left in place; check it.`);
-    }
-    return real;
-  } finally {
-    if (!renamed && !swapped) {
-      try {
-        unlinkSync(temp);
-      } catch {
-        // never created, or already gone
-      }
-    }
   }
 }

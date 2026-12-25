@@ -495,7 +495,7 @@ export function reenterCommand(cwd: string): string {
  * Directories and files under the runner's real home that hold credentials a step may have
  * left there: the CLIs' config (`gh`, gcloud and the rest live in `.config`), the cloud
  * credentials, the container and cluster configs, ssh and gpg keys, and the plain-text
- * credential files of git, npm, yarn, pip, cargo, Maven, Terraform and OpenTofu, Vault, Postgres
+ * credential files of git, npm, yarn, pip, gem, NuGet, wget, cargo, Maven, Terraform and OpenTofu, Vault, Postgres
  * and curl. It must stay a superset of `RUNNER_HOME_READ_TARGETS` in `nativeFsDenies.ts`, the
  * files the agent's native Read is denied (a test holds the two together). The host adds the ones
  * its own tools write (`HomeCredentialPaths`); it cannot take one of these away.
@@ -510,6 +510,8 @@ const HOME_HIDDEN_DIRS = [
   ".gnupg",
   ".terraform.d",
   ".tofu.d",
+  // NuGet's config, with its source passwords; the package cache beside it stays readable
+  ".nuget/NuGet",
 ] as const;
 const HOME_HIDDEN_FILES = [
   ".netrc",
@@ -526,6 +528,12 @@ const HOME_HIDDEN_FILES = [
   ".m2/settings-security.xml",
   ".bunfig.toml",
   ".pgpass",
+  ".pip/pip.conf",
+  ".wgetrc",
+  ".curlrc",
+  ".gemrc",
+  ".gem/credentials",
+  ".local/share/gem/credentials",
 ] as const;
 
 /**

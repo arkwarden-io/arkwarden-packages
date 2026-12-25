@@ -5,10 +5,8 @@ import {
   _resetRegisteredSecrets,
   MAX_REGISTERED_SECRETS,
   redactSecrets,
-  registerScopedSecret,
   registerSecret,
   registerTokenPrefix,
-  withSecrets,
 } from "./redact.ts";
 
 // The product's own token prefix is a PARAMETER of this package, not a constant
@@ -146,50 +144,6 @@ describe("redactSecrets — registered literals", () => {
   });
 });
 
-describe("withSecrets — scoped registration", () => {
-  it("masks the values inside the scope and stops once it ends", async () => {
-    const inside = await withSecrets(["tenant-a-credential-1"], () =>
-      redactSecrets("saw tenant-a-credential-1"),
-    );
-    expect(inside).toBe("saw ***");
-    expect(redactSecrets("saw tenant-a-credential-1")).toBe("saw tenant-a-credential-1");
-  });
-
-  it("withdraws the values when the scope throws or rejects", async () => {
-    await expect(
-      withSecrets(["tenant-b-credential-2"], () => {
-        throw new Error("boom");
-      }),
-    ).rejects.toThrow("boom");
-    await expect(
-      withSecrets(["tenant-b-credential-2"], async () => {
-        throw new Error("later");
-      }),
-    ).rejects.toThrow("later");
-    expect(redactSecrets("tenant-b-credential-2")).toBe("tenant-b-credential-2");
-  });
-
-  it("keeps a value masked while an overlapping scope or a permanent registration holds it", async () => {
-    await withSecrets(["shared-credential-3"], async () => {
-      await withSecrets(["shared-credential-3"], () => undefined);
-      expect(redactSecrets("shared-credential-3")).toBe("***");
-    });
-    expect(redactSecrets("shared-credential-3")).toBe("shared-credential-3");
-
-    registerSecret("kept-credential-4");
-    await withSecrets(["kept-credential-4"], () => undefined);
-    expect(redactSecrets("kept-credential-4")).toBe("***");
-  });
-
-  it("scrubs each line of a multi-line secret, and releases them together", async () => {
-    const pem = "-----BEGIN KEY-----\nabcdefghijklmnop\n-----END KEY-----";
-    await withSecrets([pem, undefined, null], () => {
-      expect(redactSecrets("line abcdefghijklmnop")).toBe("line ***");
-    });
-    expect(redactSecrets("line abcdefghijklmnop")).toBe("line abcdefghijklmnop");
-  });
-});
-
 describe("registerSecret — bounded registry that fails closed", () => {
   function fill(): void {
     registerSecret("first-permanent-credential");
@@ -198,7 +152,7 @@ describe("registerSecret — bounded registry that fails closed", () => {
 
   it("throws past MAX_REGISTERED_SECRETS and never drops the secrets registered first", () => {
     fill();
-    expect(() => registerSecret("one-too-many-credential")).toThrow(/withSecrets/);
+    expect(() => registerSecret("one-too-many-credential")).toThrow(/could not be masked/);
     expect(redactSecrets("first-permanent-credential")).toBe("***");
     expect(redactSecrets(`per-run-credential-${MAX_REGISTERED_SECRETS - 1}`)).toBe("***");
     // the refused value is not half-registered, and the message does not echo it
@@ -223,36 +177,6 @@ describe("registerSecret — bounded registry that fails closed", () => {
     expect(redactSecrets("line-one-credential")).toBe("line-one-credential");
     expect(redactSecrets("line-two-credential")).toBe("line-two-credential");
     expect(() => registerSecret("the-last-credential")).not.toThrow();
-  });
-});
-
-describe("registerScopedSecret", () => {
-  it("lasts only as long as the innermost open withSecrets scope", async () => {
-    await withSecrets([], async () => {
-      await new Promise((r) => setTimeout(r, 1));
-      registerScopedSecret("minted-in-scope-credential");
-      expect(redactSecrets("minted-in-scope-credential")).toBe("***");
-    });
-    expect(redactSecrets("minted-in-scope-credential")).toBe("minted-in-scope-credential");
-  });
-
-  it("does not leak between concurrent scopes, and is permanent outside any scope", async () => {
-    let release!: () => void;
-    const gate = new Promise<void>((r) => {
-      release = r;
-    });
-    const a = withSecrets([], async () => {
-      registerScopedSecret("tenant-a-scoped-credential");
-      await gate;
-    });
-    await withSecrets([], () => undefined);
-    expect(redactSecrets("tenant-a-scoped-credential")).toBe("***");
-    release();
-    await a;
-    expect(redactSecrets("tenant-a-scoped-credential")).toBe("tenant-a-scoped-credential");
-
-    registerScopedSecret("process-lifetime-credential");
-    expect(redactSecrets("process-lifetime-credential")).toBe("***");
   });
 });
 
