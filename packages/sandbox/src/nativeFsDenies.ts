@@ -331,6 +331,7 @@ export const RUNNER_HOME_READ_TARGETS = [
   ".cargo/credentials.toml",
   ".m2/settings.xml",
   ".m2/settings-security.xml",
+  ".gradle/gradle.properties",
   ".bunfig.toml",
   ".pgpass",
   ".gnupg/private-keys-v1.d/**",

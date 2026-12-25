@@ -425,6 +425,7 @@ describe("runnerHomeReadDenyClaude", () => {
       "/home/runner/.cargo/credentials.toml",
       "/home/runner/.cargo/credentials",
       "/home/runner/.m2/settings.xml",
+      "/home/runner/.gradle/gradle.properties",
       "/home/runner/.pgpass",
       "/home/runner/.gnupg/private-keys-v1.d/ABCDEF.key",
       "/home/runner/.tofu.d/credentials.tfrc.json",

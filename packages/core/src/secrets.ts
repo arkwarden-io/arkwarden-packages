@@ -61,6 +61,13 @@ const SENSITIVE_PATTERNS = [
   // Compound words with no `_` before the secret word: Azure DevOps' job token
   // `SYSTEM_ACCESSTOKEN`, `*_AUTHTOKEN`, `*_APITOKEN`.
   /(?:ACCESS|AUTH|API)TOKEN$/i,
+  // the key id of an access key pair (`AWS_ACCESS_KEY_ID` and its S3-compatible cousins)
+  /_ACCESS_KEY_ID$/i,
+  // a secret or key file passed as its content: base64, or a service account's JSON
+  /_(?:KEY|SECRET|TOKEN|PASSWORD|CREDENTIALS)_(?:BASE64|B64)$/i,
+  /_(?:SERVICE_ACCOUNT|SA|CREDENTIALS|CREDS)_JSON$/i,
+  // Gradle reads these as project properties, which are camel case (`mavenCentralPassword`)
+  /^ORG_GRADLE_PROJECT_.*(?:PASSWORD|TOKEN|SECRET|KEY)$/i,
 ];
 
 // secret-bearing names the suffix patterns miss, because the credential sits in
@@ -76,6 +83,11 @@ const SENSITIVE_ENV_PREFIXES = [
   "TF_TOKEN_",
   "GIT_CONFIG_VALUE_",
   "AWS_BEARER_TOKEN_",
+  // per-registry credential families: the registry's name comes last
+  "BUNDLE_GEMS__",
+  "BUNDLE_RUBYGEMS__",
+  "NUGETPACKAGESOURCECREDENTIALS_",
+  "POETRY_PYPI_TOKEN_",
 ];
 
 // Bare, un-suffixed names that ARE the credential. The suffix patterns above all
@@ -98,6 +110,17 @@ const SENSITIVE_ENV_NAMES = new Set([
   "TOKENS",
   "APIKEY",
   "CREDENTIALS",
+  "SSHPASS",
+  "SQLCMDPASSWORD",
+  // a kubeconfig or its client key as content (`KUBECONFIG`, a path, is below)
+  "KUBE_CONFIG",
+  "KUBE_CONFIG_DATA",
+  "KUBECONFIG_DATA",
+  "KUBE_CLIENT_KEY_DATA",
+  // JSON holding the feed tokens of the NuGet credential providers
+  "VSS_NUGET_EXTERNAL_FEED_ENDPOINTS",
+  "ARTIFACTS_CREDENTIALPROVIDER_EXTERNAL_FEED_ENDPOINTS",
+  "YARN_NPM_AUTH_IDENT",
   // not secrets themselves, but each one is the way to a credential: the ssh agent socket
   // signs as the user, and the other two name files that hold logins.
   "SSH_AUTH_SOCK",
