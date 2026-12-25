@@ -316,6 +316,15 @@ describe("runnerHomeWriteDenyClaude", () => {
       "/home/runner/.config/containers/auth.json",
       "/home/runner/.bunfig.toml",
       "/home/runner/.bun/install/global/package.json",
+      "/home/runner/.zlogin",
+      "/home/runner/.zlogout",
+      "/home/runner/.config/fish/config.fish",
+      "/home/runner/.config/powershell/Microsoft.PowerShell_profile.ps1",
+      "/home/runner/.pip/pip.conf",
+      "/home/runner/.wgetrc",
+      "/home/runner/.gemrc",
+      "/home/runner/.nuget/NuGet/NuGet.Config",
+      "/home/runner/.config/NuGet/NuGet.Config",
     ];
     for (const path of trusted) {
       for (const tool of ["Edit", "Write", "MultiEdit", "NotebookEdit"]) {
