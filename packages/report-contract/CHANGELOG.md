@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.8](https://github.com/arkwarden-io/arkwarden-packages/compare/report-contract-v0.2.7...report-contract-v0.2.8) (2026-12-25)
+
+
+### Features
+
+* **report-contract:** let a run name the sources whose findings its report may be missing ([#92](https://github.com/arkwarden-io/arkwarden-packages/issues/92)) ([fb0b9ee](https://github.com/arkwarden-io/arkwarden-packages/commit/fb0b9ee4bee766b02bd61ab2afe3dcf77ab99953882b8e1b8267d628cd64bbf0))
+
 ## [0.2.7](https://github.com/arkwarden-io/arkwarden-packages/compare/report-contract-v0.2.6...report-contract-v0.2.7) (2026-12-23)
 
 
