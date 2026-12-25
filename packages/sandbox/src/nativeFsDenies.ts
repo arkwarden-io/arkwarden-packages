@@ -229,16 +229,17 @@ const RUNNER_HOME_WRITE_TARGETS = [
   ".gemrc",
   ".nuget/**",
   ".config/NuGet/**",
-  ".gem/credentials",
+  // language tool homes hold code a later step runs, not only credentials: deny them whole
+  ".gem/**",
   ".config/gem/**",
   ".local/share/gem/**",
   ".local/share/powershell/**",
   ".yarnrc.yml",
-  ".m2/settings.xml",
+  ".m2/**",
   ".config/gh/**",
   ".config/pip/**",
   ".kube/**",
-  ".gradle/init.d/**",
+  ".gradle/**",
   ".cargo/**",
   // other shell login/logout scripts, and a user bin dir that is on a default PATH
   ".zprofile",
@@ -253,6 +254,14 @@ const RUNNER_HOME_WRITE_TARGETS = [
   ".config/containers/**",
   ".bunfig.toml",
   ".bun/**",
+  ".npm/**",
+  ".yarn/**",
+  ".local/share/pnpm/**",
+  // python user site-packages, where a .pth file runs on every interpreter start
+  ".local/lib/**",
+  // not `go/**`: a self-hosted checkout can sit under the GOPATH source tree
+  "go/bin/**",
+  "go/pkg/**",
 ] as const;
 
 /** Claude `permissions.deny` (every write tool) keeping native file writes out of the
