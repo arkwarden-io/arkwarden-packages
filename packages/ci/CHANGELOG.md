@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.3.8](https://github.com/arkwarden-io/arkwarden-packages/compare/ci-v0.3.7...ci-v0.3.8) (2026-12-26)
+
+
+### Bug Fixes
+
+* **ci:** count only lines a read returned, run only system programs, and publish only what two builds agree on ([#103](https://github.com/arkwarden-io/arkwarden-packages/issues/103)) ([ac10d43](https://github.com/arkwarden-io/arkwarden-packages/commit/ac10d4303d7b202eefa50069af42e3ee3db78d5fc666a425093f0fc0aceea60e))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @arkwarden/core bumped to 0.3.6
+    * @arkwarden/sandbox bumped to 0.3.8
+
 ## [0.3.7](https://github.com/arkwarden-io/arkwarden-packages/compare/ci-v0.3.6...ci-v0.3.7) (2026-12-17)
 
 

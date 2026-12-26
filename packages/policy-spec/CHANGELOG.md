@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.2.14](https://github.com/arkwarden-io/arkwarden-packages/compare/policy-spec-v0.2.13...policy-spec-v0.2.14) (2026-12-26)
+
+
+### Bug Fixes
+
+* **ci:** count only lines a read returned, run only system programs, and publish only what two builds agree on ([#103](https://github.com/arkwarden-io/arkwarden-packages/issues/103)) ([ac10d43](https://github.com/arkwarden-io/arkwarden-packages/commit/ac10d4303d7b202eefa50069af42e3ee3db78d5fc666a425093f0fc0aceea60e))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @arkwarden/crosswalk bumped to 0.2.9
+    * @arkwarden/report-contract bumped to 0.2.9
+
 ## [0.2.13](https://github.com/arkwarden-io/arkwarden-packages/compare/policy-spec-v0.2.12...policy-spec-v0.2.13) (2026-12-25)
 
 
