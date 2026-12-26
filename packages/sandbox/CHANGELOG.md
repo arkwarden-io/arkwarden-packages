@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.3.8](https://github.com/arkwarden-io/arkwarden-packages/compare/sandbox-v0.3.7...sandbox-v0.3.8) (2026-12-26)
+
+
+### Bug Fixes
+
+* **ci:** count only lines a read returned, run only system programs, and publish only what two builds agree on ([#103](https://github.com/arkwarden-io/arkwarden-packages/issues/103)) ([ac10d43](https://github.com/arkwarden-io/arkwarden-packages/commit/ac10d4303d7b202eefa50069af42e3ee3db78d5fc666a425093f0fc0aceea60e))
+* hide the Gradle user properties file and more credential variables from the agent ([#106](https://github.com/arkwarden-io/arkwarden-packages/issues/106)) ([d535b93](https://github.com/arkwarden-io/arkwarden-packages/commit/d535b93e2a3396344cb84867b02b6af995fc6dd1a2a6263c5452493c53f5847d))
+* **sandbox:** protect language tool homes and package manager credentials under the runner home ([#105](https://github.com/arkwarden-io/arkwarden-packages/issues/105)) ([7524164](https://github.com/arkwarden-io/arkwarden-packages/commit/75241640ce38671b629c68492ebd6b0e74bd4a18328fccaa5d1971d7b6e6977f))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @arkwarden/core bumped to 0.3.6
+
 ## [0.3.7](https://github.com/arkwarden-io/arkwarden-packages/compare/sandbox-v0.3.6...sandbox-v0.3.7) (2026-12-17)
 
 

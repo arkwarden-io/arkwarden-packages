@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.9](https://github.com/arkwarden-io/arkwarden-packages/compare/report-contract-v0.2.8...report-contract-v0.2.9) (2026-12-26)
+
+
+### Bug Fixes
+
+* **ci:** count only lines a read returned, run only system programs, and publish only what two builds agree on ([#103](https://github.com/arkwarden-io/arkwarden-packages/issues/103)) ([ac10d43](https://github.com/arkwarden-io/arkwarden-packages/commit/ac10d4303d7b202eefa50069af42e3ee3db78d5fc666a425093f0fc0aceea60e))
+
 ## [0.2.8](https://github.com/arkwarden-io/arkwarden-packages/compare/report-contract-v0.2.7...report-contract-v0.2.8) (2026-12-25)
 
 
