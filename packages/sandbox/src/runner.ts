@@ -606,7 +606,7 @@ function hostDaemonSocketCleanup(mount: string): string {
 //      sandbox: the host's temp-dir variable need not be on the environment
 //      allow-list, so in restricted mode it would expand to empty and the mount
 //      would silently no-op in the one tier it exists to protect.
-//      `$RUNNER_TEMP` above is safe only because `RUNNER_` is an allowed prefix.
+//      `$RUNNER_TEMP` above is safe only because `RUNNER_TEMP` is on the allowlist.
 function buildFsMounts(repoDir: string, bins: { mount: string }): string {
   // shell-escape via single-quote wrap. repoDir paths in practice are GHA
   // workspace paths (no quotes), but the escape keeps us correct against
