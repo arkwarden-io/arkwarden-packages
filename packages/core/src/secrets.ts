@@ -240,8 +240,25 @@ export function isCredentialPointerName(key: string): boolean {
 
 // --- subprocess env filtering ---
 
-// prefixes whose vars are safe to pass through (runner metadata, toolchain).
-const SAFE_ENV_PREFIXES = ["RUNNER_", "JAVA_HOME_", "GOROOT_"];
+// prefixes whose vars are safe to pass through (toolchain).
+const SAFE_ENV_PREFIXES = ["JAVA_HOME_", "GOROOT_"];
+
+// the variables the GitHub Actions runner and its hosted images set themselves. An EXACT list,
+// not a `RUNNER_` prefix: a workflow can name its own variable `RUNNER_DEPLOY`, and nothing says
+// what it holds. The sandbox launcher needs RUNNER_TEMP to hide the runner's command files.
+const SAFE_RUNNER_ENV_NAMES = new Set([
+  "RUNNER_ARCH",
+  "RUNNER_DEBUG",
+  "RUNNER_ENVIRONMENT",
+  "RUNNER_NAME",
+  "RUNNER_OS",
+  "RUNNER_PERFLOG",
+  "RUNNER_TEMP",
+  "RUNNER_TOOL_CACHE",
+  "RUNNER_TRACKING_ID",
+  "RUNNER_USER",
+  "RUNNER_WORKSPACE",
+]);
 
 // GITHUB_* is an EXACT allowlist rather than a prefix: the set of context vars
 // the runner injects is well-known and closed, so listing them explicitly fails
@@ -437,6 +454,7 @@ const RUNNER_COMMAND_FILES = new Set([
 function isSafeEnvVar(key: string): boolean {
   if (SAFE_ENV_NAMES.has(key)) return true;
   if (SAFE_GITHUB_ENV_NAMES.has(key)) return true;
+  if (SAFE_RUNNER_ENV_NAMES.has(key)) return true;
   if (SAFE_AZURE_DEVOPS_ENV_NAMES.has(key)) return true;
   if (SAFE_GITLAB_ENV_NAMES.has(key)) return true;
   return SAFE_ENV_PREFIXES.some((p) => key.startsWith(p));

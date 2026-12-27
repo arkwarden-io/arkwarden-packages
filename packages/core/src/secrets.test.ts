@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   filterEnv,
   hasCredentialInValue,
@@ -36,6 +36,7 @@ const INJECTED = [
 ];
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   for (const k of INJECTED) delete process.env[k];
   // reset any user allowlist set during a test
   setEnvAllowlist("");
@@ -175,10 +176,24 @@ describe("filterEnv GITHUB_* exact allowlist (fail-closed)", () => {
     expect(filterEnv().ANTHROPIC_API_KEY).toBe("sk-ant-xxx");
   });
 
-  it("passes through safe prefixes (RUNNER_*, JAVA_HOME_*)", () => {
-    process.env.RUNNER_TEMP = "/tmp/runner";
+  it("passes through the safe toolchain prefixes", () => {
+    vi.stubEnv("JAVA_HOME_21_X64", "/opt/java");
+    vi.stubEnv("GOROOT_1_27_X64", "/opt/go");
     const env = filterEnv();
-    expect(env.RUNNER_TEMP).toBe("/tmp/runner");
+    expect(env.JAVA_HOME_21_X64).toBe("/opt/java");
+    expect(env.GOROOT_1_27_X64).toBe("/opt/go");
+  });
+
+  it("passes the runner's own RUNNER_* variables and no other", () => {
+    vi.stubEnv("RUNNER_TOOL_CACHE", "/opt/hostedtoolcache");
+    vi.stubEnv("RUNNER_OS", "Linux");
+    vi.stubEnv("RUNNER_DEPLOY", "anything");
+    const env = filterEnv();
+    expect(env.RUNNER_TOOL_CACHE).toBe("/opt/hostedtoolcache");
+    expect(env.RUNNER_OS).toBe("Linux");
+    expect(env.RUNNER_DEPLOY).toBeUndefined();
+    setEnvAllowlist("RUNNER_DEPLOY");
+    expect(filterEnv().RUNNER_DEPLOY).toBe("anything");
   });
 
   it("passes the shared object store a runner's checkout borrows from", () => {
