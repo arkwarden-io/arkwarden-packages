@@ -191,6 +191,23 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p pack
+          # pnpm looks up each `workspace:^` range on its own and writes them in the order the
+          # lookups end, so two packs of one commit could differ. With the ranges written out
+          # first there is nothing to look up, and the order is the manifest's.
+          node -e '
+            const fs = require("fs");
+            const files = fs.readdirSync("packages").map((d) => `packages/${d}/package.json`);
+            const manifests = files.map((f) => JSON.parse(fs.readFileSync(f, "utf8")));
+            const version = new Map(manifests.map((m) => [m.name, m.version]));
+            manifests.forEach((m, i) => {
+              for (const deps of [m.dependencies, m.peerDependencies, m.optionalDependencies]) {
+                for (const [name, range] of Object.entries(deps ?? {})) {
+                  if (range === "workspace:^") deps[name] = `^${version.get(name)}`;
+                }
+              }
+              fs.writeFileSync(files[i], `${JSON.stringify(m, null, 2)}\n`);
+            });
+          '
           for p in $(node -p 'JSON.parse(process.env.PATHS).join(" ")'); do
             [[ "$p" =~ ^packages/[a-z][a-z-]*$ ]] || { echo "::error::unexpected package path: $p"; exit 1; }
             (cd "$p" && pnpm pack --pack-destination "$GITHUB_WORKSPACE/pack/$(basename "$p")")
@@ -253,6 +270,23 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p pack
+          # pnpm looks up each `workspace:^` range on its own and writes them in the order the
+          # lookups end, so two packs of one commit could differ. With the ranges written out
+          # first there is nothing to look up, and the order is the manifest's.
+          node -e '
+            const fs = require("fs");
+            const files = fs.readdirSync("packages").map((d) => `packages/${d}/package.json`);
+            const manifests = files.map((f) => JSON.parse(fs.readFileSync(f, "utf8")));
+            const version = new Map(manifests.map((m) => [m.name, m.version]));
+            manifests.forEach((m, i) => {
+              for (const deps of [m.dependencies, m.peerDependencies, m.optionalDependencies]) {
+                for (const [name, range] of Object.entries(deps ?? {})) {
+                  if (range === "workspace:^") deps[name] = `^${version.get(name)}`;
+                }
+              }
+              fs.writeFileSync(files[i], `${JSON.stringify(m, null, 2)}\n`);
+            });
+          '
           for p in $(node -p 'JSON.parse(process.env.PATHS).join(" ")'); do
             [[ "$p" =~ ^packages/[a-z][a-z-]*$ ]] || { echo "::error::unexpected package path: $p"; exit 1; }
             (cd "$p" && pnpm pack --pack-destination "$GITHUB_WORKSPACE/pack/$(basename "$p")")
