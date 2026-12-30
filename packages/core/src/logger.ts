@@ -64,11 +64,12 @@ export function quoteForLog(value: unknown, maxLength = 200): string {
 const SEPARATORS = String.fromCharCode(0x1c, 0x1d, 0x1e, 0x1f);
 
 /**
- * What a CI runner would run as a command. GitHub Actions' `::name::` and Azure Pipelines'
- * `##[` count at the start of a line, after any leading whitespace: the runner trims with
+ * What a CI runner would run as a command. GitHub Actions' `::name::`
+ * counts at the start of a line, after any leading whitespace: the runner trims with
  * .NET's `Char.IsWhiteSpace`, which is wider than JS `\s` in one way that matters here, the
  * next-line character U+0085 and the separators U+001C to U+001F (JS adds U+FEFF, which the
- * runner keeps, so it is harmless to include). Azure's `##vso[` is read anywhere in a line.
+ * runner keeps, so it is harmless to include). Azure's `##vso[`, and the `##[` form that Azure and
+ * the Actions runner's older parser read, count anywhere in a line.
  * The runner reads the step's output streams for them, so text from a checkout that reaches
  * the log could forge an annotation, add a mask, stop command processing or set an output.
  * `\r`, `\u2028` and `\u2029` end a line for the runner as `\n` does, and `^` with `m`
@@ -79,10 +80,10 @@ const SEPARATORS = String.fromCharCode(0x1c, 0x1d, 0x1e, 0x1f);
 const HORIZONTAL_SPACE =
   "\\t\\v\\f \\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000\\ufeff\\u0085";
 const RUNNER_COMMAND_AT_LINE_START = new RegExp(
-  `^([${HORIZONTAL_SPACE}${SEPARATORS}]*)(?=::|##\\[)`,
+  `^([${HORIZONTAL_SPACE}${SEPARATORS}]*)(?=::)`,
   "gmu",
 );
-const RUNNER_COMMAND_ANYWHERE = /(##)(?=vso\[)/giu;
+const RUNNER_COMMAND_ANYWHERE = /(##)(?=(?:vso)?\[)/giu;
 
 /**
  * `text` with a zero-width space inside anything a runner would read as a command, so it
