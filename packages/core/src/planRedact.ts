@@ -33,9 +33,9 @@
  *     has every attribute redacted rather than passed through;
  *   - top-level keys this module does not know are dropped, so a future
  *     Terraform key cannot carry a value past the redaction;
- *   - as a second layer, a string whose attribute NAME says it is a secret
- *     (password, token, private_key, ...) is redacted even when the provider did
- *     not mark it sensitive.
+ *   - as a second layer, a string whose attribute, variable or output NAME says
+ *     it is a secret (password, token, private_key, ...) is redacted even when
+ *     nothing marked it sensitive.
  *
  * WHAT IS KEPT. The shape: every key, every address, every action, the resource
  * types and names, and the non-sensitive values, so the drift reader still sees
@@ -250,8 +250,14 @@ function redactValues(values: unknown): unknown {
       Object.entries(values.outputs).map(([name, output]) => [
         name,
         // an output with no `sensitive: false` is not known to be safe
-        isObj(output) && "value" in output && output.sensitive !== false
-          ? { ...output, value: mark(output.value) }
+        isObj(output) && "value" in output
+          ? {
+              ...output,
+              value:
+                output.sensitive !== false
+                  ? mark(output.value)
+                  : redactOne(output.value, undefined, name),
+            }
           : output,
       ]),
     );
@@ -281,8 +287,14 @@ function redactVariables(variables: unknown, configuration: unknown): unknown {
   return Object.fromEntries(
     Object.entries(variables).map(([name, v]) => [
       name,
-      isObj(v) && "value" in v && (sensitive.has(name) || !known.has(name))
-        ? { ...v, value: mark(v.value) }
+      isObj(v) && "value" in v
+        ? {
+            ...v,
+            value:
+              sensitive.has(name) || !known.has(name)
+                ? mark(v.value)
+                : redactOne(v.value, undefined, name),
+          }
         : v,
     ]),
   );
@@ -312,7 +324,9 @@ function redactConfigModule(mod: Obj): Obj {
     out.variables = Object.fromEntries(
       Object.entries(mod.variables).map(([name, v]) => [
         name,
-        isObj(v) && v.sensitive === true && "default" in v ? { ...v, default: REDACTED } : v,
+        isObj(v) && "default" in v
+          ? { ...v, default: redactOne(v.default, v.sensitive === true || undefined, name) }
+          : v,
       ]),
     );
   }
@@ -388,22 +402,23 @@ function redactActionInvocation(inv: unknown): unknown {
  * An output change's masks are booleans: `before_sensitive: true` marks the
  * whole before value. A missing mask on a present value redacts it.
  */
-function redactOutputChange(change: Obj): Obj {
+function redactOutputChange(change: Obj, name: string): Obj {
   const out: Obj = { ...change };
   const [b, a] = redactPair(
     change.before,
     change.after,
     maskOrAll(change.before, change.before_sensitive),
     maskOrAll(change.after, change.after_sensitive),
+    name,
   );
   if ("before" in change) out.before = b;
   if ("after" in change) out.after = a;
   return out;
 }
 
-function mapValues(value: unknown, fn: (v: unknown) => unknown): unknown {
+function mapValues(value: unknown, fn: (v: unknown, key: string) => unknown): unknown {
   return isObj(value)
-    ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fn(v)]))
+    ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fn(v, k)]))
     : value;
 }
 
@@ -448,7 +463,7 @@ export function redactPlan(plan: unknown): Obj {
         );
         break;
       case "output_changes":
-        out[key] = mapValues(value, (c) => (isObj(c) ? redactOutputChange(c) : c));
+        out[key] = mapValues(value, (c, name) => (isObj(c) ? redactOutputChange(c, name) : c));
         break;
       case "configuration":
         out[key] = redactConfiguration(value);
