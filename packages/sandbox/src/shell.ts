@@ -585,6 +585,9 @@ function gitTarget(
   return { cwd: dir, env: out };
 }
 
+const UNUSABLE_REPOSITORY =
+  /not a git repository|invalid gitfile format|gitfile does not point to a valid repository/;
+
 function isDirectory(path: string): boolean {
   try {
     return statSync(path).isDirectory();
@@ -639,9 +642,10 @@ export function gitRepositoriesEntered(
         },
       );
     } catch (error) {
-      // a `.git` git does not take for a repository: it enters nothing from there
-      if (/not a git repository|invalid gitfile format/.test(String((error as Error).message)))
-        return;
+      // a `.git` git does not take for a repository: it enters nothing from there. Newer versions
+      // of git say "gitfile does not point to a valid repository" where older ones say "not a git
+      // repository"
+      if (UNUSABLE_REPOSITORY.test(String((error as Error).message))) return;
       throw error;
     }
     const entries = listed.split("\0");
