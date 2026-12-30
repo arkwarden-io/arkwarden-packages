@@ -37,6 +37,8 @@
 //   - Claude: gitignore-style globs (`**` = recursive) per (tool, path) in
 //     managed-settings `permissions.deny`.
 
+import { CREDENTIAL_FILE_GLOBS, RUNNER_REGISTRATION_FILES } from "./workspaceCredentials.ts";
+
 /** worktree-relative blanket WRITE deny for the entire `.git` tree, in
  * OpenCode Wildcard dialect (`*` compiles to regex `.*`, matching `/`
  * recursively — see packages/core/src/util/wildcard.ts). spread into the
@@ -57,6 +59,9 @@ export const GIT_NATIVE_WRITE_DENY_OPENCODE: Record<string, "deny"> = {
   "*/.git": "deny",
   "*/.git/*": "deny",
 };
+
+/** the credential files the shell hides by name: the runner's registration and the workspace ones. */
+const HIDDEN_FILE_GLOBS = [...RUNNER_REGISTRATION_FILES, ...CREDENTIAL_FILE_GLOBS];
 
 /** worktree-relative narrow READ deny, in OpenCode Wildcard dialect: the files
  * that can hold a credential (the repo config and `config.worktree`, the
@@ -81,6 +86,13 @@ export const GIT_NATIVE_READ_DENY_OPENCODE: Record<string, "deny"> = {
   "*/.git/worktrees/*/config.worktree": "deny",
   "*/.git/credentials*": "deny",
   "*/.git-credentials": "deny",
+  // and the other credential files the shell hides, at any depth
+  ...Object.fromEntries(
+    HIDDEN_FILE_GLOBS.flatMap((glob) => [
+      [glob, "deny" as const],
+      [`*/${glob}`, "deny" as const],
+    ]),
+  ),
 };
 
 /** native FS tools Claude exposes that can read or enumerate files. */
@@ -340,14 +352,17 @@ export const RUNNER_HOME_READ_TARGETS = [
 
 /** Claude `permissions.deny` (Read, Grep and Glob) keeping native reads away from the
  * credential files above. The agent runs with HOME pointed at a throwaway tmpdir, so the
- * only way to them is an absolute path under the real runner $HOME. Returns [] when the
- * runner $HOME is unknown. */
+ * only way to them is an absolute path under the real runner $HOME. The runner's registration
+ * files and the credential files a step leaves behind are denied by name wherever they are,
+ * since a runner can be installed anywhere. Returns [] when the runner $HOME is unknown. */
 export function runnerHomeReadDenyClaude(runnerHome: string | undefined): string[] {
   if (!runnerHome) return [];
   const home = claudeAbsoluteDir(runnerHome);
-  return RUNNER_HOME_READ_TARGETS.flatMap((target) =>
-    CLAUDE_READ_TOOLS.map((tool) => `${tool}(${home}/${target})`),
-  );
+  return [
+    ...RUNNER_HOME_READ_TARGETS.map((target) => `${home}/${target}`),
+    // `//` is the file system root
+    ...HIDDEN_FILE_GLOBS.map((glob) => `//**/${glob}`),
+  ].flatMap((target) => CLAUDE_READ_TOOLS.map((tool) => `${tool}(${target})`));
 }
 
 /** Directory names the runner keeps beside `_temp` (the `_actions` checkouts of every action a

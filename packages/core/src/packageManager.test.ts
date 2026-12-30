@@ -384,6 +384,19 @@ describe("ensurePackageManager", () => {
     );
   });
 
+  it("lets no file around the working directory pick the program that answers", async () => {
+    spawnMock.mockResolvedValue(spawnResult({ exitCode: 1 }));
+    await ensure();
+    expect(spawnMock.mock.calls.length).toBeGreaterThan(1);
+    for (const [call] of spawnMock.mock.calls) {
+      expect(call.env).toMatchObject({
+        YARN_IGNORE_PATH: "1",
+        COREPACK_ENV_FILE: "0",
+        COREPACK_ENABLE_PROJECT_SPEC: "0",
+      });
+    }
+  });
+
   it("returns false when corepack enable fails", async () => {
     spawnMock
       .mockResolvedValueOnce(spawnResult({ exitCode: 1 })) // pnpm --version

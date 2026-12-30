@@ -422,6 +422,7 @@ describe("$git invocation hardening", () => {
       "-c",
       "core.hooksPath=/dev/null",
       "fetch",
+      "--no-recurse-submodules",
       "origin",
       "main",
     ]);
@@ -521,6 +522,43 @@ describe("$git invocation hardening", () => {
       expect(env.HTTP_PROXY).toBeUndefined();
     } finally {
       vi.unstubAllEnvs();
+    }
+  });
+
+  it("switches off each hook the repository config declares, unless hooks were asked for", async () => {
+    const { gitAuth } = await loadReadyGitAuth();
+    execFileSyncMock.mockImplementation((_cmd: string, args: string[]) =>
+      args.includes("--get-regexp") ? "hook.planted.command\0hook.planted.event\0" : "",
+    );
+    await gitAuth.$git("fetch", ["origin"], { token: "tok", cwd: "/work/repo" });
+    await gitAuth.$git("fetch", ["origin"], {
+      token: "tok",
+      cwd: "/work/repo",
+      disableHooks: false,
+    });
+    const [off, on] = spawnMock.mock.calls.map(
+      (call) => (call[0] as { env: Record<string, string> }).env,
+    );
+    expect(off).toMatchObject({
+      GIT_CONFIG_COUNT: "1",
+      GIT_CONFIG_KEY_0: "hook.planted.enabled",
+      GIT_CONFIG_VALUE_0: "false",
+    });
+    expect(on?.GIT_CONFIG_COUNT).toBe("0");
+  });
+
+  it("never recurses into submodules, whose own config it has not read", async () => {
+    const { gitAuth } = await loadReadyGitAuth();
+    await gitAuth.$git("fetch", ["origin"], { token: "tok", cwd: "/work/repo" });
+    await gitAuth.$git("push", ["origin", "main"], {
+      token: "tok",
+      cwd: "/work/repo",
+      disableHooks: false,
+    });
+    for (const call of spawnMock.mock.calls) {
+      const { args } = call[0] as { args: string[] };
+      const at = args.findIndex((arg) => arg === "fetch" || arg === "push");
+      expect(args[at + 1]).toBe("--no-recurse-submodules");
     }
   });
 

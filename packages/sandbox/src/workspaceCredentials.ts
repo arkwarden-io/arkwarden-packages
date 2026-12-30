@@ -68,16 +68,23 @@ export const CREDENTIAL_POINTER_VARS: readonly string[] = [
   "TF_CLI_CONFIG_FILE",
 ];
 
-/** Base names of credential files, wherever in a workspace they sit. */
-const CREDENTIAL_FILE_NAMES: readonly RegExp[] = [
+/**
+ * Base names of credential files, wherever in a workspace they sit, as globs in which `*` is
+ * any run of characters. The native read denies (nativeFsDenies.ts) are built from the same list.
+ */
+export const CREDENTIAL_FILE_GLOBS: readonly string[] = [
   // google-github-actions/auth, `create_credentials_file`
-  /^gha-creds-.+\.json$/,
+  "gha-creds-*.json",
   // gcloud's application default credentials
-  /^application_default_credentials\.json$/,
-  /^\.git-credentials$/,
+  "application_default_credentials.json",
+  ".git-credentials",
   // actions/checkout@v6, when one was left outside the temp dir sweep
-  /^git-credentials-.+\.config$/,
+  "git-credentials-*.config",
 ];
+
+const CREDENTIAL_FILE_NAMES: readonly RegExp[] = CREDENTIAL_FILE_GLOBS.map(
+  (glob) => new RegExp(`^${glob.replace(/\./g, "\\.").replace(/\*/g, ".+")}$`),
+);
 
 /** The one directory never entered: git's own store, which the sandbox makes read-only. */
 const SKIPPED_DIRS = new Set([".git"]);
@@ -87,7 +94,7 @@ const SKIPPED_DIRS = new Set([".git"]);
  * client it signs in as (`.credentials`), the RSA private key that proves it (`.credentials_rsaparams`)
  * and the agent registration (`.runner`). A step that reads them can act as the runner.
  */
-const RUNNER_REGISTRATION_FILES: readonly string[] = [
+export const RUNNER_REGISTRATION_FILES: readonly string[] = [
   ".runner",
   ".credentials",
   ".credentials_rsaparams",

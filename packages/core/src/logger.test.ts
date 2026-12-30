@@ -175,6 +175,12 @@ describe("neutraliseRunnerCommands", () => {
     expect(neutraliseRunnerCommands("ok ::kept")).toBe("ok ::kept");
   });
 
+  it("defuses ##[ in the middle of a line", () => {
+    const out = neutraliseRunnerCommands("+resource ##[add-mask]resource");
+    expect(out).not.toContain("##[");
+    expect(neutraliseRunnerCommands(out)).toBe(out);
+  });
+
   it("changes nothing the second time", () => {
     const once = neutraliseRunnerCommands("\u0085::stop-commands::t\n  ::error::e");
     expect(neutraliseRunnerCommands(once)).toBe(once);
@@ -189,7 +195,7 @@ describe("neutraliseRunnerCommands", () => {
   ])("defuses a command after indentation following a %s line break", (_name, eol) => {
     const out = neutraliseRunnerCommands(`before${eol}  \t::error::e${eol}${eol} ##[warning]w`);
     expect(out).toContain(`${eol}  \t​::error::e`);
-    expect(out).toContain(`${eol} ​##[warning]w`);
+    expect(out).toContain(`${eol} ##​[warning]w`);
   });
 
   // a wall-clock ceiling: a loaded runner can miss it once, a regression misses it every time

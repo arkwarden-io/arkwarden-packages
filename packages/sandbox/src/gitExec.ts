@@ -17,7 +17,8 @@
  * file, and speaks only https (`GIT_TRANSPORT_ENV`).
  *
  * Some keys name the program in their own subsection, so no fixed list can pin them: the
- * `filter.<name>.clean|smudge|process` a `.gitattributes` line selects (run by add, checkout,
+ * `hook.<name>.command` git 2.54 runs whatever `core.hooksPath` says (switched off with
+ * `hook.<name>.enabled=false`), the `filter.<name>.clean|smudge|process` a `.gitattributes` line selects (run by add, checkout,
  * status, diff), `diff.<name>.textconv|command` and `merge.<name>.driver`. Those are found in
  * the repository's configuration (and what it includes) before each call, and each one found is
  * replaced on the command-line scope with a harmless value; `diff`, `log` and `show` also run
@@ -41,7 +42,17 @@
  * trusting `PATH`.
  */
 import { execFileSync } from "node:child_process";
-import { $, $async, GIT_CONFIG_ISOLATION_ENV, GIT_PROGRAM_PINS } from "./shell.ts";
+import { filterEnv } from "@arkwarden/core/secrets";
+import {
+  $,
+  $async,
+  configHooksOff,
+  GIT_CONFIG_HOOK_KEYS,
+  GIT_CONFIG_ISOLATION_ENV,
+  GIT_PROGRAM_PINS,
+  gitRepositoriesEntered,
+  unreadConfig,
+} from "./shell.ts";
 
 /** `GIT_CONFIG_ISOLATION_ENV`'s value for `name`: one list of what isolates git, not two. */
 function isolation(name: string): string {
@@ -89,8 +100,8 @@ export const GIT_TRANSPORT_ENV: Readonly<Record<string, string>> = Object.freeze
   GIT_PROXY_COMMAND: "",
 });
 
-/** the repository keys that name a program in a subsection of their own */
-const DRIVER_KEYS = "^(filter|diff|merge)\\..+\\.(clean|smudge|process|textconv|command|driver)$";
+/** the repository keys that name a program in a subsection of their own, config hooks included */
+const DRIVER_KEYS = `^(filter|diff|merge)\\..+\\.(clean|smudge|process|textconv|command|driver)$|${GIT_CONFIG_HOOK_KEYS}`;
 
 /** what each driver key is replaced with: a filter or textconv that passes content through, nothing to run otherwise */
 const NEUTRAL_DRIVER_VALUE: Readonly<Record<string, string>> = {
@@ -103,26 +114,40 @@ const NEUTRAL_DRIVER_VALUE: Readonly<Record<string, string>> = {
 };
 
 /** `repositoryDriverConfig`, run with the git program `git`. */
-function driverConfig(git: string, cwd: string | undefined): Record<string, string> {
-  let output: string;
-  try {
-    output = execFileSync(git, ["config", "--includes", "--get-regexp", "-z", DRIVER_KEYS], {
-      cwd,
-      encoding: "utf-8",
-      // a child-process env, with only the PATH git is found on
-      env: { PATH: process.env.PATH ?? "", ...isolatedGitEnv() },
-      stdio: ["ignore", "pipe", "ignore"],
-      timeout: 10_000,
-    });
-  } catch {
-    // exit 1: no such key; anything else: git cannot say, and there is nothing to neutralise
-    return {};
-  }
+function driverConfig(
+  git: string,
+  cwd: string | undefined,
+  env: Record<string, string> | undefined,
+  args: readonly string[] = [],
+): Record<string, string> {
+  // the environment the call itself gets: `include.path=~/...` needs its HOME, GIT_DIR its repository
+  const callEnv = { ...filterEnv(), ...isolatedGitEnv(env ? { env } : {}) };
+  const output = gitRepositoriesEntered(git, cwd ?? process.cwd(), callEnv, args)
+    .map(([dir, dirEnv]) => {
+      try {
+        return execFileSync(git, ["config", "--includes", "--get-regexp", "-z", DRIVER_KEYS], {
+          cwd: dir,
+          encoding: "utf-8",
+          env: dirEnv,
+          stdio: ["ignore", "pipe", "pipe"],
+          timeout: 10_000,
+        });
+      } catch (error) {
+        // exit 1: no such key. anything else: git cannot say what to switch off, so no call
+        if ((error as { status?: number }).status === 1) return "";
+        throw error;
+      }
+    })
+    .join("");
   const neutral: Record<string, string> = {};
   for (const entry of output.split("\0")) {
     const key = entry.split("\n", 1)[0];
     if (!key) continue;
     const parts = key.split(".");
+    if (parts[0] === "hook") {
+      Object.assign(neutral, configHooksOff([key]));
+      continue;
+    }
     const variable = parts[parts.length - 1] ?? "";
     const replacement = NEUTRAL_DRIVER_VALUE[variable];
     if (replacement === undefined) continue;
@@ -184,11 +209,12 @@ export interface GitRunner {
   /**
    * The configuration that switches off every per-name program the repository (and the files it
    * includes) defines: a `filter`'s `clean`, `smudge` and `process`, a `diff`'s `textconv` and
-   * `command`, a `merge`'s `driver`. Read with the user and system files ignored, so the keys
-   * found are the repository's own. Empty when there is nothing to neutralise or git cannot say.
-   * `gitExec` applies it to every call; a caller that spawns git itself passes it as `config`.
+   * `command`, a `merge`'s `driver`, and every `hook.<name>` it declares. Read with the user and system files ignored, so the keys
+   * found are the repository's own, checked-out submodules' included. Empty when there is nothing
+   * to neutralise; throws when git cannot say. `gitExec` applies it to every call; a caller that
+   * spawns git itself passes it as `config`, and the `env` it adds to that call as `env`.
    */
-  repositoryDriverConfig(cwd?: string): Record<string, string>;
+  repositoryDriverConfig(cwd?: string, env?: Record<string, string>): Record<string, string>;
 }
 
 /**
@@ -199,21 +225,41 @@ export interface GitRunner {
  */
 export function createGitExec(options: { program: () => string }): GitRunner {
   const { program } = options;
-  const repositoryDriverConfig = (cwd?: string) => driverConfig(program(), cwd);
-  const invocation = (call: GitExecOptions): ShellOptions => {
+  const repositoryDriverConfig = (cwd?: string, env?: Record<string, string>) =>
+    driverConfig(program(), cwd, env);
+  const invocation = (args: string[], call: GitExecOptions): ShellOptions => {
     const { env, config, ...rest } = call;
+    const drivers = driverConfig(program(), call.cwd, env, args);
     return {
       ...rest,
       env: isolatedGitEnv({
         env: { ...GIT_TRANSPORT_ENV, ...env },
-        config: { ...config, ...GIT_PROGRAM_CONFIG, ...repositoryDriverConfig(call.cwd) },
+        config: { ...config, ...GIT_PROGRAM_CONFIG, ...drivers },
       }),
     };
   };
   return {
-    gitExec: (args, call = {}) => $(program(), withoutDiffPrograms(args), invocation(call)),
-    gitExecAsync: (args, call = {}) =>
-      $async(program(), withoutDiffPrograms(args), invocation(call)),
+    gitExec: (args, call = {}) => {
+      const git = program();
+      let shell: ShellOptions;
+      try {
+        shell = invocation(args, call);
+      } catch (error) {
+        return unreadConfig(git, args, call, error);
+      }
+      return $(git, withoutDiffPrograms(args), shell);
+    },
+    gitExecAsync: (args, call = {}) => {
+      // outside the `try`: a host's refusal throws, as it does from `gitExec`
+      const git = program();
+      let shell: ShellOptions;
+      try {
+        shell = invocation(args, call);
+      } catch (error) {
+        return new Promise((done) => done(unreadConfig(git, args, call, error)));
+      }
+      return $async(git, withoutDiffPrograms(args), shell);
+    },
     repositoryDriverConfig,
   };
 }

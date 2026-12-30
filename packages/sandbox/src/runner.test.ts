@@ -1153,6 +1153,51 @@ describe("sandbox command construction", () => {
     }
   });
 
+  it("seals the runner tool cache read-only, unless it holds the checkout", async () => {
+    vi.stubEnv("CI", "true");
+    const cache = mkdtempSync(join(tempDir, "..", "sbx-toolcache-"));
+    vi.stubEnv("RUNNER_TOOL_CACHE", cache);
+    try {
+      const real = realpathSync(cache);
+      expect(await sandboxScript()).toContain(`'/usr/bin/mount' -o remount,bind,ro '${real}'`);
+      vi.resetAllMocks();
+      vi.stubEnv("GITHUB_WORKSPACE", join(real, "repo"));
+      expect(await sandboxScript()).not.toContain(`remount,bind,ro '${real}'`);
+    } finally {
+      rmSync(cache, { recursive: true, force: true });
+    }
+  });
+
+  it("seals what the links in a PATH directory point at", async () => {
+    vi.stubEnv("CI", "true");
+    const root = realpathSync(mkdtempSync(join(tempDir, "..", "sbx-toollinks-")));
+    try {
+      for (const dir of ["bin", "install/bin"]) mkdirSync(join(root, dir), { recursive: true });
+      writeFileSync(join(root, "install/bin/tool"), "x");
+      symlinkSync(join(root, "install/bin/tool"), join(root, "bin/tool"));
+      vi.stubEnv("PATH", `${join(root, "bin")}:${process.env.PATH}`);
+      expect(await sandboxScript()).toContain(
+        `'/usr/bin/mount' -o remount,bind,ro '${join(root, "install")}'`,
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("covers the ssh-agent sockets an earlier step left, the named one or no launch", async () => {
+    vi.stubEnv("CI", "true");
+    vi.stubEnv("SSH_AUTH_SOCK", "/run/agent/sock.1");
+    vi.stubEnv("HOME", "/home/someone");
+    const script = await sandboxScript();
+    expect(script).toContain("a='/run/agent/sock.1'; if [ -S \"$a\" ]");
+    expect(script).toContain("'/usr/bin/mount' --bind /dev/null \"$a\" 2>/dev/null || exit 125;");
+    expect(script).toContain("'/tmp'/ssh-*/agent.*");
+    expect(script).toContain("'/home/someone/.ssh/agent'/*");
+    // and the whole script is still one bash can read
+    const real = await vi.importActual<typeof import("node:child_process")>("node:child_process");
+    expect(real.spawnSync("bash", ["-n", "-c", script]).status).toBe(0);
+  });
+
   it("lets the host make what it seals before anything else is sealed, empty ones included", async () => {
     vi.stubEnv("CI", "true");
     const config = join(tempDir, ".host-config");

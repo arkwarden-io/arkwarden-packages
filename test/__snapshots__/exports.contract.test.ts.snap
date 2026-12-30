@@ -525,6 +525,7 @@ exports[`published export surface > @arkwarden/sandbox/seal 1`] = `
   "ancestorsOf",
   "hideCommands",
   "homeSealCommands",
+  "linkedToolDirs",
   "mkdirWithin",
   "prepareHarnessSeal",
   "privateHomeCommands",
@@ -546,11 +547,16 @@ exports[`published export surface > @arkwarden/sandbox/shell 1`] = `
   "$async",
   "DEFAULT_MAX_BUFFER",
   "DEFAULT_TIMEOUT_MS",
+  "GIT_CONFIG_HOOK_KEYS",
   "GIT_CONFIG_ISOLATION_ENV",
   "GIT_PROGRAM_PINS",
+  "configHooksOff",
   "gitExec",
   "gitExecAsync",
+  "gitRepositoriesEntered",
   "gitRepositoryRoot",
+  "unreadConfig",
+  "withGitConfig",
 ]
 `;
 
@@ -590,7 +596,9 @@ exports[`published export surface > @arkwarden/sandbox/trustedBinary 1`] = `
 
 exports[`published export surface > @arkwarden/sandbox/workspaceCredentials 1`] = `
 [
+  "CREDENTIAL_FILE_GLOBS",
   "CREDENTIAL_POINTER_VARS",
+  "RUNNER_REGISTRATION_FILES",
   "credentialCover",
   "findCredentialFiles",
   "resetCredentialRecord",

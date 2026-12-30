@@ -23,6 +23,7 @@ import { type ChildProcess, type StdioOptions, spawn, spawnSync } from "node:chi
 import { randomUUID } from "node:crypto";
 import {
   closeSync,
+  lstatSync,
   mkdtempSync,
   openSync,
   readFileSync,
@@ -33,7 +34,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { constants as osConstants, tmpdir, userInfo } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { errorMessage } from "@arkwarden/core/errors";
 import { log } from "@arkwarden/core/logger";
@@ -58,8 +59,10 @@ import {
 } from "./network.ts";
 import {
   actionRootDirs,
+  ancestorsOf,
   hideCommands,
   homeSealCommands,
+  linkedToolDirs,
   privateHomeCommands,
   reenterCommand,
   SEAL_FAILED_STATUS,
@@ -293,14 +296,65 @@ function envReader(keepStdin: boolean): string {
  * for a remote shell daemon's and then reads `~/.bashrc`, as whoever it runs as.
  */
 function openUnlinkedFile(data: Uint8Array): number {
-  const dir = mkdtempSync(join(tmpdir(), "sbx-stdin-"));
+  const path = join(launchStdinDir(), randomUUID());
   try {
-    const path = join(dir, "stdin");
     writeFileSync(path, data, { flag: "wx", mode: 0o600 });
     return openSync(path, "r");
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(path, { force: true });
   }
+}
+
+/** the directory the launch files are made in, and the `dev:ino` it was made with. */
+let stdinDir: { path: string; id: string } | undefined;
+
+/**
+ * The one directory the launch files are made in. Every launch covers it with an empty tmpfs
+ * (see `stdinDirCover`), the first one included, so no sandboxed command ever sees a file that
+ * holds another command's environment, not even for the moment it has a name. Made once per
+ * process, before the first command starts. Throws when the path no longer names that
+ * directory: commands already running cover the one that was made, not a replacement.
+ */
+function launchStdinDir(): string {
+  if (stdinDir === undefined) {
+    const path = mkdtempSync(join(tmpdir(), "sbx-stdin-"));
+    stdinDir = { path, id: directoryId(path) };
+    process.once("exit", () => {
+      try {
+        rmSync(path, { recursive: true, force: true });
+      } catch {
+        // best effort: it is empty
+      }
+    });
+  } else if (directoryId(stdinDir.path) !== stdinDir.id) {
+    throw new Error(
+      `the sandbox's launch directory ${stdinDir.path} was replaced; refusing to start a command`,
+    );
+  }
+  return stdinDir.path;
+}
+
+function directoryId(path: string): string {
+  const stat = lstatSync(path);
+  if (!stat.isDirectory()) {
+    throw new Error(`the sandbox's launch directory ${path} is not a directory`);
+  }
+  return `${stat.dev}:${stat.ino}`;
+}
+
+/**
+ * Cover the launch directory inside the command's namespace. Each directory above it is bound
+ * onto itself first, so none can be renamed away from under the path. A launch that cannot
+ * make the cover does not start.
+ */
+function stdinDirCover(bins: { mount: string }): string {
+  const dir = launchStdinDir();
+  const mount = shSingleQuote(bins.mount);
+  const lineage = ancestorsOf(dir).map((parent) => {
+    const q = shSingleQuote(parent);
+    return `[ -d ${q} ] && ${mount} --rbind ${q} ${q} 2>/dev/null;`;
+  });
+  return [...lineage, `${mount} -t tmpfs tmpfs ${shSingleQuote(dir)} || exit 125;`].join(" ");
 }
 
 /** `use` with a descriptor over `data` (see {@link openUnlinkedFile}), closed after. */
@@ -504,7 +558,29 @@ function socketCleanup(bins: { mount: string }): string {
   return [
     ...CONTAINER_SOCKETS.map((path) => `${mount} --bind /dev/null ${path} 2>/dev/null;`),
     hostDaemonSocketCleanup(mount),
+    sshAgentSocketCleanup(mount),
   ].join(" ");
+}
+
+// an ssh-agent an earlier step left running signs as the user for whoever can connect to its
+// socket, so dropping SSH_AUTH_SOCK from the environment is not enough. The socket the host
+// points at must be covered (the launch fails otherwise); the ones found where ssh-agent makes
+// them (/tmp, TMPDIR, and ~/.ssh/agent since OpenSSH 10.1) are covered too. The directory
+// that holds each is bound onto itself first, so it cannot be renamed out of sight of the
+// next launch.
+function sshAgentSocketCleanup(mount: string): string {
+  const cover = (socket: string) =>
+    `d="\${${socket}%/*}"; ${mount} --rbind "$d" "$d" 2>/dev/null; ${mount} --bind /dev/null "$${socket}" 2>/dev/null`;
+  const globs = [...new Set(["/tmp", tmpdir()])].map(
+    (dir) => `${shSingleQuote(dir)}/ssh-*/agent.*`,
+  );
+  // the runner's home, not `$HOME`: the launcher runs as root, often with no environment
+  const home = process.env.HOME;
+  if (home && isAbsolute(home)) globs.push(`${shSingleQuote(join(home, ".ssh", "agent"))}/*`);
+  const found = `shopt -s nullglob; for s in ${globs.join(" ")}; do [ -S "$s" ] && { ${cover("s")}; }; done; shopt -u nullglob;`;
+  const named = process.env.SSH_AUTH_SOCK;
+  if (!named || !isAbsolute(named)) return found;
+  return `a=${shSingleQuote(named)}; if [ -S "$a" ]; then ${cover("a")} || exit 125; fi; ${found}`;
 }
 
 // the other host daemons whose unix sockets are reachable from the shell. A unix socket
@@ -630,9 +706,14 @@ function buildFsMounts(repoDir: string, bins: { mount: string }): string {
       : []),
     ...writablePathDirs(process.env.PATH, workspaces),
     ...toolInstallDirs(
-      { PIPX_HOME: process.env.PIPX_HOME, PIPX_BIN_DIR: process.env.PIPX_BIN_DIR },
+      {
+        PIPX_HOME: process.env.PIPX_HOME,
+        PIPX_BIN_DIR: process.env.PIPX_BIN_DIR,
+        RUNNER_TOOL_CACHE: process.env.RUNNER_TOOL_CACHE,
+      },
       workspaces,
     ),
+    ...linkedToolDirs(process.env.PATH, workspaces, process.env.HOME),
     ...actionRootDirs(process.env.GITHUB_ACTION_PATH, process.argv[1], workspaces),
   ];
   return [
@@ -942,7 +1023,7 @@ function sandboxInvocation(
     params.privateHome === undefined
       ? ""
       : `mkdir -p -m 0700 ${privateHomeDirs(params.privateHome).map(shSingleQuote).join(" ")}; `;
-  const setup = `${rootPath} ${procCleanup(root)} ${socketCleanup(root)} ${fsMounts} ${homeMount} ${proxyCover} ${reenter}`;
+  const setup = `${rootPath} ${procCleanup(root)} ${socketCleanup(root)} ${stdinDirCover(root)} ${fsMounts} ${homeMount} ${proxyCover} ${reenter}`;
   // biome-ignore lint/suspicious/noTemplateCurlyInString: we need to restore the PATH variable
   const pathRestore = 'export PATH="${SANDBOX_PATH:-$PATH}"; ';
   const sandboxPath = env.PATH ?? "";

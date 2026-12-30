@@ -569,3 +569,27 @@ describe("harnessPrivateDirDenyClaude", () => {
     expect(entries).toContain("Read(//tmp/run-abc/askpass-*/**)");
   });
 });
+
+describe("credential files the shell hides by name", () => {
+  const files = [
+    "/srv/actions-runner/.runner",
+    "/srv/actions-runner/.credentials",
+    "/srv/actions-runner/.credentials_rsaparams",
+    "/home/runner/work/repo/gha-creds-abc.json",
+    "/home/runner/work/repo/application_default_credentials.json",
+    "/home/runner/work/repo/git-credentials-1.config",
+    "/home/runner/work/repo/sub/.git-credentials",
+  ];
+
+  it.each(files)("denies Claude Read, Grep and Glob on %s", (path) => {
+    const entries = runnerHomeReadDenyClaude("/home/runner");
+    for (const tool of ["Read", "Grep", "Glob"]) {
+      expect(claudeDenies(entries, tool, path), tool).toBe(true);
+    }
+  });
+
+  it.each(files)("denies OpenCode reading %s", (path) => {
+    const relative = path.replace(/^\/(home\/runner\/work\/repo|srv)\//, "");
+    expect(opencodeDenies(GIT_NATIVE_READ_DENY_OPENCODE, relative)).toBe(true);
+  });
+});
