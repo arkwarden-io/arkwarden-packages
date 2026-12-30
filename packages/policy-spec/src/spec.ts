@@ -743,18 +743,35 @@ export function resolvePath(
   path: string,
   opts: { keepEmptyList?: boolean } = {},
 ): unknown[] {
+  return walkPath(root, path, opts).values;
+}
+
+/** {@link resolvePath}, also saying whether any block on the way did not set the path: it
+ *  lacked a segment, held null there, or had an empty block list before the leaf. */
+function walkPath(
+  root: unknown,
+  path: string,
+  opts: { keepEmptyList?: boolean },
+): { values: unknown[]; missing: boolean } {
   let level: unknown[] = [root];
-  for (const segment of path.split(".")) {
+  let missing = false;
+  const segments = path.split(".");
+  for (const [i, segment] of segments.entries()) {
     const next: unknown[] = [];
     for (const node of level) {
-      for (const member of node !== null && Array.isArray(node) ? node : [node]) {
-        if (member === null || typeof member !== "object") continue;
+      const members = node !== null && Array.isArray(node) ? node : [node];
+      // an unwritten nested block is `[]` in plan JSON. `level` holds the children of the
+      // previous segment here, so an empty one is a block that is not there
+      if (members.length === 0) missing = true;
+      for (const member of members) {
         // Own keys only: `tags.toString` must resolve to nothing, as it does in
         // the emitted Rego, not to an inherited Object.prototype method.
-        if (!Object.hasOwn(member, segment)) continue;
-        const child = (member as Record<string, unknown>)[segment];
-        if (child === undefined) continue;
-        next.push(child);
+        const child =
+          member !== null && typeof member === "object" && Object.hasOwn(member, segment)
+            ? (member as Record<string, unknown>)[segment]
+            : undefined;
+        if (child === undefined || (child === null && i === segments.length - 1)) missing = true;
+        if (child !== undefined) next.push(child);
       }
     }
     level = next;
@@ -770,7 +787,7 @@ export function resolvePath(
       out.push(member);
     }
   }
-  return out;
+  return { values: out, missing };
 }
 
 /** Does one resolved value satisfy the rule? Type-guarded throughout, because
@@ -839,11 +856,12 @@ export type SpecVerdict = {
 };
 
 /** Evaluate a spec against ONE resource's planned values. Universal over the
- *  resolved values: a list where one element is wrong is a violation. A value
+ *  resolved values: a list where one element is wrong is a violation, and with
+ *  `when_absent=violation` so is one element that does not set the attribute. A value
  *  that could not be checked counts against the rule too, but is reported as
  *  {@link SpecVerdict.undetermined} unless a real failure is also present. */
 export function evaluateSpec(spec: PolicyRuleSpec, values: unknown): SpecVerdict {
-  const resolved = resolvePath(values, spec.attribute, {
+  const { values: resolved, missing } = walkPath(values, spec.attribute, {
     keepEmptyList: spec.operator === "non_empty",
   });
   if (resolved.length === 0) {
@@ -866,6 +884,11 @@ export function evaluateSpec(spec: PolicyRuleSpec, values: unknown): SpecVerdict
     if (budget.last) unchecked.push(budget.last);
     else bad.push(v);
   }
+  if (bad.length === 0 && missing && spec.when_absent === "violation")
+    return {
+      violates: true,
+      reason: `${spec.attribute} is absent from at least one block and when_absent=violation`,
+    };
   if (bad.length === 0 && unchecked.length === 0)
     return {
       violates: false,
