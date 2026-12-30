@@ -348,3 +348,26 @@ describe("CODEOWNERS", () => {
     expect(entry?.slice(1).length ?? 0).toBeGreaterThan(0);
   });
 });
+
+// CONTRACTS_READ_TOKEN reads private repositories, and checkout holds it until its post step.
+// Dependency code in that job must run in a container, never on the runner.
+describe("workflow jobs that hold CONTRACTS_READ_TOKEN", () => {
+  const holders = workflows.flatMap(({ file, jobs }) =>
+    jobs
+      .filter((job) => JSON.stringify(job.steps).includes("secrets.CONTRACTS_READ_TOKEN"))
+      .map((job) => [`${file}:${job.name}`, job] as const),
+  );
+
+  it("exist, so this check is not vacuous", () => {
+    expect(holders.map(([label]) => label)).toContain("ci.yml:contracts");
+  });
+
+  it.each(holders)("%s installs and runs nothing on the runner", (_label, job) => {
+    for (const step of job.steps) {
+      if (step.uses !== undefined) expect(step.uses).toMatch(/^actions\/checkout@[0-9a-f]{40}$/);
+      // what `docker run ... sh -c '...'` is given runs inside the container
+      const onRunner = scriptText(step.run ?? "").replace(/'[^']*'/g, "''");
+      expect(onRunner).not.toMatch(/\b(?:npm|npx|pnpm|yarn|corepack|node|pip)\s/);
+    }
+  });
+});

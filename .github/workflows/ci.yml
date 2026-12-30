@@ -128,24 +128,25 @@ jobs:
           token: ${{ secrets.CONTRACTS_READ_TOKEN }}
           persist-credentials: false
 
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          package_json_file: arkwarden-packages/package.json
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-
-      - run: pnpm install --frozen-lockfile --ignore-scripts
-        working-directory: arkwarden-packages
-
-      - run: >-
-          pnpm exec vitest run
-          packages/core/src/adoption.contract.test.ts
-          packages/core/src/contentHash.contract.test.ts
-          packages/crosswalk/src/frameworks.test.ts
-          packages/policy-spec/src/spec.test.ts
-        working-directory: arkwarden-packages
+      # The key was used above, and a token action's post step still holds it. So nothing is
+      # installed or run on the runner: dependencies and tests run in a container that sees a
+      # copy of the sources and nothing else of the runner (no actions, processes or socket).
+      - name: Run the contract tests in a container
+        run: |
+          work="$RUNNER_TEMP/contracts"
+          mkdir "$work"
+          tar --exclude=.git -cf - arkwarden-packages arkwarden-refactor arkwarden-mcp arkwarden-cloud arkwarden-proxy | tar -xf - -C "$work"
+          docker run --rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges \
+            -v "$work:/work" -w /work/arkwarden-packages \
+            -e HOME=/tmp -e CI=true -e COREPACK_ENABLE_DOWNLOAD_PROMPT=0 -e ADOPTION_SIBLINGS_REQUIRED=1 \
+            node:24-bookworm@sha256:94e2ee3f505eff24c7ce2b866a6df9285f9652c42c9beefd1070ec3effc13e1f sh -ceu '
+              corepack pnpm install --frozen-lockfile --ignore-scripts
+              corepack pnpm exec vitest run \
+                packages/core/src/adoption.contract.test.ts \
+                packages/core/src/contentHash.contract.test.ts \
+                packages/crosswalk/src/frameworks.test.ts \
+                packages/policy-spec/src/spec.test.ts
+            '
 
   # Mechanically enforce the SHA-pinning the workflows follow by hand: every
   # third-party `uses:` must be a full commit SHA, and the `# vX.Y.Z` comment
