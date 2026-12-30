@@ -21,9 +21,12 @@ import { redactSecrets } from "@arkwarden/core/redact";
 import { filterEnv } from "@arkwarden/core/secrets";
 import {
   $async,
+  configHooksOff,
+  GIT_CONFIG_HOOK_KEYS,
   GIT_CONFIG_ISOLATION_ENV,
   GIT_PROGRAM_PINS,
   gitRepositoryRoot,
+  withGitConfig,
 } from "@arkwarden/sandbox/shell";
 import { spawn } from "@arkwarden/sandbox/subprocess";
 import { defaultGitHost, type GitAuthServer } from "./gitAuthServer.ts";
@@ -204,6 +207,8 @@ type RepositoryNetworkConfig = {
   remotes: string[];
   /** the `http.*` keys in the repository-local (and worktree) config that name a network variable */
   httpKeys: string[];
+  /** the keys that declare a `hook.<name>` in that config */
+  hookKeys: string[];
 };
 
 /**
@@ -228,10 +233,11 @@ function readRepositoryNetworkConfig(
         "-c",
         `safe.directory=${root}`,
         "config",
+        "--includes",
         "-z",
         "--name-only",
         "--get-regexp",
-        `^(remote\\..*\\.(url|pushurl|proxy|proxyauthmethod)|http\\.(.*\\.)?(${URL_SCOPABLE_NETWORK_VARIABLES.join("|")}))$`,
+        `${GIT_CONFIG_HOOK_KEYS}|^(remote\\..*\\.(url|pushurl|proxy|proxyauthmethod)|http\\.(.*\\.)?(${URL_SCOPABLE_NETWORK_VARIABLES.join("|")}))$`,
       ],
       {
         cwd,
@@ -244,15 +250,21 @@ function readRepositoryNetworkConfig(
     );
   } catch (err) {
     // exit 1: no key matched, so there is nothing to pin or refuse
-    if ((err as { status?: number }).status === 1) return { remotes: [], httpKeys: [] };
+    if ((err as { status?: number }).status === 1)
+      return { remotes: [], httpKeys: [], hookKeys: [] };
     throw new Error(
       `$git: could not read the repository's remotes and network settings: ${errorMessage(err)}`,
     );
   }
   const remotes = new Set<string>();
   const httpKeys: string[] = [];
+  const hookKeys: string[] = [];
   for (const key of (out ?? "").split("\0")) {
     if (!key) continue;
+    if (key.startsWith("hook.")) {
+      hookKeys.push(key);
+      continue;
+    }
     if (key.toLowerCase().startsWith("http.")) {
       httpKeys.push(key);
       continue;
@@ -262,7 +274,7 @@ function readRepositoryNetworkConfig(
       throw new Error(`$git: remote name ${JSON.stringify(name)} cannot be pinned safely`);
     remotes.add(name);
   }
-  return { remotes: [...remotes], httpKeys };
+  return { remotes: [...remotes], httpKeys, hookKeys };
 }
 
 /** whether a `http.<scope>` URL pattern could match some https URL on `host` (any path, port or user). */
@@ -612,6 +624,9 @@ export async function $git(
     // token by invoking the askpass script itself.
     ...(options.disableHooks === false ? [] : ["-c", "core.hooksPath=/dev/null"]),
     subcommand,
+    // a submodule's own config is not read above, so its hooks and proxy would be in force
+    // beside the token; `submodule.<name>.*` settings lose only to the flag itself
+    "--no-recurse-submodules",
     ...args,
   ];
 
@@ -631,7 +646,11 @@ export async function $git(
         // env-based config injection (GIT_CONFIG_COUNT=0 for the KEY_n/VALUE_n form,
         // GIT_CONFIG_PARAMETERS="" for the legacy quoted list — independent systems).
         // Those files can run a program or rewrite the remote; see the constant.
-        ...GIT_CONFIG_ISOLATION_ENV,
+        // a hook the config declares is not under core.hooksPath: each is switched off by name
+        ...withGitConfig(
+          { ...GIT_CONFIG_ISOLATION_ENV },
+          options.disableHooks === false ? {} : configHooksOff(repositoryConfig.hookKeys),
+        ),
       },
       activityTimeout: 0,
       timeout: options.timeoutMs ?? DEFAULT_GIT_TIMEOUT_MS,

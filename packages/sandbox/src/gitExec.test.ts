@@ -6,6 +6,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -18,7 +19,14 @@ import {
   GIT_TRANSPORT_ENV,
   isolatedGitEnv,
 } from "./gitExec.ts";
-import { $, GIT_CONFIG_ISOLATION_ENV, GIT_PROGRAM_PINS } from "./shell.ts";
+import {
+  $,
+  GIT_CONFIG_ISOLATION_ENV,
+  GIT_PROGRAM_PINS,
+  gitRepositoriesEntered,
+  gitExec as shellGitExec,
+  gitExecAsync as shellGitExecAsync,
+} from "./shell.ts";
 
 /** the runner as a host binds it, here with the `git` on PATH */
 const { gitExec, gitExecAsync, repositoryDriverConfig } = createGitExec({ program: () => "git" });
@@ -398,7 +406,8 @@ describe("createGitExec", () => {
     expect(asked).toBe(4);
     expect(git.repositoryDriverConfig(repo)).toEqual({});
     expect(asked).toBe(5);
-    const lines = recorded();
+    // the submodule listing comes before each driver read
+    const lines = recorded().filter((line) => !line.includes(" ls-files "));
     expect(lines).toHaveLength(5);
     expect(lines[0]).toMatch(/^config --includes --get-regexp -z \^\(filter\|diff\|merge\)/);
     // the call itself runs with the transport and isolation set
@@ -453,7 +462,7 @@ describe("createGitExec", () => {
     git.gitExec(["status", "--porcelain"], { cwd: repo, log: false });
     // a `-C` with nothing after it is passed on as written, for git to refuse
     expect(() => git.gitExec(["-C"], { cwd: repo, log: false })).toThrow();
-    const calls = recorded().filter((line) => !line.startsWith("config --includes"));
+    const calls = recorded().filter((line) => !/config --includes|ls-files/.test(line));
     expect(calls[0]).toMatch(
       new RegExp(
         `^-C ${repo} -c core.quotePath=false log --no-ext-diff --no-textconv --oneline \\|`,
@@ -574,7 +583,7 @@ describe("the module's lists, as it builds them", () => {
     const ran = readFileSync(calls, "utf-8")
       .trim()
       .split("\n")
-      .filter((line) => !line.startsWith("config --includes"));
+      .filter((line) => !/config --includes|ls-files/.test(line));
     expect(ran).toEqual([
       "diff --no-ext-diff --no-textconv",
       "log --no-ext-diff --no-textconv",
@@ -582,5 +591,187 @@ describe("the module's lists, as it builds them", () => {
       "status",
       "rev-parse",
     ]);
+  });
+});
+
+describe("hooks declared in the repository's configuration", () => {
+  let repo: string;
+  beforeEach(() => {
+    repo = mkdtempSync(join(tmpdir(), "sbx-confighook-"));
+    execFileSync("git", ["init", "-q", repo]);
+    for (const [key, value] of [
+      ["hook.planted.command", "true"],
+      ["hook.planted.event", "pre-push"],
+      ["hook.a=b.event", "reference-transaction"],
+    ] as const) {
+      execFileSync("git", ["-C", repo, "config", key, value]);
+    }
+  });
+  afterEach(() => rmSync(repo, { recursive: true, force: true }));
+
+  it("are each switched off for every call", () => {
+    expect(repositoryDriverConfig(repo)).toEqual({
+      "hook.planted.enabled": "false",
+      "hook.a=b.enabled": "false",
+    });
+    expect(gitExec(["config", "--get", "hook.a=b.enabled"], { cwd: repo }).trim()).toBe("false");
+  });
+
+  it("are switched off by the deprecated gitExec too", () => {
+    const out = shellGitExec(["config", "--get", "hook.planted.enabled"], { cwd: repo });
+    expect(out.trim()).toBe("false");
+  });
+});
+
+describe("a repository whose configuration needs the caller's environment, or has submodules", () => {
+  let root: string;
+  let top: string;
+  let ran: string;
+  const git = (cwd: string, ...args: string[]) =>
+    execFileSync(
+      "git",
+      [
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@example.com",
+        "-c",
+        "protocol.file.allow=always",
+        ...args,
+      ],
+      { cwd, env: { PATH: process.env.PATH ?? "", HOME: root, GIT_CONFIG_NOSYSTEM: "1" } },
+    );
+
+  beforeEach(() => {
+    root = realpathSync(mkdtempSync(join(tmpdir(), "sbx-submodule-")));
+    top = join(root, "top");
+    ran = join(root, "ran");
+    git(root, "init", "-q", "sub");
+    writeFileSync(join(root, "sub", "f"), "a\n");
+    git(join(root, "sub"), "add", "f");
+    git(join(root, "sub"), "commit", "-qm", "i");
+    git(root, "init", "-q", "top");
+    git(top, "submodule", "add", "-q", join(root, "sub"), "s");
+    git(top, "commit", "-qm", "s");
+    vi.stubEnv("HOME", root);
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it("reads an include under the HOME the call uses", () => {
+    git(top, "config", "include.path", "~/more");
+    git(top, "config", "hook.p.event", "pre-push");
+    writeFileSync(join(root, "more"), '[hook "q"]\n\tevent = pre-push\n');
+    const expected = { "hook.p.enabled": "false", "hook.q.enabled": "false" };
+    expect(repositoryDriverConfig(top)).toEqual(expected);
+    expect(gitExec(["config", "--get", "hook.p.enabled"], { cwd: top }).trim()).toBe("false");
+    expect(shellGitExec(["config", "--get", "hook.p.enabled"], { cwd: top }).trim()).toBe("false");
+    // the HOME a call passes is the one read
+    vi.stubEnv("HOME", join(root, "elsewhere"));
+    expect(repositoryDriverConfig(top, { HOME: root })).toEqual(expected);
+  });
+
+  it("refuses the call when git cannot read the configuration", () => {
+    git(top, "config", "include.path", "~/more");
+    vi.stubEnv("HOME", undefined);
+    expect(() => gitExec(["status"], { cwd: top, log: false })).toThrow();
+    expect(() => shellGitExec(["status"], { cwd: top, log: false })).toThrow();
+  });
+
+  it("switches off what a checked-out submodule's configuration names", () => {
+    const inside = join(top, "s");
+    git(inside, "config", "hook.p.event", "post-index-change");
+    git(inside, "config", "filter.m.clean", `touch ${ran}; cat`);
+    writeFileSync(join(top, ".git", "modules", "s", "info", "attributes"), "* filter=m\n");
+    writeFileSync(join(inside, "f"), "b\n");
+    expect(repositoryDriverConfig(top)).toMatchObject({
+      "hook.p.enabled": "false",
+      "filter.m.clean": "cat",
+    });
+    gitExec(["status", "--porcelain"], { cwd: top, log: false });
+    expect(existsSync(ran)).toBe(false);
+    expect(shellGitExec(["config", "--get", "hook.p.enabled"], { cwd: top }).trim()).toBe("false");
+  });
+
+  it("still runs when a submodule's `.git` leads nowhere", () => {
+    writeFileSync(join(top, "s", ".git"), `gitdir: ${join(root, "gone")}\n`);
+    expect(gitExec(["log", "--format=%s"], { cwd: top, log: false })).toBe("s");
+    expect(shellGitExec(["log", "--format=%s"], { cwd: top, log: false })).toBe("s");
+  });
+
+  it("ends at once on a submodule whose `.git` is an empty directory", () => {
+    rmSync(join(top, "s", ".git"));
+    mkdirSync(join(top, "s", ".git"));
+    expect(gitExec(["log", "--format=%s"], { cwd: top, log: false })).toBe("s");
+    expect(shellGitExec(["log", "--format=%s"], { cwd: top, log: false })).toBe("s");
+    expect(repositoryDriverConfig(top)).toEqual({});
+  });
+
+  it("visits no directory twice when a submodule's path links back to the top", () => {
+    rmSync(join(top, "s"), { recursive: true });
+    symlinkSync(".", join(top, "s"));
+    git(top, "config", "hook.p.event", "pre-push");
+    expect(gitRepositoriesEntered("git", top, { PATH: process.env.PATH ?? "" })).toHaveLength(1);
+    expect(repositoryDriverConfig(top)).toEqual({ "hook.p.enabled": "false" });
+  });
+
+  it.each(["", "junk\n"])("still runs when a submodule's `.git` is a file holding %j", (held) => {
+    writeFileSync(join(top, "s", ".git"), held);
+    expect(gitExec(["log", "--format=%s"], { cwd: top, log: false })).toBe("s");
+    expect(shellGitExec(["log", "--format=%s"], { cwd: top, log: false })).toBe("s");
+  });
+
+  it("leaves a `-C` directory that is not there for git to report", async () => {
+    for (const missing of [join(root, "gone"), join(root, "sub", "f")]) {
+      for (const run of [gitExec, shellGitExec, gitExecAsync, shellGitExecAsync]) {
+        const onError = vi.fn();
+        await run(["-C", missing, "log"], { cwd: top, log: false, onError });
+        expect(onError).toHaveBeenCalledOnce();
+        expect(JSON.stringify(onError.mock.calls[0])).toContain("cannot change to");
+      }
+    }
+  });
+
+  it("still runs when `--work-tree` names a directory that is not there", () => {
+    const args = [`--work-tree=${join(root, "gone")}`, "log", "--format=%s"];
+    expect(gitExec(args, { cwd: top, log: false })).toBe("s");
+    expect(shellGitExec(args, { cwd: top, log: false })).toBe("s");
+  });
+
+  it("switches off hooks of the repository that `-C`, `--git-dir` or `--work-tree` name", () => {
+    const other = join(root, "other");
+    git(root, "init", "-q", "other");
+    git(other, "config", "hook.o.event", "pre-push");
+    const read = ["config", "--get", "hook.o.enabled"];
+    for (const args of [
+      ["-C", other],
+      ["-C", root, "-c", "core.quotePath=false", "-C", "other"],
+      [`--git-dir=${join(other, ".git")}`],
+      ["--git-dir", "../other/.git", "--work-tree", "../other"],
+    ]) {
+      for (const run of [gitExec, shellGitExec]) {
+        expect(run([...args, ...read], { cwd: top, log: false }), args.join(" ")).toBe("false");
+      }
+    }
+  });
+
+  it("rejects, or tells onError, when the configuration cannot be read", async () => {
+    git(top, "config", "include.path", "~/more");
+    vi.stubEnv("HOME", undefined);
+    for (const run of [gitExec, shellGitExec]) {
+      const onError = vi.fn();
+      expect(run(["status"], { cwd: top, log: false, onError })).toBe("");
+      expect(onError).toHaveBeenCalledOnce();
+    }
+    for (const run of [gitExecAsync, shellGitExecAsync]) {
+      // a synchronous throw would fail the test on this line
+      const failed = run(["status"], { cwd: top, log: false });
+      await expect(failed).rejects.toThrow("Command failed");
+      const onError = vi.fn();
+      await expect(run(["status"], { cwd: top, log: false, onError })).resolves.toBe("");
+      expect(onError).toHaveBeenCalledOnce();
+    }
   });
 });

@@ -1,10 +1,11 @@
 import {
   type ChildProcess,
+  execFileSync,
   spawn as nodeSpawn,
   type SpawnSyncOptionsWithStringEncoding,
   spawnSync,
 } from "node:child_process";
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { neutraliseRunnerCommands } from "@arkwarden/core/logger";
@@ -509,6 +510,204 @@ const GIT_PINNED_CONFIG: readonly string[] = Object.freeze([
   ...GIT_PROGRAM_PINS,
 ]);
 
+/**
+ * The keys that declare a hook in git's configuration (git 2.54 and later). `core.hooksPath`
+ * does not turn these off.
+ */
+export const GIT_CONFIG_HOOK_KEYS = "^hook\\..+\\.(command|event)$";
+
+/** `hook.<name>.enabled=false` for every hook that `keys` (config key names) declare. */
+export function configHooksOff(keys: readonly string[]): Record<string, string> {
+  const off: Record<string, string> = {};
+  for (const key of keys) {
+    if (!/^hook\..+\.(command|event)$/.test(key)) continue;
+    off[`${key.slice(0, key.lastIndexOf("."))}.enabled`] = "false";
+  }
+  return off;
+}
+
+/**
+ * `config` added to `env` as `GIT_CONFIG_*` entries (the command-line scope), after any that are
+ * there. Used where a key can hold `=`, which `-c key=value` cannot carry.
+ */
+export function withGitConfig(
+  env: Record<string, string>,
+  config: Record<string, string>,
+): Record<string, string> {
+  let count = Number(env.GIT_CONFIG_COUNT ?? 0) || 0;
+  const out = { ...env };
+  for (const [key, value] of Object.entries(config)) {
+    out[`GIT_CONFIG_KEY_${count}`] = key;
+    out[`GIT_CONFIG_VALUE_${count}`] = value;
+    out.GIT_CONFIG_COUNT = String(++count);
+  }
+  return out;
+}
+
+/** `path` as git reaches it from `base`: symlinks are followed before any `..` after them. */
+function reachedFrom(base: string, path: string): string {
+  if (path === "") return base;
+  const joined = isAbsolute(path) ? path : `${base}/${path}`;
+  try {
+    return realpathSync.native(joined);
+  } catch {
+    return joined;
+  }
+}
+
+/** Where git will work for `args`: the global options before the subcommand can move it. */
+function gitTarget(
+  args: readonly string[],
+  cwd: string,
+  env: Record<string, string>,
+): { cwd: string; env: Record<string, string> } {
+  let dir = cwd;
+  const out = { ...env };
+  let bare = false;
+  for (let i = 0; args[i]?.startsWith("-"); i++) {
+    const arg = args[i] as string;
+    const equals = arg.indexOf("=");
+    const name = equals < 0 ? arg : arg.slice(0, equals);
+    const value = () => (equals < 0 ? (args[++i] ?? "") : arg.slice(equals + 1));
+    if (arg === "-C") dir = reachedFrom(dir, args[++i] ?? "");
+    else if (name === "--git-dir") out.GIT_DIR = value();
+    else if (name === "--work-tree") out.GIT_WORK_TREE = value();
+    else if (arg === "--bare") bare = true;
+    // the other options that take the next argument as their value
+    else if (["-c", "--namespace", "--config-env", "--attr-source"].includes(arg)) i++;
+  }
+  if (bare) out.GIT_DIR ??= dir;
+  // relative ones are relative to the directory git ends up in, and the reads move about
+  for (const key of ["GIT_DIR", "GIT_WORK_TREE"] as const) {
+    const path = out[key];
+    if (path) out[key] = reachedFrom(dir, path);
+  }
+  return { cwd: dir, env: out };
+}
+
+function isDirectory(path: string): boolean {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The directories whose repository configuration one git call can act on, each with the
+ * environment to read it under: `cwd`, and every checked-out submodule below its repository,
+ * because `status`, `diff` and `add` run git inside them. `-C`, `--git-dir` and `--work-tree`
+ * in `args` are followed. Throws when git cannot list them.
+ */
+export function gitRepositoriesEntered(
+  git: string,
+  cwd: string,
+  env: Record<string, string>,
+  args: readonly string[] = [],
+): [dir: string, env: Record<string, string>][] {
+  const target = gitTarget(args, cwd, env);
+  // `-C` to a directory that is not there: nothing to read, and git's own error names it
+  if (target.cwd !== cwd && !isDirectory(target.cwd)) return [];
+  const { GIT_DIR: gitDir, GIT_WORK_TREE: workTree } = target.env;
+  const found = gitRepositoryRoot(target.cwd);
+  const root = workTree || (gitDir ? target.cwd : found);
+  const entered: [string, Record<string, string>][] = [[target.cwd, target.env]];
+  if (!gitDir && !existsSync(join(found, ".git"))) return entered;
+  // a work tree given alone does not move the repository: it is still the one found from `cwd`
+  const topEnv = workTree && !gitDir ? { ...target.env, GIT_DIR: join(found, ".git") } : target.env;
+  // git drops these when it enters a submodule, so they must not steer the reads there
+  const { GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE, GIT_COMMON_DIR, ...inner } = target.env;
+  // real paths: a submodule's path can be a link back to a directory already listed
+  const seen = new Set<string>();
+  const visit = (dir: string, listEnv: Record<string, string>): void => {
+    const real = realpathSync(dir);
+    if (seen.has(real)) return;
+    seen.add(real);
+    let listed: string;
+    try {
+      listed = execFileSync(
+        git,
+        [...GIT_PINNED_CONFIG, "-c", `safe.directory=${dir}`, "ls-files", "-z", "--stage"],
+        {
+          cwd: dir,
+          encoding: "utf-8",
+          // the messages matched below must not be translated
+          env: { ...listEnv, LC_ALL: "C" },
+          stdio: ["ignore", "pipe", "pipe"],
+          maxBuffer: 256 * 1024 * 1024,
+          timeout: 10_000,
+        },
+      );
+    } catch (error) {
+      // a `.git` git does not take for a repository: it enters nothing from there
+      if (/not a git repository|invalid gitfile format/.test(String((error as Error).message)))
+        return;
+      throw error;
+    }
+    const entries = listed.split("\0");
+    // a submodule with no repository of its own (an empty `.git` directory): git answered
+    // from the one above, which lists this very directory as a submodule
+    const isThisOne = (entry: string) => entry.startsWith("160000 ") && entry.endsWith("\t./");
+    if (listEnv === inner && entries.some(isThisOne)) return;
+    // only now: a submodule whose `.git` leads nowhere has no configuration to read
+    if (listEnv === inner) entered.push([dir, inner]);
+    const paths = new Set<string>();
+    for (const entry of entries) {
+      // mode 160000 is a submodule
+      if (entry.startsWith("160000 ")) paths.add(join(dir, entry.slice(entry.indexOf("\t") + 1)));
+    }
+    for (const path of paths) {
+      if (!existsSync(join(path, ".git"))) continue;
+      visit(path, inner);
+    }
+  };
+  // a `--work-tree` that is not there holds no submodules
+  if (isDirectory(root)) visit(root, topEnv);
+  return entered;
+}
+
+/**
+ * The names of the hook keys in the configuration of every repository the call can enter, and
+ * what they include, read with the user and system configuration off and the call's own
+ * environment (`include.path=~/...` needs its `HOME`). Throws when git cannot say.
+ */
+function repositoryHookKeys(
+  git: string,
+  cwd: string,
+  env: Record<string, string>,
+  args: readonly string[],
+): string[] {
+  return gitRepositoriesEntered(git, cwd, env, args).flatMap(([dir, dirEnv]) => {
+    try {
+      return execFileSync(
+        git,
+        [
+          ...GIT_PINNED_CONFIG,
+          "-c",
+          `safe.directory=${gitRepositoryRoot(dir)}`,
+          "config",
+          "--includes",
+          "-z",
+          "--name-only",
+          "--get-regexp",
+          GIT_CONFIG_HOOK_KEYS,
+        ],
+        {
+          cwd: dir,
+          encoding: "utf-8",
+          env: dirEnv,
+          stdio: ["ignore", "pipe", "pipe"],
+          timeout: 10_000,
+        },
+      ).split("\0");
+    } catch (error) {
+      // exit 1: no such key
+      if ((error as { status?: number }).status === 1) return [];
+      throw error;
+    }
+  });
+}
+
 interface GitExecOptions extends Omit<ShellOptions, "env"> {
   /** extra environment, merged over the restricted base and the isolation set. */
   env?: Record<string, string>;
@@ -531,8 +730,34 @@ interface GitExecOptions extends Omit<ShellOptions, "env"> {
  * is now ignored, so it is passed on the command line, where git accepts it.
  */
 export function gitExec(args: string[], options: GitExecOptions = {}): string {
-  const [cmd, fullArgs, shellOptions] = gitInvocation(args, options);
-  return $(cmd, fullArgs, shellOptions);
+  let invocation: ReturnType<typeof gitInvocation>;
+  try {
+    invocation = gitInvocation(args, options);
+  } catch (error) {
+    return unreadConfig(options.gitPath ?? "git", args, options, error);
+  }
+  return $(...invocation);
+}
+
+/**
+ * The end of a git call that was not run because its repository configuration could not be
+ * read: reported as a failed command is, so `onError` hears of it, else it throws.
+ */
+export function unreadConfig(
+  cmd: string,
+  args: string[],
+  options: Omit<ShellOptions, "env"> | undefined,
+  error: unknown,
+): string {
+  const failed = error as NodeJS.ErrnoException & { status?: number; stderr?: string };
+  return settle(cmd, args, options, {
+    status: failed.status ?? null,
+    stdout: "",
+    stderr: failed.stderr ?? "",
+    code: failed.code,
+    signal: undefined,
+    errorMessage: failed.message,
+  });
 }
 
 /**
@@ -542,8 +767,16 @@ export function gitExec(args: string[], options: GitExecOptions = {}): string {
  * @deprecated Use `createGitExec` from `@arkwarden/sandbox/gitExec` (see `gitExec`).
  */
 export function gitExecAsync(args: string[], options: GitExecOptions = {}): Promise<string> {
-  const [cmd, fullArgs, shellOptions] = gitInvocation(args, options);
-  return $async(cmd, fullArgs, shellOptions);
+  let invocation: ReturnType<typeof gitInvocation>;
+  try {
+    invocation = gitInvocation(args, options);
+  } catch (error) {
+    // a promise either way: what `unreadConfig` throws rejects it
+    return new Promise((done) =>
+      done(unreadConfig(options.gitPath ?? "git", args, options, error)),
+    );
+  }
+  return $async(...invocation);
 }
 
 function gitInvocation(
@@ -552,9 +785,15 @@ function gitInvocation(
 ): [cmd: string, args: string[], options: ShellOptions] {
   const { gitPath, env, ...rest } = options;
   const cwd = options.cwd ?? process.cwd();
+  const git = gitPath ?? "git";
+  const root = gitRepositoryRoot(cwd);
+  const callEnv = { ...GIT_CONFIG_ISOLATION_ENV, ...env };
+  const hooksOff = configHooksOff(
+    repositoryHookKeys(git, cwd, resolveEnv(callEnv) as Record<string, string>, args),
+  );
   return [
-    gitPath ?? "git",
-    [...GIT_PINNED_CONFIG, "-c", `safe.directory=${gitRepositoryRoot(cwd)}`, ...args],
-    { ...rest, cwd, env: { ...GIT_CONFIG_ISOLATION_ENV, ...env } },
+    git,
+    [...GIT_PINNED_CONFIG, "-c", `safe.directory=${root}`, ...args],
+    { ...rest, cwd, env: withGitConfig(callEnv, hooksOff) },
   ];
 }
