@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.7](https://github.com/arkwarden-io/arkwarden-packages/compare/core-v0.3.6...core-v0.3.7) (2026-12-30)
+
+
+### Bug Fixes
+
+* redact secret-named plan values and apply required attributes to every block ([#112](https://github.com/arkwarden-io/arkwarden-packages/issues/112)) ([84bfd9f](https://github.com/arkwarden-io/arkwarden-packages/commit/84bfd9faac15b7365fcc2095e8422cfc129a5d88e6261d77ef633ba1bcb91809))
+* seal the tool cache, hide ssh-agent and switch off hooks in repository configuration ([#115](https://github.com/arkwarden-io/arkwarden-packages/issues/115)) ([eb9c302](https://github.com/arkwarden-io/arkwarden-packages/commit/eb9c302ae5264668ed466242664708e5d9d8cbbeb7eb251121a9eede8311fd61))
+
 ## [0.3.6](https://github.com/arkwarden-io/arkwarden-packages/compare/core-v0.3.5...core-v0.3.6) (2026-12-28)
 
 
