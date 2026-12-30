@@ -13,11 +13,12 @@ import {
   openSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // the module is mocked below; the reader is run with the real one
@@ -60,12 +61,16 @@ class FakeProc extends EventEmitter {
 /** what each launch was given as stdin: the file its `stdio[0]` names, read while it is open. */
 let stdinOfLaunch: Buffer | undefined;
 
+/** where that file was made, by the descriptor's own link. */
+let stdinPathOfLaunch: string | undefined;
+
 /** `spawn` returns `proc` and records the stdin file it was given (it is closed once spawn returns). */
 function spawnReturning(proc: FakeProc) {
   stdinOfLaunch = undefined;
   cp.spawn.mockImplementation((_cmd: string, _args: string[], opts: { stdio: unknown[] }) => {
     const fd = opts.stdio[0];
     stdinOfLaunch = typeof fd === "number" ? readFileSync(fd) : undefined;
+    stdinPathOfLaunch = typeof fd === "number" ? readlinkSync(`/proc/self/fd/${fd}`) : undefined;
     return proc;
   });
 }
@@ -224,9 +229,19 @@ describe("the command's environment under sudo unshare", () => {
   it("leaves no file behind: the stream is unlinked before the launch", async () => {
     sudoOnly();
     const shell = await load();
-    const before = readdirSync(tmpdir()).filter((n) => n.startsWith("sbx-stdin-"));
     await runToExit(shell, { env: { PATH: "/usr/bin", A: SECRET } });
-    expect(readdirSync(tmpdir()).filter((n) => n.startsWith("sbx-stdin-"))).toEqual(before);
+    expect(readdirSync(dirname(stdinPathOfLaunch ?? ""))).toEqual([]);
+  });
+
+  it("makes the file in a directory the launch covers, so no command can reach it", async () => {
+    sudoOnly();
+    const shell = await load();
+    const { script } = await runToExit(shell, { env: { PATH: "/usr/bin", A: SECRET } });
+    const dir = dirname(stdinPathOfLaunch ?? "");
+    expect(dir).not.toBe(tmpdir());
+    const cover = `'/usr/bin/mount' -t tmpfs tmpfs '${dir}' || exit 125;`;
+    expect(script).toContain(cover);
+    expect(script.indexOf(cover)).toBeLessThan(script.indexOf("exec '/usr/bin/setpriv'"));
   });
 
   it("is carried the same way to a background command", async () => {

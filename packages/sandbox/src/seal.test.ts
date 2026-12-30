@@ -26,6 +26,7 @@ import {
   actionRootDirs,
   hideCommands,
   homeSealCommands,
+  linkedToolDirs,
   mkdirWithin,
   prepareHarnessSeal,
   privateHomeCommands,
@@ -850,5 +851,64 @@ describe("privateHomeCommands", () => {
     expect(privateHomeCommands("/tmp/a'b", "/usr/bin/mount", { uid: 1, gid: 1 })).toContain(
       "tmpfs '/tmp/a'\\''b' ||",
     );
+  });
+});
+
+describe("linkedToolDirs", () => {
+  let root: string;
+  beforeEach(() => {
+    root = realpathSync(mkdtempSync(join(tmpdir(), "sbx-links-")));
+    for (const dir of ["bin", "lib/node_modules/npm/bin", "venv/bin", "repo"]) {
+      mkdirSync(join(root, dir), { recursive: true });
+    }
+    for (const file of ["lib/node_modules/npm/bin/npm-cli.js", "venv/bin/checkov", "repo/run"]) {
+      writeFileSync(join(root, file), "x");
+    }
+    symlinkSync(join(root, "lib/node_modules/npm/bin/npm-cli.js"), join(root, "bin/npm"));
+    symlinkSync(join(root, "venv/bin/checkov"), join(root, "bin/checkov"));
+    symlinkSync(join(root, "repo/run"), join(root, "bin/run"));
+  });
+  afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+  const writable = { isRootControlled: () => false };
+
+  it("names what holds the files the PATH links point at, outside the workspaces", () => {
+    const found = linkedToolDirs(join(root, "bin"), [join(root, "repo")], undefined, writable);
+    expect(found.sort()).toEqual([join(root, "lib/node_modules"), join(root, "venv")]);
+  });
+
+  it("names the file alone where its directory holds a workspace or is the home", () => {
+    const found = linkedToolDirs(
+      join(root, "bin"),
+      [join(root, "repo")],
+      join(root, "venv"),
+      writable,
+    );
+    expect(found).toContain(join(root, "venv/bin/checkov"));
+  });
+
+  it("leaves what only root can change", () => {
+    const probe = { isRootControlled: () => true };
+    expect(linkedToolDirs(join(root, "bin"), [], undefined, probe)).toEqual([]);
+  });
+
+  it("names the directories that hold a link on the way, so it cannot be repointed", () => {
+    for (const dir of ["opt/v1/bin", "other/bin", "sdk/v2/bin"]) {
+      mkdirSync(join(root, dir), { recursive: true });
+    }
+    writeFileSync(join(root, "opt/v1/bin/t"), "x");
+    writeFileSync(join(root, "sdk/v2/bin/u"), "x");
+    symlinkSync("v1", join(root, "opt/current"));
+    symlinkSync(join(root, "opt/current/bin/t"), join(root, "other/bin/t"));
+    // the PATH entry itself goes through a link
+    symlinkSync("v2", join(root, "sdk/latest"));
+    const path = [join(root, "other/bin"), join(root, "sdk/latest/bin")].join(":");
+
+    const found = linkedToolDirs(path, [], undefined, writable);
+    expect(found.sort()).toEqual(
+      [join(root, "opt"), join(root, "opt/v1"), join(root, "sdk")].sort(),
+    );
+    // not where the holder is the home
+    expect(linkedToolDirs(path, [], join(root, "opt"), writable)).not.toContain(join(root, "opt"));
   });
 });

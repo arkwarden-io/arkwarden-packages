@@ -38,6 +38,7 @@ import {
   lstatSync,
   mkdirSync,
   openSync,
+  readdirSync,
   readlinkSync,
   realpathSync,
   statSync,
@@ -678,14 +679,18 @@ function isDirectory(path: string): boolean {
  * workspace, is skipped.
  */
 export function toolInstallDirs(
-  env: { PIPX_HOME?: string | undefined; PIPX_BIN_DIR?: string | undefined },
+  env: {
+    PIPX_HOME?: string | undefined;
+    PIPX_BIN_DIR?: string | undefined;
+    RUNNER_TOOL_CACHE?: string | undefined;
+  },
   workspaces: readonly string[],
   probe: { realpath?: (path: string) => string } = {},
 ): string[] {
   const realpath = probe.realpath ?? ((path: string) => realpathSync(path));
   const roots = workspaces.filter(Boolean).map((root) => safeRealpath(root, realpath));
   const out = new Set<string>();
-  for (const entry of [env.PIPX_HOME, env.PIPX_BIN_DIR]) {
+  for (const entry of [env.PIPX_HOME, env.PIPX_BIN_DIR, env.RUNNER_TOOL_CACHE]) {
     if (!entry || !isAbsolute(entry)) continue;
     try {
       const real = realpath(entry);
@@ -697,4 +702,120 @@ export function toolInstallDirs(
     }
   }
   return [...out];
+}
+
+/** Directories too wide to seal as one tool's install: the file alone is sealed there. */
+const SHARED_DIRS: readonly string[] = [
+  "/",
+  "/home",
+  "/opt",
+  "/tmp",
+  "/usr",
+  "/usr/lib",
+  "/usr/lib64",
+  "/usr/local",
+  "/usr/local/lib",
+  "/usr/local/share",
+  "/usr/share",
+  "/var",
+];
+
+/**
+ * The installs behind the links in the PATH directories. A read-only `bin` does not protect a
+ * tool whose link points at a file somewhere else, so for each link to a file that the user
+ * could change, what holds that file is sealed too: the outermost `node_modules` it is in, else
+ * the parent of its `bin` directory, else its directory, and the file alone where that would be
+ * a shared directory, the home, or one that holds a workspace. A target inside a workspace is
+ * the agent's to write and is left alone, as is one only root can change.
+ *
+ * A directory that holds a link on the way (`current -> v1`) is sealed as well, or the link
+ * could be pointed elsewhere. Not where it is shared, the home, or holds a workspace.
+ */
+export function linkedToolDirs(
+  pathValue: string | undefined,
+  workspaces: readonly string[],
+  home: string | undefined,
+  probe: { isRootControlled?: (path: string) => boolean } = {},
+): string[] {
+  const rootControlled = probe.isRootControlled ?? ((path: string) => isRootControlled(path));
+  const realpath = (path: string) => realpathSync(path);
+  const roots = workspaces.filter(Boolean).map((root) => safeRealpath(root, realpath));
+  const shared = new Set(SHARED_DIRS);
+  if (home && isAbsolute(home)) shared.add(safeRealpath(home, realpath));
+  const out = new Set<string>();
+  const holders = new Set<string>();
+  const entries = new Set((pathValue ?? "").split(":").filter((entry) => isAbsolute(entry)));
+  for (const entry of entries) {
+    for (const holder of linkHolders(entry)) holders.add(holder);
+    let links: string[];
+    try {
+      links = readdirSync(entry, { withFileTypes: true })
+        .filter((item) => item.isSymbolicLink())
+        .map((item) => join(entry, item.name));
+    } catch {
+      continue;
+    }
+    for (const link of links) {
+      let target: string;
+      try {
+        target = realpathSync(link);
+        if (!statSync(target).isFile()) continue;
+      } catch {
+        continue;
+      }
+      for (const holder of linkHolders(link)) holders.add(holder);
+      if (roots.some((root) => within(target, root)) || rootControlled(target)) continue;
+      const install = installRoot(target);
+      const tooWide = shared.has(install) || roots.some((root) => within(root, install));
+      out.add(tooWide ? target : install);
+    }
+  }
+  // the PATH directories are sealed by `writablePathDirs`
+  for (const entry of entries) holders.delete(safeRealpath(entry, realpath));
+  for (const holder of holders) {
+    const inWorkspace = roots.some((root) => within(holder, root) || within(root, holder));
+    if (!inWorkspace && !shared.has(holder) && !rootControlled(holder)) out.add(holder);
+  }
+  return [...out];
+}
+
+/** the real path of every directory that holds a symlink met on the way along `path`. */
+function linkHolders(path: string): string[] {
+  const out: string[] = [];
+  let pending = path.split(sep);
+  let current: string = sep;
+  // as many links as the kernel follows
+  for (let hops = 0; pending.length > 0 && hops <= 40; ) {
+    const part = pending.shift();
+    if (!part || part === ".") continue;
+    if (part === "..") {
+      current = dirname(current);
+      continue;
+    }
+    const next = join(current, part);
+    try {
+      if (!lstatSync(next).isSymbolicLink()) {
+        current = next;
+        continue;
+      }
+      const to = readlinkSync(next);
+      out.push(current);
+      hops++;
+      if (isAbsolute(to)) current = sep;
+      pending = [...to.split(sep), ...pending];
+    } catch {
+      break;
+    }
+  }
+  return out;
+}
+
+function installRoot(file: string): string {
+  const modules = `${sep}node_modules`;
+  const at = file.indexOf(`${modules}${sep}`);
+  if (at >= 0) return file.slice(0, at + modules.length);
+  const dir = dirname(file);
+  if (basename(dir) !== "bin") return dir;
+  const parent = dirname(dir);
+  return SHARED_DIRS.includes(parent) ? dir : parent;
 }
