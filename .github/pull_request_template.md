@@ -22,4 +22,4 @@ and scoped to one concern. See CONTRIBUTING.md for the full guide.
 - [ ] New behaviour has a test, and no test was weakened or deleted to go green.
 - [ ] For changes to `sandbox`, `attest`, `ci` git authentication or secret handling, I considered the adversarial case.
 - [ ] I did not edit a `version`, a `CHANGELOG.md` or `.release-please-manifest.json` by hand.
-- [ ] I have read and signed the [CLA](../CLA.md) (the CLA Assistant check will prompt on first PR).
+- [ ] I have read and signed the [CLA](../CLA.md) (the CLA check will prompt on first PR).
