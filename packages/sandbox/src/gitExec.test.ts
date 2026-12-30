@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -699,6 +700,13 @@ describe("a repository whose configuration needs the caller's environment, or ha
     writeFileSync(join(top, "s", ".git"), `gitdir: ${join(root, "gone")}\n`);
     expect(gitExec(["log", "--format=%s"], { cwd: top, log: false })).toBe("s");
     expect(shellGitExec(["log", "--format=%s"], { cwd: top, log: false })).toBe("s");
+  });
+
+  it("does not take a directory's name for git's own message", () => {
+    const named = join(root, "not a git repository");
+    renameSync(top, named);
+    writeFileSync(join(named, ".git", "index"), "junk");
+    expect(() => gitRepositoriesEntered("git", named, { PATH: process.env.PATH ?? "" })).toThrow();
   });
 
   it("ends at once on a submodule whose `.git` is an empty directory", () => {

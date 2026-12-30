@@ -585,8 +585,20 @@ function gitTarget(
   return { cwd: dir, env: out };
 }
 
-const UNUSABLE_REPOSITORY =
-  /not a git repository|invalid gitfile format|gitfile does not point to a valid repository/;
+/**
+ * Whether git refused because the `.git` it found is not a repository it can use. Only what git
+ * printed is read, from its first character: the error's message also holds the command line, and
+ * with it a directory name the repository chose.
+ */
+function isUnusableRepository(error: unknown): boolean {
+  const { status, stderr } = error as { status?: unknown; stderr?: unknown };
+  return (
+    status === 128 &&
+    /^fatal: (?:not a git repository|invalid gitfile format|gitfile does not point to a valid repository)/.test(
+      String(stderr),
+    )
+  );
+}
 
 function isDirectory(path: string): boolean {
   try {
@@ -645,7 +657,7 @@ export function gitRepositoriesEntered(
       // a `.git` git does not take for a repository: it enters nothing from there. Newer versions
       // of git say "gitfile does not point to a valid repository" where older ones say "not a git
       // repository"
-      if (UNUSABLE_REPOSITORY.test(String((error as Error).message))) return;
+      if (isUnusableRepository(error)) return;
       throw error;
     }
     const entries = listed.split("\0");
