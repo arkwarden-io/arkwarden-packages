@@ -22,15 +22,15 @@
  * KNOWN-COMPROMISED tool is the opposite: continuing would mean knowingly
  * executing malware, so this throws and the run stops.
  *
- * WHAT IS GENERIC AND WHAT IS NOT. The probe/assert/cache MACHINERY is generic
+ * NO CACHE. Every check runs the tool again, in the directory it will run in: a
+ * version-manager shim is one unchanged file that picks the release per directory.
+ *
+ * WHAT IS GENERIC AND WHAT IS NOT. The probe/assert MACHINERY is generic
  * and lives here. The DENYLIST is per-product data — one product's advisories
  * are about IaC scanners, another's about a mutation engine — so the table is
  * supplied by the caller, along with the product name that appears in the
  * failure text and the runner that actually executes `<tool> --version`.
  */
-
-import { realpathSync, statSync } from "node:fs";
-import { delimiter, isAbsolute, join, resolve } from "node:path";
 
 /** A published release known to be malicious. */
 export interface CompromisedRelease {
@@ -142,70 +142,24 @@ interface ToolchainIntegrity {
    * means the tool ran a probe but printed no recognisable version.
    */
   probedToolVersions(): { tool: string; version: string | null }[];
-  /** Forget the probe cache — tests only. */
+  /** Forget the recorded versions — tests only. */
   resetToolVersionCache(): void;
-}
-
-/**
- * The binary `tool` names, the way a spawn would find it: a name with a separator is taken
- * relative to `cwd`, a bare name is looked up on `PATH` (with `PATHEXT` on Windows). Returns
- * the real path and the modification and change times of the file there, or null when no
- * file is found.
- */
-function toolIdentity(tool: string, cwd: string): string | null {
-  const candidates: string[] = [];
-  if (isAbsolute(tool) || /[\\/]/.test(tool)) {
-    candidates.push(resolve(cwd, tool));
-  } else {
-    const exts =
-      process.platform === "win32"
-        ? ["", ...(process.env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean)]
-        : [""];
-    for (const dir of (process.env.PATH ?? "").split(delimiter)) {
-      if (!dir) continue;
-      for (const ext of exts) candidates.push(join(dir, tool + ext));
-    }
-  }
-  for (const candidate of candidates) {
-    try {
-      const real = realpathSync.native(candidate);
-      const st = statSync(real, { bigint: true });
-      if (!st.isFile()) continue;
-      return `${real}\0${st.mtimeNs}\0${st.ctimeNs}`;
-    } catch {
-      // not here; try the next
-    }
-  }
-  return null;
 }
 
 /**
  * Build a toolchain-integrity gate.
  *
- * The probe cache is per-instance rather than module-global (the action's copy
- * used a module-level `Map`). Same behaviour for a host that builds one gate at
- * startup, and it means two gates with different denylists can coexist without
- * one poisoning the other's cache.
+ * The provenance record is per-instance rather than module-global, so two gates with
+ * different denylists can coexist.
  */
 export function createToolchainIntegrity(options: ToolchainIntegrityOptions): ToolchainIntegrity {
-  // Cache: one `--version` probe per binary per gate, not per scanned root. A version is served
-  // from it only while the tool still resolves to the same file: the key is the binary's real
-  // path with its modification and change times, so a binary swapped after the first probe (a
-  // new file renamed over it, a different one earlier on PATH, an in-place rewrite) is probed
-  // again. The change time is there because `touch -r` can restore a modification time but
-  // nothing short of root can set ctime. A binary the gate cannot find itself is probed every
-  // time, and so is a miss (absent, or nothing recognisable), so a tool installed after the
-  // first probe is still checked. A miss stays recorded for provenance.
-  const probed = new Map<string, { version: string | null; identity: string | null }>();
+  const probed = new Map<string, string | null>();
 
   function detectToolVersion(tool: string, cwd: string): string | null {
-    const identity = toolIdentity(tool, cwd);
-    const cached = probed.get(tool);
-    if (cached && cached.version !== null && identity !== null && cached.identity === identity)
-      return cached.version;
     const r = options.probe(tool, ["--version"], cwd);
     const version = r.missing ? null : parseToolVersion(`${r.stdout}\n${r.stderr}`);
-    probed.set(tool, { version, identity });
+    // a directory where the tool reports nothing does not erase a version already observed
+    if (version !== null || !probed.has(tool)) probed.set(tool, version);
     return version;
   }
 
@@ -219,7 +173,7 @@ export function createToolchainIntegrity(options: ToolchainIntegrityOptions): To
     },
     probedToolVersions() {
       return [...probed.entries()]
-        .map(([tool, { version }]) => ({ tool, version }))
+        .map(([tool, version]) => ({ tool, version }))
         .sort((a, b) => a.tool.localeCompare(b.tool));
     },
     resetToolVersionCache() {

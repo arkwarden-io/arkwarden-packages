@@ -857,3 +857,36 @@ describe("fixtures and ids", () => {
     expect(authoredRuleId("s3-sse-aes256")).toBe("policy:s3-sse-aes256");
   });
 });
+
+describe("evaluateSpec with a repeated block where one element omits the attribute", () => {
+  const { value: _unused, ...shared } = base;
+  const rule: PolicyRuleSpec = {
+    ...shared,
+    attribute: "ebs_block_device.encrypted",
+    operator: "is_true",
+    when_absent: "violation",
+  };
+  const set = { encrypted: true };
+
+  it("violates with when_absent=violation, however the attribute is missing", () => {
+    for (const other of [{}, { encrypted: null }, null]) {
+      const verdict = evaluateSpec(rule, { ebs_block_device: [set, other] });
+      expect(verdict.violates, JSON.stringify(other)).toBe(true);
+      expect(verdict.reason).toContain("absent from at least one block");
+    }
+  });
+
+  it("violates when a nested block before the leaf is an empty list", () => {
+    const nested = { ...rule, attribute: "rule.apply.encrypted" };
+    expect(evaluateSpec(nested, { rule: [{ apply: [set] }, { apply: [] }] }).violates).toBe(true);
+    expect(evaluateSpec(nested, { rule: [{ apply: [set] }, { apply: null }] }).violates).toBe(true);
+    expect(evaluateSpec(nested, { rule: [{ apply: [set] }] }).violates).toBe(false);
+  });
+
+  it("stays compliant with when_absent=compliant, or with an empty list at the leaf", () => {
+    const lenient = { ...rule, when_absent: "compliant" as const };
+    expect(evaluateSpec(lenient, { ebs_block_device: [set, {}] }).violates).toBe(false);
+    const list = { ...rule, attribute: "ingress.cidrs", operator: "not_in" as const, value: ["x"] };
+    expect(evaluateSpec(list, { ingress: [{ cidrs: ["a"] }, { cidrs: [] }] }).violates).toBe(false);
+  });
+});

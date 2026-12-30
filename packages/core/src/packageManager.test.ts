@@ -1,4 +1,4 @@
-import { delimiter, join } from "node:path";
+import { delimiter, join, parse } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLogger } from "./logger.ts";
 import {
@@ -486,6 +486,24 @@ describe("ensurePackageManager", () => {
     await ensure(spec({ integrity: "sha512.abc\n::stop-commands::" }));
     expect(warningMock).toHaveBeenCalledTimes(1);
     expect(String(warningMock.mock.calls[0]?.[0])).not.toMatch(/[\r\n]/);
+  });
+
+  it("starts every host call where no settings file above the run directory applies", async () => {
+    spawnMock
+      .mockResolvedValueOnce(spawnResult({ exitCode: 1 })) // not on PATH yet
+      .mockResolvedValueOnce(spawnResult()) // enable ok
+      .mockResolvedValueOnce(spawnResult()) // prepare ok
+      .mockResolvedValueOnce(spawnResult({ stdout: "11.1.1\n" })); // verify
+    await ensure();
+    expect(spawnMock).toHaveBeenCalledTimes(4);
+    for (const [call] of spawnMock.mock.calls) {
+      expect(call.cwd).toBe(parse(process.cwd()).root);
+      expect(call.env).toMatchObject({
+        YARN_IGNORE_PATH: "1",
+        COREPACK_ENV_FILE: "0",
+        COREPACK_ENABLE_PROJECT_SPEC: "0",
+      });
+    }
   });
 
   it("gives corepack the proxy and CA settings of the host", async () => {

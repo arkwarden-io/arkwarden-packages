@@ -548,3 +548,46 @@ describe("redactPlan", () => {
     expect(main?.after.instance_class).toBe("db.t3.large");
   });
 });
+
+describe("secret-named variables and outputs that are not marked sensitive", () => {
+  const token = "canary-unmarked-token";
+  const nested = "canary-unmarked-db-password";
+  const output = "canary-unmarked-output";
+  const fallback = "canary-unmarked-default";
+  const db = { user: "app", password: nested };
+  const input = {
+    variables: { api_token: { value: token }, db: { value: db } },
+    configuration: {
+      root_module: { variables: { api_token: { default: fallback }, db: {} } },
+    },
+    planned_values: { outputs: { admin_password: { sensitive: false, value: output } } },
+    prior_state: {
+      values: { outputs: { admin_password: { sensitive: false, value: output } } },
+    },
+    output_changes: {
+      admin_password: {
+        actions: ["update"],
+        before: `${output}-old`,
+        after: output,
+        before_sensitive: false,
+        after_sensitive: false,
+      },
+      connection: {
+        actions: ["create"],
+        before: null,
+        after: db,
+        before_sensitive: false,
+        after_sensitive: false,
+      },
+    },
+  };
+
+  it("redacts them by name and keeps the rest", () => {
+    const out = redactPlan(input) as any;
+    expect(JSON.stringify(out)).not.toContain("canary-unmarked");
+    expect(out.variables.db.value).toEqual({ user: "app", password: REDACTED });
+    expect(out.output_changes.admin_password.after).toBe(REDACTED_CHANGED);
+    expect(out.output_changes.connection.after.user).toBe("app");
+    expect(redactPlan(out)).toEqual(out);
+  });
+});

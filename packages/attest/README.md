@@ -107,7 +107,7 @@ console.log(eidasSealFor(null).level); // "none"
 
 `toolchainIntegrity`
 
-- `createToolchainIntegrity({ probe, table, productName })` returns a gate with `detectToolVersion`, `assertToolchainIntegrity`, `probedToolVersions` and `resetToolVersionCache`. A probed version is reused only while the tool resolves (relative to `cwd`, or on `PATH`) to the same real path with the same modification and change times; a swapped binary is probed again, and one the gate cannot locate is probed on every call.
+- `createToolchainIntegrity({ probe, table, productName })` returns a gate with `detectToolVersion`, `assertToolchainIntegrity`, `probedToolVersions` and `resetToolVersionCache`. Every call probes the tool in the `cwd` given, so an answer from one directory is never reused for another. `probedToolVersions` records the last version observed for each tool, and keeps it when a later directory reports none.
 - `parseToolVersion(output)` extracts the first `x.y.z` from a tool's `--version` output.
 - `compromisedRelease(tool, version, table)` looks a tool and version up in a denylist.
 - `compromisedToolMessage(release, version, productName)` builds the failure text.

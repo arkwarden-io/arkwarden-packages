@@ -85,7 +85,7 @@ console.log(authoredRuleId(rule.id), verdict.violates, verdict.reason);
 ## Notes
 
 - A rule states the condition a resource must meet. `evaluateSpec` reports a violation when the planned value does not satisfy the operator.
-- `when_absent` is required and never defaulted. It says what the rule concludes when the attribute is not set: `"violation"` for something like an encryption setting, `"compliant"` for something like an access setting whose default is safe.
+- `when_absent` is required and never defaulted. It says what the rule concludes when the attribute is not set: `"violation"` for something like an encryption setting, `"compliant"` for something like an access setting whose default is safe. In a repeated block, `"violation"` also applies when any one block does not set the attribute.
 - Paths are dotted. A segment that resolves to a list is flattened, and the rule must hold for every element.
 - `selfTestSpec` passes only if every fixture behaves as expected and the rule can deny something. A rule that agrees with every fixture by never firing does not pass.
 - `validateSpec` requires a `source_requirement`, so each rule carries the sentence it came from, and a `theme` from `@arkwarden/crosswalk/themes`.
