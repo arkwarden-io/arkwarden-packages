@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { mkdir, readFile } from "node:fs/promises";
-import { delimiter, join } from "node:path";
+import { delimiter, join, parse } from "node:path";
 import semver from "semver";
 import { errorMessage } from "./errors.ts";
 import { log, quoteForLog } from "./logger.ts";
@@ -17,6 +17,7 @@ export type ProcessRunner = (options: {
   cmd: string;
   args: string[];
   env?: NodeJS.ProcessEnv;
+  cwd?: string;
   onStdout?: (chunk: string) => void;
   onStderr?: (chunk: string) => void;
 }) => Promise<{ stdout: string; stderr: string; exitCode: number }>;
@@ -214,16 +215,30 @@ function proxyEnvironment(): Record<string, string> {
   return env;
 }
 
+// package managers read settings files in the working directory and every directory above
+// it, and some of those settings name a program to run. these host-side calls take none:
+// they start at the file system root and ignore project files.
+function hostToolOptions(): { cwd: string; env: Record<string, string> } {
+  return {
+    cwd: parse(process.cwd()).root,
+    env: {
+      ...proxyEnvironment(),
+      PATH: process.env.PATH || "",
+      // corepack keeps the activated version under HOME
+      HOME: process.env.HOME || "",
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0",
+      COREPACK_ENABLE_PROJECT_SPEC: "0",
+      COREPACK_ENV_FILE: "0",
+      YARN_IGNORE_PATH: "1",
+    },
+  };
+}
+
 async function runCorepack(run: ProcessRunner, args: string[]): Promise<CorepackResult> {
   const result = await run({
     cmd: "corepack",
     args,
-    env: {
-      ...proxyEnvironment(),
-      PATH: process.env.PATH || "",
-      HOME: process.env.HOME || "",
-      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0",
-    },
+    ...hostToolOptions(),
     // corepack's progress output goes through the host's logger, not to the process's
     // own streams; a failure's stderr is returned and reported by the caller
     onStdout: (chunk) => log.debug(chunk.trimEnd()),
@@ -244,7 +259,7 @@ async function currentVersion(
   const result = await run({
     cmd: name,
     args: ["--version"],
-    env: { PATH: process.env.PATH || "" },
+    ...hostToolOptions(),
   });
   if (result.exitCode !== 0) return null;
   return result.stdout.trim();
