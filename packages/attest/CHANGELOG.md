@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.3.7](https://github.com/arkwarden-io/arkwarden-packages/compare/attest-v0.3.6...attest-v0.3.7) (2026-12-30)
+
+
+### Bug Fixes
+
+* redact secret-named plan values and apply required attributes to every block ([#112](https://github.com/arkwarden-io/arkwarden-packages/issues/112)) ([84bfd9f](https://github.com/arkwarden-io/arkwarden-packages/commit/84bfd9faac15b7365fcc2095e8422cfc129a5d88e6261d77ef633ba1bcb91809))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @arkwarden/core bumped to 0.3.7
+
 ## [0.3.6](https://github.com/arkwarden-io/arkwarden-packages/compare/attest-v0.3.5...attest-v0.3.6) (2026-12-28)
 
 

@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.3.9](https://github.com/arkwarden-io/arkwarden-packages/compare/ci-v0.3.8...ci-v0.3.9) (2026-12-30)
+
+
+### Bug Fixes
+
+* seal the tool cache, hide ssh-agent and switch off hooks in repository configuration ([#115](https://github.com/arkwarden-io/arkwarden-packages/issues/115)) ([eb9c302](https://github.com/arkwarden-io/arkwarden-packages/commit/eb9c302ae5264668ed466242664708e5d9d8cbbeb7eb251121a9eede8311fd61))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @arkwarden/core bumped to 0.3.7
+    * @arkwarden/sandbox bumped to 0.3.9
+
 ## [0.3.8](https://github.com/arkwarden-io/arkwarden-packages/compare/ci-v0.3.7...ci-v0.3.8) (2026-12-28)
 
 
