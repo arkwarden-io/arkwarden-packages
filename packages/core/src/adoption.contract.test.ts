@@ -65,7 +65,6 @@ const SKIP_DIRS = new Set(["node_modules", "dist", "build", "coverage", ".next",
 const SANDBOX_MOVE =
   "moved here from arkwarden-refactor; Refactor and ArkWarden Scan switch to it, deleting their copies, once a release carries it";
 const NOT_YET_ADOPTED: readonly { module: string; reason: string }[] = [
-  { module: "sandbox/gitExec", reason: SANDBOX_MOVE },
   { module: "sandbox/home", reason: SANDBOX_MOVE },
   {
     module: "attest/toolchainIntegrity",
