@@ -42,7 +42,10 @@ jobs:
       # Real subprocesses are spawned by the sandbox suite on purpose — its
       # failure modes (timeout, output cap, signal delivery, secret stripping)
       # only exist at the process boundary, so this must run on a real runner.
+      # On a hosted runner the real-sandbox tests must run: a skip there proves nothing.
       - run: pnpm test:coverage
+        env:
+          SANDBOX_REAL_REQUIRED: "1"
 
       # `build` is the publish gate: a package that cannot emit its own .d.ts
       # cannot be consumed, so this failing must fail the PR, not the release.

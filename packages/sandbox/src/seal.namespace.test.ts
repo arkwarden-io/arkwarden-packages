@@ -5,7 +5,8 @@
 // absolute one, from the repository root, from a subdirectory and from the run's temp dir.
 //
 // It needs passwordless `sudo` with `unshare`, `setpriv` and `mount` in root-owned
-// directories (a hosted runner has them). Without them it is skipped, and only then.
+// directories (a hosted runner has them). Without them it is skipped, unless
+// SANDBOX_REAL_REQUIRED=1 (ci.yml's `check` job), where that is a failure.
 import { spawnSync } from "node:child_process";
 import {
   existsSync,
@@ -55,6 +56,36 @@ function realSandboxAvailable(): boolean {
 }
 
 const available = realSandboxAvailable();
+const required = process.env.SANDBOX_REAL_REQUIRED === "1";
+if (!available && !required) {
+  console.warn("skipping the real sandbox tests: `sudo -n unshare` cannot start here");
+}
+// the runner's own tool cache, read before any test stubs the environment
+const runnerToolCache = process.env.RUNNER_TOOL_CACHE;
+const sshAgent = findTrustedBinary("ssh-agent");
+const sshAdd = findTrustedBinary("ssh-add");
+
+/** an agent as an earlier workflow step leaves it: its own default socket, still running. */
+function startSshAgent(home: string): { socket: string; pid: number } {
+  const started = spawnSync(sshAgent as string, ["-s"], {
+    env: { HOME: home },
+    encoding: "utf8",
+    timeout: 10_000,
+  });
+  const socket = /SSH_AUTH_SOCK=([^;]+);/.exec(started.stdout)?.[1];
+  const pid = Number(/SSH_AGENT_PID=(\d+);/.exec(started.stdout)?.[1]);
+  if (!socket || !pid) throw new Error(`ssh-agent did not start: ${started.stderr}`);
+  return { socket, pid };
+}
+
+/** `ssh-add -l` outside the sandbox: 1 is an agent with no keys, 2 is no agent to talk to. */
+function sshAddStatus(socket: string): number | null {
+  return spawnSync(sshAdd as string, ["-l"], {
+    env: { SSH_AUTH_SOCK: socket },
+    stdio: "ignore",
+    timeout: 10_000,
+  }).status;
+}
 
 let base: string;
 let repo: string;
@@ -108,7 +139,66 @@ async function runInSandbox(command: string, cwd: string): Promise<string> {
   return result.output;
 }
 
-describe.skipIf(!available)("the seal in a real mount namespace", () => {
+describe.skipIf(!available && !required)("the seal in a real mount namespace", () => {
+  it("can start the real sandbox where this run requires it", () => {
+    expect(available, "`sudo -n unshare` with the privilege drop").toBe(true);
+  });
+
+  it("keeps the runner tool cache readable and refuses every write to it", async () => {
+    // a hosted runner's own cache; elsewhere a stand-in the sandboxed command could write
+    if (required) expect(runnerToolCache).toBeTruthy();
+    const standIn = runnerToolCache ? undefined : mkdtempSync(join(tmpdir(), "sbx-cache-"));
+    const cache = (runnerToolCache ?? standIn) as string;
+    const probe = mkdtempSync(join(cache, "sbx-probe-"));
+    try {
+      vi.stubEnv("RUNNER_TOOL_CACHE", cache);
+      const tool = join(probe, "tool");
+      writeFileSync(tool, "original\n");
+      const out = await runInSandbox(
+        `cat '${tool}'; echo "read=$?"; ` +
+          `echo planted >> '${tool}'; echo "append=$?"; ` +
+          `echo planted > '${probe}/new'; echo "create=$?"; ` +
+          `echo planted > '${cache}/sbx-planted-${process.pid}'; echo "root=$?"`,
+        repo,
+      );
+      expect(out).toContain("original");
+      expect(out).toMatch(/read=0/);
+      for (const key of ["append", "create", "root"]) {
+        expect(out, key).toMatch(new RegExp(`${key}=[1-9]`));
+      }
+      expect(readFileSync(tool, "utf8")).toBe("original\n");
+      expect(existsSync(join(probe, "new"))).toBe(false);
+      expect(existsSync(join(cache, `sbx-planted-${process.pid}`))).toBe(false);
+    } finally {
+      rmSync(join(cache, `sbx-planted-${process.pid}`), { force: true });
+      rmSync(probe, { recursive: true, force: true });
+      if (standIn) rmSync(standIn, { recursive: true, force: true });
+    }
+  });
+
+  // named: the host still has SSH_AUTH_SOCK. unnamed: only the socket file is left to find.
+  it.skipIf(!(sshAgent && sshAdd) && !required).each(["named", "unnamed"])(
+    "leaves an earlier step's ssh-agent out of reach (%s)",
+    async (kind) => {
+      const agent = startSshAgent(base);
+      try {
+        expect(sshAddStatus(agent.socket)).toBe(1);
+        vi.stubEnv("SSH_AUTH_SOCK", kind === "named" ? agent.socket : "");
+        const out = await runInSandbox(
+          `ssh-add -l; echo "inherited=$?"; ` +
+            `SSH_AUTH_SOCK='${agent.socket}' ssh-add -l; echo "pointed=$?"`,
+          repo,
+        );
+        expect(out).toMatch(/inherited=2/);
+        expect(out).toMatch(/pointed=2/);
+        // the cover is in the command's mount namespace only
+        expect(sshAddStatus(agent.socket)).toBe(1);
+      } finally {
+        process.kill(agent.pid);
+      }
+    },
+  );
+
   it("refuses a write to .git by a relative path and by an absolute one", async () => {
     const out = await runInSandbox(
       `echo planted > .git/x; echo "relative=$?"; ` +
