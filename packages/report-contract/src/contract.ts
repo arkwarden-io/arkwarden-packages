@@ -20,11 +20,21 @@
 import { CONTROL_IDS } from "./controls.ts";
 import {
   ASSESSABILITIES,
+  BACKUP_UNITS,
+  type BackupUnit,
   CATEGORIES,
+  CLOUDS,
+  type Cloud,
   CONVENTION_VERDICTS,
+  DATABASE_STATUSES,
+  DATABASE_UNKNOWN_REASONS,
+  type DatabaseStatus,
+  type DatabaseUnknownReason,
   EQUIVALENCE_VERDICTS,
   IMPORT_OUTCOMES,
   MODEL_SOURCES,
+  MODULE_KINDS,
+  type ModuleKind,
   POSTURES,
   REVIEW_GATE_VERDICTS,
   type ReviewGateVerdict,
@@ -129,6 +139,144 @@ export type ReviewBlock = {
   introduced_findings: ReviewFinding[];
 };
 
+/**
+ * One module call in `report.code_facts`. `root` is the folder Terraform runs in, `""` for the
+ * repository itself. `address` has no instance keys. The producer removes passwords and tokens
+ * from `source`.
+ */
+export type CodeModule = {
+  root: string;
+  file: string;
+  line: number;
+  address: string;
+  source: string;
+  version: string | null;
+  kind: ModuleKind;
+};
+
+/** One database in `report.code_facts`, and what the code says about its days of backups. */
+export type CodeDatabase = {
+  root: string;
+  file: string;
+  line: number;
+  address: string;
+  type: string;
+  cloud: Cloud;
+  environment: string | null;
+  status: DatabaseStatus;
+  value: number | null;
+  unit: BackupUnit;
+  value_file: string | null;
+  value_line: number | null;
+  reason: DatabaseUnknownReason | null;
+};
+
+/**
+ * The optional `report.code_facts` field: what a run read in the code of the default branch. A
+ * missing field means "not read" and changes nothing on the receiver. An empty list means "there
+ * are none". `complete` is false when a list may lack entries.
+ */
+export type CodeFacts = {
+  complete: boolean;
+  modules: CodeModule[];
+  databases: CodeDatabase[];
+};
+
+type Check = (value: unknown) => boolean;
+
+const text =
+  (max: number, min = 1): Check =>
+  (value) =>
+    typeof value === "string" && value.length >= min && value.length <= max;
+const count =
+  (min: number): Check =>
+  (value) =>
+    Number.isInteger(value) &&
+    (value as number) >= min &&
+    (value as number) <= WIRE_LIMITS.code_number_max;
+const oneOf =
+  (values: readonly string[]): Check =>
+  (value) =>
+    values.includes(value as string);
+const orNull =
+  (check: Check): Check =>
+  (value) =>
+    value === null || check(value);
+
+const CODE_MODULE_CHECKS: Record<keyof CodeModule, Check> = {
+  root: text(WIRE_LIMITS.file, 0),
+  file: text(WIRE_LIMITS.file),
+  line: count(1),
+  address: text(WIRE_LIMITS.code_address),
+  source: text(WIRE_LIMITS.module_source),
+  version: orNull(text(WIRE_LIMITS.module_version)),
+  kind: oneOf(MODULE_KINDS),
+};
+
+const CODE_DATABASE_CHECKS: Record<keyof CodeDatabase, Check> = {
+  root: text(WIRE_LIMITS.file, 0),
+  file: text(WIRE_LIMITS.file),
+  line: count(1),
+  address: text(WIRE_LIMITS.code_address),
+  type: text(WIRE_LIMITS.code_resource_type),
+  cloud: oneOf(CLOUDS),
+  environment: orNull(text(WIRE_LIMITS.code_environment)),
+  status: oneOf(DATABASE_STATUSES),
+  value: orNull(count(0)),
+  unit: oneOf(BACKUP_UNITS),
+  value_file: orNull(text(WIRE_LIMITS.file)),
+  value_line: orNull(count(1)),
+  reason: orNull(oneOf(DATABASE_UNKNOWN_REASONS)),
+};
+
+/**
+ * One list of `code_facts`: the first `max` entries that pass every check, with only the checked
+ * keys, and whether any entry was left out. `undefined` when the value is not a list, or when it
+ * had entries and none passed, because an empty list would say that there are none.
+ */
+function readCodeList<T>(
+  value: unknown,
+  checks: Record<keyof T & string, Check>,
+  max: number,
+): { kept: T[]; cut: boolean } | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const kept: T[] = [];
+  for (const entry of value) {
+    if (kept.length >= max) break;
+    if (typeof entry !== "object" || entry === null) continue;
+    const record = entry as Record<string, unknown>;
+    const fields = Object.entries<Check>(checks);
+    if (!fields.every(([key, check]) => check(record[key]))) continue;
+    kept.push(Object.fromEntries(fields.map(([key]) => [key, record[key]])) as T);
+  }
+  if (kept.length === 0 && value.length > 0) return undefined;
+  return { kept, cut: kept.length < value.length };
+}
+
+/**
+ * Read `report.code_facts` from an untrusted value. It never rejects the report: an entry that is
+ * not what the contract says, a text over its cap included, is left out, and so is every entry
+ * after the first `WIRE_LIMITS.code_modules` or `code_databases`. Either makes `complete` false.
+ * The result is `undefined` ("not read") when the value or one of its lists has the wrong shape,
+ * or when a list had entries and none could be read. Pure.
+ */
+export function sanitizeCodeFacts(value: unknown): CodeFacts | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const { complete, modules, databases } = value as Record<string, unknown>;
+  const calls = readCodeList<CodeModule>(modules, CODE_MODULE_CHECKS, WIRE_LIMITS.code_modules);
+  const found = readCodeList<CodeDatabase>(
+    databases,
+    CODE_DATABASE_CHECKS,
+    WIRE_LIMITS.code_databases,
+  );
+  if (!calls || !found) return undefined;
+  return {
+    complete: complete === true && !calls.cut && !found.cut,
+    modules: calls.kept,
+    databases: found.kept,
+  };
+}
+
 /** Every key each object on the wire may carry, sorted the way it is emitted.
  *  Reached by consumers through {@link reportWireContract}'s `fields`, which is
  *  what their contract tests iterate. */
@@ -144,6 +292,7 @@ const WIRE_FIELDS = Object.freeze({
     "orphan_native_skips",
     "standards_report",
     "run",
+    "code_facts",
   ],
   run: [
     "run_number",
@@ -278,6 +427,32 @@ const WIRE_FIELDS = Object.freeze({
   standards_location: ["file", "line"],
   standards_conforming: ["rule", "title"],
   standards_inconclusive: ["rule", "title", "reason"],
+  // What the code of the default branch holds. Optional: see `CodeFacts`.
+  code_facts: ["complete", "modules", "databases"] as const satisfies readonly (keyof CodeFacts)[],
+  code_module: [
+    "root",
+    "file",
+    "line",
+    "address",
+    "source",
+    "version",
+    "kind",
+  ] as const satisfies readonly (keyof CodeModule)[],
+  code_database: [
+    "root",
+    "file",
+    "line",
+    "address",
+    "type",
+    "cloud",
+    "environment",
+    "status",
+    "value",
+    "unit",
+    "value_file",
+    "value_line",
+    "reason",
+  ] as const satisfies readonly (keyof CodeDatabase)[],
 } as const);
 
 /** The contract version. Bumped only when the SHAPE changes — adding a value to
@@ -322,6 +497,11 @@ export function reportWireContract(): Record<string, unknown> {
       import_outcome: [...IMPORT_OUTCOMES],
       model_source: [...MODEL_SOURCES],
       runner_kind: [...RUNNER_KINDS],
+      module_kind: [...MODULE_KINDS],
+      cloud: [...CLOUDS],
+      database_status: [...DATABASE_STATUSES],
+      backup_unit: [...BACKUP_UNITS],
+      database_unknown_reason: [...DATABASE_UNKNOWN_REASONS],
     },
     $control_ids_comment: CONTROL_IDS_COMMENT,
     control_ids: [...CONTROL_IDS],

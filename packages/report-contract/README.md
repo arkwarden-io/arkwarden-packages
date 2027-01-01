@@ -56,7 +56,7 @@ console.log(capWire("abcdef", 4)); // abc…
 
 `enums`
 
-- `SEVERITIES`, `POSTURES`, `ASSESSABILITIES`, `CATEGORIES`, `RUN_MODES`, `RUN_STATUSES`, `REVIEW_GATE_VERDICTS`, `IMPORT_OUTCOMES`, `MODEL_SOURCES`, `RUNNER_KINDS`, `SUPPRESSION_SOURCES`, `EQUIVALENCE_VERDICTS`, `CONVENTION_VERDICTS` and `STANDARDS_BANDS` are read-only arrays of the allowed values.
+- `SEVERITIES`, `POSTURES`, `ASSESSABILITIES`, `CATEGORIES`, `RUN_MODES`, `RUN_STATUSES`, `REVIEW_GATE_VERDICTS`, `IMPORT_OUTCOMES`, `MODEL_SOURCES`, `RUNNER_KINDS`, `SUPPRESSION_SOURCES`, `EQUIVALENCE_VERDICTS`, `CONVENTION_VERDICTS`, `STANDARDS_BANDS`, `CLOUDS`, `MODULE_KINDS`, `DATABASE_STATUSES`, `BACKUP_UNITS` and `DATABASE_UNKNOWN_REASONS` are read-only arrays of the allowed values.
 - The matching types `Severity`, `Posture`, `Assessability` and so on are derived from them.
 
 `limits`
@@ -87,6 +87,10 @@ console.log(capWire("abcdef", 4)); // abc…
   - `runner_kind` is one of `github-hosted` or `self-hosted`.
   - `providers` is an optional list of `{ source, version }` entries naming the Terraform or OpenTofu providers the run used, at most 50. `source` is a lowercase registry address (`registry.terraform.io/hashicorp/aws`) of at most 200 characters and `version` is at most 64. `sanitizeRunProviders(value)` reads the list from an untrusted value: it drops an invalid entry instead of rejecting the report, keeps the first 50 valid ones, and returns `undefined` when none remains.
   - A producer clips the text fields with `clipField("run", field, text)`, and sends no field it has no value for.
+- `CodeFacts`, `CodeModule` and `CodeDatabase` describe the optional `code_facts` field of a report: the module calls and databases in the code of the default branch.
+  - A missing field means "not read" and changes nothing. An empty list means "there are none". `complete` is false when a list may lack entries.
+  - `sanitizeCodeFacts(value)` reads the field from an untrusted value and never rejects the report. It leaves out an entry that is malformed or over a cap and every entry after the first 500 of a list, and then sets `complete` to false. It returns `undefined` when the field or a list has the wrong shape, or when a list had entries and none could be read.
+  - It does not remove passwords or tokens from a module's `source`. The producer and the receiver do that.
 
 ## Notes
 

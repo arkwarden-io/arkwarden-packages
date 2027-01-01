@@ -170,3 +170,30 @@ export type ConventionVerdict = (typeof CONVENTION_VERDICTS)[number];
  * informational only.
  */
 export const STANDARDS_BANDS = ["verified", "review-required", "advisory"] as const;
+
+/** The clouds a database in `report.code_facts` can be in. */
+export const CLOUDS = ["aws", "azure", "gcp"] as const;
+export type Cloud = (typeof CLOUDS)[number];
+
+/** Where a module call in `report.code_facts` takes its module from. */
+export const MODULE_KINDS = ["registry", "git", "local", "other"] as const;
+export type ModuleKind = (typeof MODULE_KINDS)[number];
+
+/**
+ * How a database's days of backups are known: written in the code, left to the provider's default,
+ * or `unknown`. Anything that is not certain is `unknown`, never one of the other two.
+ */
+export const DATABASE_STATUSES = ["set", "default", "unknown"] as const;
+export type DatabaseStatus = (typeof DATABASE_STATUSES)[number];
+
+/** Google Cloud counts backups where the others count days. */
+export const BACKUP_UNITS = ["days", "backups"] as const;
+export type BackupUnit = (typeof BACKUP_UNITS)[number];
+
+/** Why a database's value is `unknown`. */
+export const DATABASE_UNKNOWN_REASONS = [
+  "from_outside_code",
+  "computed",
+  "unknown_module",
+] as const;
+export type DatabaseUnknownReason = (typeof DATABASE_UNKNOWN_REASONS)[number];
