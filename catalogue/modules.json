@@ -1,0 +1,98 @@
+{
+  "updated": "2027-01-01",
+  "modules": [
+    {
+      "source": "Azure/avm-res-dbforpostgresql-flexibleserver/azurerm", "version": "0.3.0",
+      "status": "candidate", "licence": "MIT", "released": "2026-11-17",
+      "sandbox": null,
+      "backup": { "resource": "azurerm_postgresql_flexible_server", "input": "backup_retention_days", "unit": "days" }
+    },
+    {
+      "source": "Azure/avm-res-insights-component/azurerm", "version": "0.5.0",
+      "status": "candidate", "licence": "MIT", "released": "2026-10-21",
+      "sandbox": null
+    },
+    {
+      "source": "Azure/avm-res-network-virtualnetwork/azurerm", "version": "0.23.0",
+      "status": "candidate", "licence": "MIT", "released": "2026-11-04",
+      "sandbox": null
+    },
+    {
+      "source": "Azure/avm-res-storage-storageaccount/azurerm", "version": "0.11.1",
+      "status": "candidate", "licence": "MIT", "released": "2026-12-15",
+      "sandbox": null
+    },
+    {
+      "source": "Azure/avm-res-web-serverfarm/azurerm", "version": "2.1.0",
+      "status": "candidate", "licence": "MIT", "released": "2026-11-17",
+      "sandbox": null
+    },
+    {
+      "source": "Azure/avm-res-web-site/azurerm", "version": "0.25.1",
+      "status": "candidate", "licence": "MIT", "released": "2026-11-27",
+      "sandbox": null
+    },
+    {
+      "source": "GoogleCloudPlatform/lb-http/google", "version": "14.3.0",
+      "status": "candidate", "licence": "Apache-2.0", "released": "2026-10-07",
+      "sandbox": null
+    },
+    {
+      "source": "GoogleCloudPlatform/sql-db/google", "version": "28.4.0",
+      "status": "candidate", "licence": "Apache-2.0", "released": "2026-11-19",
+      "sandbox": null,
+      "backup": { "resource": "google_sql_database_instance", "input": "backup_configuration.retained_backups", "unit": "backups" }
+    },
+    {
+      "source": "terraform-aws-modules/apigateway-v2/aws", "version": "6.1.1",
+      "status": "candidate", "licence": "Apache-2.0", "released": "2026-08-26",
+      "sandbox": null
+    },
+    {
+      "source": "terraform-aws-modules/kms/aws", "version": "4.2.2",
+      "status": "candidate", "licence": "Apache-2.0", "released": "2026-09-18",
+      "sandbox": null
+    },
+    {
+      "source": "terraform-aws-modules/lambda/aws", "version": "8.13.4",
+      "status": "candidate", "licence": "Apache-2.0", "released": "2026-12-07",
+      "sandbox": null
+    },
+    {
+      "source": "terraform-aws-modules/rds/aws", "version": "7.2.2",
+      "status": "candidate", "licence": "Apache-2.0", "released": "2026-09-18",
+      "sandbox": null,
+      "backup": { "resource": "aws_db_instance", "input": "backup_retention_period", "unit": "days" }
+    },
+    {
+      "source": "terraform-aws-modules/s3-bucket/aws", "version": "5.18.0",
+      "status": "candidate", "licence": "Apache-2.0", "released": "2026-11-17",
+      "sandbox": null
+    },
+    {
+      "source": "terraform-aws-modules/security-group/aws", "version": "6.0.0",
+      "status": "candidate", "licence": "Apache-2.0", "released": "2026-06-03",
+      "sandbox": null
+    },
+    {
+      "source": "terraform-aws-modules/vpc/aws", "version": "6.9.0",
+      "status": "candidate", "licence": "Apache-2.0", "released": "2026-11-25",
+      "sandbox": null
+    },
+    {
+      "source": "terraform-google-modules/cloud-router/google", "version": "9.1.0",
+      "status": "candidate", "licence": "Apache-2.0", "released": "2026-09-14",
+      "sandbox": null
+    },
+    {
+      "source": "terraform-google-modules/cloud-storage/google", "version": "12.4.1",
+      "status": "candidate", "licence": "Apache-2.0", "released": "2026-10-08",
+      "sandbox": null
+    },
+    {
+      "source": "terraform-google-modules/network/google", "version": "18.4.0",
+      "status": "candidate", "licence": "Apache-2.0", "released": "2026-12-11",
+      "sandbox": null
+    }
+  ]
+}
