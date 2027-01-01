@@ -138,6 +138,18 @@ export const WIRE_LIMITS = Object.freeze({
   /** a standards convention's id. */
   standards_convention_id: 128,
 
+  // ── `report.code_facts`. Paths use `file`, a module's source and version `module_*`. ──
+  /** module calls and databases listed; the rest are dropped. */
+  code_modules: 500,
+  code_databases: 500,
+  /** a module call's or database's Terraform address. */
+  code_address: 512,
+  /** a database's resource type. */
+  code_resource_type: 256,
+  code_environment: 64,
+  /** `line`, `value_line` and `value` are at most this, the largest Postgres `integer`. */
+  code_number_max: 2_147_483_647,
+
   // ── the run-activity feed (a separate endpoint, same package) ────────────────
   activity_run_id: 128,
   /** events per activity POST. */
@@ -219,6 +231,23 @@ export const WIRE_FIELD_LIMITS = Object.freeze({
   standards_location: { file: "file" },
   standards_conforming: { rule: "rule_id", title: "standards_text" },
   standards_inconclusive: { rule: "rule_id", title: "standards_text", reason: "standards_text" },
+  // A clipped address or source names something else, so a producer omits an entry over these
+  // caps and says `complete: false`; `sanitizeCodeFacts` does the same.
+  code_module: {
+    root: "file",
+    file: "file",
+    address: "code_address",
+    source: "module_source",
+    version: "module_version",
+  },
+  code_database: {
+    root: "file",
+    file: "file",
+    address: "code_address",
+    type: "code_resource_type",
+    environment: "code_environment",
+    value_file: "file",
+  },
 } as const satisfies Record<string, Record<string, keyof typeof WIRE_LIMITS>>);
 
 type FieldLimits = typeof WIRE_FIELD_LIMITS;

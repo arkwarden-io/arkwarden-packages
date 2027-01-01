@@ -1,19 +1,28 @@
 import { describe, expect, it } from "vitest";
 import {
+  type CodeDatabase,
+  type CodeFacts,
+  type CodeModule,
   PROVIDER_SOURCE_PATTERN,
   type ReviewBlock,
   type ReviewFinding,
   type RunEngine,
   type RunProvider,
   reportWireContract,
+  sanitizeCodeFacts,
   sanitizeRunProviders,
 } from "./contract.ts";
 import { CONTROL_IDS } from "./controls.ts";
 import {
   ASSESSABILITIES,
+  BACKUP_UNITS,
+  CLOUDS,
   CONVENTION_VERDICTS,
+  DATABASE_STATUSES,
+  DATABASE_UNKNOWN_REASONS,
   IMPORT_OUTCOMES,
   MODEL_SOURCES,
+  MODULE_KINDS,
   POSTURES,
   REVIEW_GATE_VERDICTS,
   RUN_MODES,
@@ -37,8 +46,8 @@ describe("contract document", () => {
       fields: Record<string, string[]>;
       limits: Record<string, unknown>;
     };
-    expect(Object.keys(doc.enums)).toHaveLength(14);
-    expect(Object.keys(doc.fields)).toHaveLength(18);
+    expect(Object.keys(doc.enums)).toHaveLength(19);
+    expect(Object.keys(doc.fields)).toHaveLength(21);
     // +1 for the embedded $comment.
     expect(Object.keys(doc.limits)).toHaveLength(Object.keys(WIRE_LIMITS).length + 1);
   });
@@ -418,6 +427,7 @@ describe("capWire never leaves half a surrogate pair", () => {
  */
 const NOT_TEXT: Record<string, string[]> = {
   report: [
+    "code_facts",
     "posture",
     "ce_score",
     "prs_open",
@@ -494,6 +504,9 @@ const NOT_TEXT: Record<string, string[]> = {
   standards_location: ["line"],
   standards_conforming: [],
   standards_inconclusive: [],
+  code_facts: ["complete", "modules", "databases"],
+  code_module: ["line", "kind"],
+  code_database: ["line", "cloud", "status", "value", "unit", "value_line", "reason"],
 };
 
 describe("every field on the wire has a cap or is not text", () => {
@@ -634,5 +647,180 @@ describe("sanitizeRunProviders drops what it cannot accept and never throws", ()
     expect(out).toHaveLength(50);
     expect(out?.[0]).toEqual(many[0]);
     expect(out?.[49]).toEqual(many[49]);
+  });
+});
+
+const moduleCall: CodeModule = {
+  root: "",
+  file: "main.tf",
+  line: 3,
+  address: "module.database",
+  source: "terraform-aws-modules/rds/aws",
+  version: "7.2.2",
+  kind: "registry",
+};
+
+const database: CodeDatabase = {
+  root: "infra",
+  file: "infra/main.tf",
+  line: 10,
+  address: "module.database",
+  type: "aws_db_instance",
+  cloud: "aws",
+  environment: "production",
+  status: "set",
+  value: 35,
+  unit: "days",
+  value_file: "infra/environments/production.tfvars",
+  value_line: 4,
+  reason: null,
+};
+
+const facts: CodeFacts = { complete: true, modules: [moduleCall], databases: [database] };
+
+describe("code_facts on a report", () => {
+  it("is an optional report field with the types' exact keys, enums and caps", () => {
+    const { fields, enums, limits } = reportWireContract() as {
+      fields: Record<string, string[]>;
+      enums: Record<string, string[]>;
+      limits: Record<string, number>;
+    };
+    expect(fields.report).toContain("code_facts");
+    expect(fields.code_facts).toEqual(Object.keys(facts));
+    expect(fields.code_module).toEqual(Object.keys(moduleCall));
+    expect(fields.code_database).toEqual(Object.keys(database));
+    expect(enums.module_kind).toEqual([...MODULE_KINDS]);
+    expect(MODULE_KINDS).toEqual(["registry", "git", "local", "other"]);
+    expect(enums.cloud).toEqual([...CLOUDS]);
+    expect(CLOUDS).toEqual(["aws", "azure", "gcp"]);
+    expect(enums.database_status).toEqual([...DATABASE_STATUSES]);
+    expect(DATABASE_STATUSES).toEqual(["set", "default", "unknown"]);
+    expect(enums.backup_unit).toEqual([...BACKUP_UNITS]);
+    expect(BACKUP_UNITS).toEqual(["days", "backups"]);
+    expect(enums.database_unknown_reason).toEqual([...DATABASE_UNKNOWN_REASONS]);
+    expect(DATABASE_UNKNOWN_REASONS).toEqual(["from_outside_code", "computed", "unknown_module"]);
+    expect(limits.code_modules).toBe(500);
+    expect(limits.code_databases).toBe(500);
+  });
+});
+
+describe("sanitizeCodeFacts drops what it cannot accept and never throws", () => {
+  it("keeps valid facts as they are, with nulls", () => {
+    expect(sanitizeCodeFacts(facts)).toEqual(facts);
+    const unknown: CodeDatabase = {
+      ...database,
+      environment: null,
+      status: "unknown",
+      value: null,
+      unit: "backups",
+      value_file: null,
+      value_line: null,
+      reason: "computed",
+    };
+    const local: CodeModule = { ...moduleCall, version: null, kind: "local", source: "./x" };
+    const value = { complete: false, modules: [local], databases: [unknown] };
+    expect(sanitizeCodeFacts(value)).toEqual(value);
+  });
+
+  it("keeps empty lists, which say there are none, apart from a missing field", () => {
+    const none = { complete: true, modules: [], databases: [] };
+    expect(sanitizeCodeFacts(none)).toEqual(none);
+    expect(sanitizeCodeFacts(undefined)).toBeUndefined();
+  });
+
+  it("omits the field when it or one of its lists has the wrong shape", () => {
+    for (const bad of [
+      null,
+      "facts",
+      3,
+      [],
+      {},
+      { complete: true, modules: [] },
+      { complete: true, databases: [] },
+      { complete: true, modules: "none", databases: [] },
+      { complete: true, modules: [], databases: {} },
+    ])
+      expect(sanitizeCodeFacts(bad), JSON.stringify(bad)).toBeUndefined();
+  });
+
+  it("never turns a list of unreadable entries into a list that says there are none", () => {
+    expect(sanitizeCodeFacts({ ...facts, modules: [{}] })).toBeUndefined();
+    expect(sanitizeCodeFacts({ ...facts, databases: [null, 1] })).toBeUndefined();
+  });
+
+  it.each([
+    ["root", 1],
+    ["root", "r".repeat(1025)],
+    ["file", ""],
+    ["file", "f".repeat(1025)],
+    ["line", 0],
+    ["line", 1.5],
+    ["line", "3"],
+    ["line", 2_147_483_648],
+    ["address", ""],
+    ["address", "a".repeat(513)],
+    ["source", "s".repeat(513)],
+    ["version", undefined],
+    ["version", "v".repeat(129)],
+    ["kind", "module"],
+  ])("drops a module call with a bad %s and says the list is not complete", (field, value) => {
+    const bad = { ...moduleCall, [field]: value };
+    expect(sanitizeCodeFacts({ ...facts, modules: [bad, moduleCall] })).toEqual({
+      ...facts,
+      complete: false,
+    });
+  });
+
+  it.each([
+    ["root", null],
+    ["file", ""],
+    ["line", -1],
+    ["address", 4],
+    ["type", "t".repeat(257)],
+    ["cloud", "oracle"],
+    ["environment", "e".repeat(65)],
+    ["environment", 1],
+    ["status", "maybe"],
+    ["value", -1],
+    ["value", "7"],
+    ["value", Number.NaN],
+    ["unit", "weeks"],
+    ["value_file", "f".repeat(1025)],
+    ["value_line", 0],
+    ["reason", "guess"],
+    ["reason", undefined],
+  ])("drops a database with a bad %s and says the list is not complete", (field, value) => {
+    const bad = { ...database, [field]: value };
+    expect(sanitizeCodeFacts({ ...facts, databases: [bad, database] })).toEqual({
+      ...facts,
+      complete: false,
+    });
+  });
+
+  it("does not take a complete flag that is not true as complete", () => {
+    for (const complete of [undefined, "true", 1])
+      expect(sanitizeCodeFacts({ ...facts, complete })).toEqual({ ...facts, complete: false });
+  });
+
+  it("carries only the contract's keys", () => {
+    expect(
+      sanitizeCodeFacts({
+        ...facts,
+        token: "x",
+        modules: [{ ...moduleCall, token: "x" }],
+        databases: [{ ...database, password: "x" }],
+      }),
+    ).toEqual(facts);
+  });
+
+  it("keeps the first 500 of each list and says so", () => {
+    const modules = Array.from({ length: 501 }, (_, i) => ({ ...moduleCall, line: i + 1 }));
+    const databases = Array.from({ length: 501 }, (_, i) => ({ ...database, line: i + 1 }));
+    const out = sanitizeCodeFacts({ complete: true, modules, databases });
+    expect(out?.modules).toEqual(modules.slice(0, 500));
+    expect(out?.databases).toEqual(databases.slice(0, 500));
+    expect(out?.complete).toBe(false);
+    const exact = { complete: true, modules: modules.slice(0, 500), databases: [] };
+    expect(sanitizeCodeFacts(exact)).toEqual(exact);
   });
 });

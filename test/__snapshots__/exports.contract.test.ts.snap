@@ -333,6 +333,7 @@ exports[`published export surface > @arkwarden/report-contract/contract 1`] = `
 [
   "PROVIDER_SOURCE_PATTERN",
   "reportWireContract",
+  "sanitizeCodeFacts",
   "sanitizeRunProviders",
 ]
 `;
@@ -346,11 +347,16 @@ exports[`published export surface > @arkwarden/report-contract/controls 1`] = `
 exports[`published export surface > @arkwarden/report-contract/enums 1`] = `
 [
   "ASSESSABILITIES",
+  "BACKUP_UNITS",
   "CATEGORIES",
+  "CLOUDS",
   "CONVENTION_VERDICTS",
+  "DATABASE_STATUSES",
+  "DATABASE_UNKNOWN_REASONS",
   "EQUIVALENCE_VERDICTS",
   "IMPORT_OUTCOMES",
   "MODEL_SOURCES",
+  "MODULE_KINDS",
   "POSTURES",
   "REVIEW_GATE_VERDICTS",
   "RUNNER_KINDS",
