@@ -1,0 +1,1175 @@
+{
+ "services": [
+  {
+   "name": "services/TEST-0",
+   "serviceId": "TEST-0",
+   "displayName": "Cloud SQL"
+  },
+  {
+   "name": "services/TEST-1",
+   "serviceId": "TEST-1",
+   "displayName": "Cloud Storage"
+  },
+  {
+   "name": "services/TEST-2",
+   "serviceId": "TEST-2",
+   "displayName": "Cloud Run"
+  },
+  {
+   "name": "services/TEST-3",
+   "serviceId": "TEST-3",
+   "displayName": "Compute Engine"
+  },
+  {
+   "name": "services/TEST-4",
+   "serviceId": "TEST-4",
+   "displayName": "Cloud Logging"
+  },
+  {
+   "name": "services/TEST-5",
+   "serviceId": "TEST-5",
+   "displayName": "Networking"
+  },
+  {
+   "name": "services/TEST-6",
+   "serviceId": "TEST-6",
+   "displayName": "Cloud Key Management Service (KMS)"
+  }
+ ],
+ "skus": {
+  "services/TEST-0": [
+   {
+    "skuId": "TEST-sql_vcpu_hour",
+    "description": "Cloud SQL for PostgreSQL: Zonal - vCPU in in London",
+    "serviceRegions": [
+     "europe-west2"
+    ],
+    "category": {
+     "usageType": "OnDemand"
+    },
+    "pricingInfo": [
+     {
+      "pricingExpression": {
+       "usageUnit": "h",
+       "tieredRates": [
+        {
+         "startUsageAmount": 0,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 0
+         }
+        },
+        {
+         "startUsageAmount": 100,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 49600000
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "skuId": "TEST-sql_gib_hour",
+    "description": "Cloud SQL for PostgreSQL: Zonal - RAM in in London",
+    "serviceRegions": [
+     "europe-west2"
+    ],
+    "category": {
+     "usageType": "OnDemand"
+    },
+    "pricingInfo": [
+     {
+      "pricingExpression": {
+       "usageUnit": "GiBy.h",
+       "tieredRates": [
+        {
+         "startUsageAmount": 0,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 0
+         }
+        },
+        {
+         "startUsageAmount": 100,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 8400000
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "skuId": "TEST-sql_ha_vcpu_hour",
+    "description": "Cloud SQL for PostgreSQL: Regional - vCPU in in London",
+    "serviceRegions": [
+     "europe-west2"
+    ],
+    "category": {
+     "usageType": "OnDemand"
+    },
+    "pricingInfo": [
+     {
+      "pricingExpression": {
+       "usageUnit": "h",
+       "tieredRates": [
+        {
+         "startUsageAmount": 0,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 0
+         }
+        },
+        {
+         "startUsageAmount": 100,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 99100000
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "skuId": "TEST-sql_ha_gib_hour",
+    "description": "Cloud SQL for PostgreSQL: Regional - RAM in in London",
+    "serviceRegions": [
+     "europe-west2"
+    ],
+    "category": {
+     "usageType": "OnDemand"
+    },
+    "pricingInfo": [
+     {
+      "pricingExpression": {
+       "usageUnit": "GiBy.h",
+       "tieredRates": [
+        {
+         "startUsageAmount": 0,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 0
+         }
+        },
+        {
+         "startUsageAmount": 100,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 16800000
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "skuId": "TEST-sql_ssd_gib_month",
+    "description": "Cloud SQL for PostgreSQL: Zonal - Standard storage in in London",
+    "serviceRegions": [
+     "europe-west2"
+    ],
+    "category": {
+     "usageType": "OnDemand"
+    },
+    "pricingInfo": [
+     {
+      "pricingExpression": {
+       "usageUnit": "GiBy.mo",
+       "tieredRates": [
+        {
+         "startUsageAmount": 0,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 0
+         }
+        },
+        {
+         "startUsageAmount": 100,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 204000000
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "skuId": "TEST-sql_ha_ssd_gib_month",
+    "description": "Cloud SQL for PostgreSQL: Regional - Standard storage in in London",
+    "serviceRegions": [
+     "europe-west2"
+    ],
+    "category": {
+     "usageType": "OnDemand"
+    },
+    "pricingInfo": [
+     {
+      "pricingExpression": {
+       "usageUnit": "GiBy.mo",
+       "tieredRates": [
+        {
+         "startUsageAmount": 0,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 0
+         }
+        },
+        {
+         "startUsageAmount": 100,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 408000000
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "skuId": "TEST-sql_backup_gib_month",
+    "description": "Cloud SQL for PostgreSQL: Backups in in London",
+    "serviceRegions": [
+     "europe-west2"
+    ],
+    "category": {
+     "usageType": "OnDemand"
+    },
+    "pricingInfo": [
+     {
+      "pricingExpression": {
+       "usageUnit": "GiBy.mo",
+       "tieredRates": [
+        {
+         "startUsageAmount": 0,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 0
+         }
+        },
+        {
+         "startUsageAmount": 100,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 96000000
+         }
+        }
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "services/TEST-1": [
+   {
+    "skuId": "TEST-gcs_standard_gib_month",
+    "description": "Standard Storage in London",
+    "serviceRegions": [
+     "europe-west2"
+    ],
+    "category": {
+     "usageType": "OnDemand"
+    },
+    "pricingInfo": [
+     {
+      "pricingExpression": {
+       "usageUnit": "GiBy.mo",
+       "tieredRates": [
+        {
+         "startUsageAmount": 0,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 0
+         }
+        },
+        {
+         "startUsageAmount": 100,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 23000000
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "skuId": "TEST-gcs_eu_standard_gib_month",
+    "description": "Standard Storage Europe Multi-region",
+    "serviceRegions": [
+     "europe"
+    ],
+    "category": {
+     "usageType": "OnDemand"
+    },
+    "pricingInfo": [
+     {
+      "pricingExpression": {
+       "usageUnit": "GiBy.mo",
+       "tieredRates": [
+        {
+         "startUsageAmount": 0,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 0
+         }
+        },
+        {
+         "startUsageAmount": 100,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 26000000
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "skuId": "TEST-gcs_nearline_gib_month",
+    "description": "Nearline Storage in London",
+    "serviceRegions": [
+     "europe-west2"
+    ],
+    "category": {
+     "usageType": "OnDemand"
+    },
+    "pricingInfo": [
+     {
+      "pricingExpression": {
+       "usageUnit": "GiBy.mo",
+       "tieredRates": [
+        {
+         "startUsageAmount": 0,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 0
+         }
+        },
+        {
+         "startUsageAmount": 100,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 13000000
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "skuId": "TEST-gcs_eu_nearline_gib_month",
+    "description": "Nearline Storage Europe Multi-region",
+    "serviceRegions": [
+     "europe"
+    ],
+    "category": {
+     "usageType": "OnDemand"
+    },
+    "pricingInfo": [
+     {
+      "pricingExpression": {
+       "usageUnit": "GiBy.mo",
+       "tieredRates": [
+        {
+         "startUsageAmount": 0,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 0
+         }
+        },
+        {
+         "startUsageAmount": 100,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 15000000
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "skuId": "TEST-gcs_retrieval_nearline_gib",
+    "description": "Nearline Storage Data Retrieval in London",
+    "serviceRegions": [
+     "europe-west2"
+    ],
+    "category": {
+     "usageType": "OnDemand"
+    },
+    "pricingInfo": [
+     {
+      "pricingExpression": {
+       "usageUnit": "GiBy",
+       "tieredRates": [
+        {
+         "startUsageAmount": 0,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 0
+         }
+        },
+        {
+         "startUsageAmount": 100,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 10000000
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "skuId": "TEST-gcs_class_a_1000",
+    "description": "Regional Standard Class A Operations",
+    "serviceRegions": [
+     "global"
+    ],
+    "category": {
+     "usageType": "OnDemand"
+    },
+    "pricingInfo": [
+     {
+      "pricingExpression": {
+       "usageUnit": "count",
+       "tieredRates": [
+        {
+         "startUsageAmount": 0,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 0
+         }
+        },
+        {
+         "startUsageAmount": 100,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 5000
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "skuId": "TEST-gcs_eu_class_a_1000",
+    "description": "Multi-Region Standard Class A Operations",
+    "serviceRegions": [
+     "global"
+    ],
+    "category": {
+     "usageType": "OnDemand"
+    },
+    "pricingInfo": [
+     {
+      "pricingExpression": {
+       "usageUnit": "count",
+       "tieredRates": [
+        {
+         "startUsageAmount": 0,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 0
+         }
+        },
+        {
+         "startUsageAmount": 100,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 10000
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "skuId": "TEST-gcs_class_b_1000",
+    "description": "Regional Standard Class B Operations",
+    "serviceRegions": [
+     "global"
+    ],
+    "category": {
+     "usageType": "OnDemand"
+    },
+    "pricingInfo": [
+     {
+      "pricingExpression": {
+       "usageUnit": "count",
+       "tieredRates": [
+        {
+         "startUsageAmount": 0,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 0
+         }
+        },
+        {
+         "startUsageAmount": 100,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 400
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "skuId": "TEST-gcs_eu_replication_gib",
+    "description": "Network Data Transfer GCP Replication within Europe",
+    "serviceRegions": [
+     "europe"
+    ],
+    "category": {
+     "usageType": "OnDemand"
+    },
+    "pricingInfo": [
+     {
+      "pricingExpression": {
+       "usageUnit": "GiBy",
+       "tieredRates": [
+        {
+         "startUsageAmount": 0,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 0
+         }
+        },
+        {
+         "startUsageAmount": 100,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 20000000
+         }
+        }
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "services/TEST-2": [
+   {
+    "skuId": "TEST-run_vcpu_second",
+    "description": "Services CPU (Request-based billing) in London",
+    "serviceRegions": [
+     "europe-west2"
+    ],
+    "category": {
+     "usageType": "OnDemand"
+    },
+    "pricingInfo": [
+     {
+      "pricingExpression": {
+       "usageUnit": "s",
+       "tieredRates": [
+        {
+         "startUsageAmount": 0,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 0
+         }
+        },
+        {
+         "startUsageAmount": 100,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 33600
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "skuId": "TEST-run_gib_second",
+    "description": "Services Memory (Request-based billing) in London",
+    "serviceRegions": [
+     "europe-west2"
+    ],
+    "category": {
+     "usageType": "OnDemand"
+    },
+    "pricingInfo": [
+     {
+      "pricingExpression": {
+       "usageUnit": "GiBy.s",
+       "tieredRates": [
+        {
+         "startUsageAmount": 0,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 0
+         }
+        },
+        {
+         "startUsageAmount": 100,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 3500
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "skuId": "TEST-run_idle_vcpu_second",
+    "description": "Services Min Instance CPU (Request-based billing) in London",
+    "serviceRegions": [
+     "europe-west2"
+    ],
+    "category": {
+     "usageType": "OnDemand"
+    },
+    "pricingInfo": [
+     {
+      "pricingExpression": {
+       "usageUnit": "s",
+       "tieredRates": [
+        {
+         "startUsageAmount": 0,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 0
+         }
+        },
+        {
+         "startUsageAmount": 100,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 3500
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "skuId": "TEST-run_idle_gib_second",
+    "description": "Services Min Instance Memory (Request-based billing) in London",
+    "serviceRegions": [
+     "europe-west2"
+    ],
+    "category": {
+     "usageType": "OnDemand"
+    },
+    "pricingInfo": [
+     {
+      "pricingExpression": {
+       "usageUnit": "GiBy.s",
+       "tieredRates": [
+        {
+         "startUsageAmount": 0,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 0
+         }
+        },
+        {
+         "startUsageAmount": 100,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 3500
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "skuId": "TEST-run_requests_million",
+    "description": "Requests in London",
+    "serviceRegions": [
+     "europe-west2"
+    ],
+    "category": {
+     "usageType": "OnDemand"
+    },
+    "pricingInfo": [
+     {
+      "pricingExpression": {
+       "usageUnit": "count",
+       "tieredRates": [
+        {
+         "startUsageAmount": 0,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 0
+         }
+        },
+        {
+         "startUsageAmount": 100,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 400
+         }
+        }
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "services/TEST-3": [
+   {
+    "skuId": "TEST-lb_rules_hour",
+    "description": "Cloud Load Balancer Forwarding Rule Minimum Global",
+    "serviceRegions": [
+     "global"
+    ],
+    "category": {
+     "usageType": "OnDemand"
+    },
+    "pricingInfo": [
+     {
+      "pricingExpression": {
+       "usageUnit": "h",
+       "tieredRates": [
+        {
+         "startUsageAmount": 0,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 0
+         }
+        },
+        {
+         "startUsageAmount": 100,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 25000000
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "skuId": "TEST-lb_data_gib",
+    "description": "Global External Application Load Balancer Inbound Data Processing in London",
+    "serviceRegions": [
+     "europe-west2"
+    ],
+    "category": {
+     "usageType": "OnDemand"
+    },
+    "pricingInfo": [
+     {
+      "pricingExpression": {
+       "usageUnit": "GiBy",
+       "tieredRates": [
+        {
+         "startUsageAmount": 0,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 0
+         }
+        },
+        {
+         "startUsageAmount": 100,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 10000000
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "skuId": "TEST-nat_machine_hour",
+    "description": "Networking Cloud Nat Gateway Uptime",
+    "serviceRegions": [
+     "global"
+    ],
+    "category": {
+     "usageType": "OnDemand"
+    },
+    "pricingInfo": [
+     {
+      "pricingExpression": {
+       "usageUnit": "h",
+       "tieredRates": [
+        {
+         "startUsageAmount": 0,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 0
+         }
+        },
+        {
+         "startUsageAmount": 100,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 1400000
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "skuId": "TEST-nat_most_hour",
+    "description": "Networking Cloud Nat Gateway Maximum Uptime",
+    "serviceRegions": [
+     "global"
+    ],
+    "category": {
+     "usageType": "OnDemand"
+    },
+    "pricingInfo": [
+     {
+      "pricingExpression": {
+       "usageUnit": "h",
+       "tieredRates": [
+        {
+         "startUsageAmount": 0,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 0
+         }
+        },
+        {
+         "startUsageAmount": 100,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 44000000
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "skuId": "TEST-nat_data_gib",
+    "description": "Networking Cloud Nat Data Processing",
+    "serviceRegions": [
+     "global"
+    ],
+    "category": {
+     "usageType": "OnDemand"
+    },
+    "pricingInfo": [
+     {
+      "pricingExpression": {
+       "usageUnit": "GiBy",
+       "tieredRates": [
+        {
+         "startUsageAmount": 0,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 0
+         }
+        },
+        {
+         "startUsageAmount": 100,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 45000000
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "skuId": "TEST-nat_address_hour",
+    "description": "Static and Ephemeral IP Addresses for Cloud NAT",
+    "serviceRegions": [
+     "global"
+    ],
+    "category": {
+     "usageType": "OnDemand"
+    },
+    "pricingInfo": [
+     {
+      "pricingExpression": {
+       "usageUnit": "h",
+       "tieredRates": [
+        {
+         "startUsageAmount": 0,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 0
+         }
+        },
+        {
+         "startUsageAmount": 100,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 5000000
+         }
+        }
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "services/TEST-4": [
+   {
+    "skuId": "TEST-log_ingest_gib",
+    "description": "Log Storage cost",
+    "serviceRegions": [
+     "global"
+    ],
+    "category": {
+     "usageType": "OnDemand"
+    },
+    "pricingInfo": [
+     {
+      "pricingExpression": {
+       "usageUnit": "GiBy",
+       "tieredRates": [
+        {
+         "startUsageAmount": 0,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 0
+         }
+        },
+        {
+         "startUsageAmount": 100,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 500000000
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "skuId": "TEST-log_keep_gib_month",
+    "description": "Log Retention cost",
+    "serviceRegions": [
+     "global"
+    ],
+    "category": {
+     "usageType": "OnDemand"
+    },
+    "pricingInfo": [
+     {
+      "pricingExpression": {
+       "usageUnit": "GiBy.mo",
+       "tieredRates": [
+        {
+         "startUsageAmount": 0,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 0
+         }
+        },
+        {
+         "startUsageAmount": 100,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 10000000
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "skuId": "TEST-log_network_gib",
+    "description": "Vended Logs cost",
+    "serviceRegions": [
+     "global"
+    ],
+    "category": {
+     "usageType": "OnDemand"
+    },
+    "pricingInfo": [
+     {
+      "pricingExpression": {
+       "usageUnit": "GiBy",
+       "tieredRates": [
+        {
+         "startUsageAmount": 0,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 0
+         }
+        },
+        {
+         "startUsageAmount": 100,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 250000000
+         }
+        }
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "services/TEST-5": [
+   {
+    "skuId": "TEST-net_telemetry_gib",
+    "description": "Network Telemetry",
+    "serviceRegions": [
+     "global"
+    ],
+    "category": {
+     "usageType": "OnDemand"
+    },
+    "pricingInfo": [
+     {
+      "pricingExpression": {
+       "usageUnit": "GiBy",
+       "tieredRates": [
+        {
+         "startUsageAmount": 0,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 0
+         }
+        },
+        {
+         "startUsageAmount": 100,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 250000000
+         }
+        }
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "services/TEST-6": [
+   {
+    "skuId": "TEST-kms_key_month",
+    "description": "Active software symmetric key versions",
+    "serviceRegions": [
+     "global"
+    ],
+    "category": {
+     "usageType": "OnDemand"
+    },
+    "pricingInfo": [
+     {
+      "pricingExpression": {
+       "usageUnit": "mo",
+       "tieredRates": [
+        {
+         "startUsageAmount": 0,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 0
+         }
+        },
+        {
+         "startUsageAmount": 100,
+         "unitPrice": {
+          "currencyCode": "USD",
+          "units": "0",
+          "nanos": 60000000
+         }
+        }
+       ]
+      }
+     }
+    ]
+   }
+  ]
+ }
+}

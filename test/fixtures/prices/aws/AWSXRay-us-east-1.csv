@@ -1,0 +1,7 @@
+"FormatVersion","v1.0"
+"Disclaimer","This pricing list is for informational purposes only. All prices are subject to the additional terms included in the pricing pages on http://aws.amazon.com. All Free Tier prices are also subject to the terms included at https://aws.amazon.com/free/"
+"Publication Date","2026-12-10T17:54:42Z"
+"Version","20261210175442"
+"OfferCode","AWSXRay"
+"SKU","OfferTermCode","RateCode","TermType","PriceDescription","EffectiveDate","StartingRange","EndingRange","Unit","PricePerUnit","Currency","RelatedTo","Product Family","serviceCode","Location","Location Type","Group","Group Description","usageType","operation","Region Code","serviceName"
+"Y6TW3M2TDT7SJYK8","JRTCKXETXF","Y6TW3M2TDT7SJYK8.JRTCKXETXF.6YS6EN2CT7","OnDemand","AWS X-Ray - Total Traces Stored - US East (North Virginia)","2026-11-01","0","Inf","traces","0.0000050000","USD","EU3HQZXVTXB5DTVA","Developer Tools","AWSXRay","US East (N. Virginia)","AWS Region","Traces Stored","Number of X-Ray traces stored in the AWS X-Ray service","USE1-XRay-TracesStored","","us-east-1","AWS X-Ray"

@@ -1,0 +1,233 @@
+{
+  "cloud": "gcp",
+  "region": "europe-west2",
+  "regionName": "London",
+  "currency": "USD",
+  "captured": "2027-01-01",
+  "prices": {
+    "sql_vcpu_hour": {
+      "price": 0.0496,
+      "unit": "hour",
+      "what": "Cloud SQL for PostgreSQL, one vCPU, one building",
+      "source": "https://cloud.google.com/sql/pricing",
+      "id": "Enterprise edition, General Purpose, London: vCPUs"
+    },
+    "sql_gib_hour": {
+      "price": 0.0084,
+      "unit": "GiB hour",
+      "what": "Cloud SQL, 1 GiB of memory, one building",
+      "source": "https://cloud.google.com/sql/pricing",
+      "id": "Enterprise edition, General Purpose, London: Memory"
+    },
+    "sql_ha_vcpu_hour": {
+      "price": 0.0991,
+      "unit": "hour",
+      "what": "Cloud SQL, one vCPU with a second building (the whole price)",
+      "source": "https://cloud.google.com/sql/pricing",
+      "id": "Enterprise edition, General Purpose, London: HA vCPUs"
+    },
+    "sql_ha_gib_hour": {
+      "price": 0.0168,
+      "unit": "GiB hour",
+      "what": "Cloud SQL, 1 GiB of memory with a second building (the whole price)",
+      "source": "https://cloud.google.com/sql/pricing",
+      "id": "Enterprise edition, General Purpose, London: HA Memory"
+    },
+    "sql_ssd_gib_month": {
+      "price": 0.204,
+      "unit": "GiB month",
+      "what": "Cloud SQL SSD storage, one building",
+      "source": "https://cloud.google.com/sql/pricing",
+      "id": "Storage, London: SSD storage capacity"
+    },
+    "sql_ha_ssd_gib_month": {
+      "price": 0.408,
+      "unit": "GiB month",
+      "what": "Cloud SQL SSD storage with a second building (the whole price)",
+      "source": "https://cloud.google.com/sql/pricing",
+      "id": "HA Storage, London: SSD storage capacity"
+    },
+    "sql_backup_gib_month": {
+      "price": 0.096,
+      "unit": "GiB month",
+      "what": "Cloud SQL backups",
+      "source": "https://cloud.google.com/sql/pricing",
+      "id": "Storage, London: Backups (used)"
+    },
+    "gcs_standard_gib_month": {
+      "price": 0.023,
+      "unit": "GiB month",
+      "what": "Cloud Storage Standard, London",
+      "source": "https://cloud.google.com/storage/pricing",
+      "id": "Data storage, Region, London: Standard storage"
+    },
+    "gcs_eu_standard_gib_month": {
+      "price": 0.026,
+      "unit": "GiB month",
+      "what": "Cloud Storage Standard, EU multi-region",
+      "source": "https://cloud.google.com/storage/pricing",
+      "id": "Data storage, Multi-region, Europe (eu): Standard storage"
+    },
+    "gcs_nearline_gib_month": {
+      "price": 0.013,
+      "unit": "GiB month",
+      "what": "Cloud Storage Nearline, London",
+      "source": "https://cloud.google.com/storage/pricing",
+      "id": "Data storage, Region, London: Nearline storage"
+    },
+    "gcs_eu_nearline_gib_month": {
+      "price": 0.015,
+      "unit": "GiB month",
+      "what": "Cloud Storage Nearline, EU multi-region",
+      "source": "https://cloud.google.com/storage/pricing",
+      "id": "Data storage, Multi-region, Europe (eu): Nearline storage"
+    },
+    "gcs_retrieval_nearline_gib": {
+      "price": 0.01,
+      "unit": "GiB",
+      "what": "Reading a file from Nearline",
+      "source": "https://cloud.google.com/storage/pricing",
+      "id": "Retrieval fees: Nearline storage"
+    },
+    "gcs_class_a_1000": {
+      "price": 0.005,
+      "unit": "1,000 operations",
+      "what": "Writing and listing, bucket in one region",
+      "source": "https://cloud.google.com/storage/pricing",
+      "id": "Operation charges, single region: Standard storage, Class A, flat namespace"
+    },
+    "gcs_eu_class_a_1000": {
+      "price": 0.01,
+      "unit": "1,000 operations",
+      "what": "Writing and listing, multi-region bucket",
+      "source": "https://cloud.google.com/storage/pricing",
+      "id": "Operation charges, multi-region: Standard storage, Class A, flat namespace"
+    },
+    "gcs_class_b_1000": {
+      "price": 0.0004,
+      "unit": "1,000 operations",
+      "what": "Reading",
+      "source": "https://cloud.google.com/storage/pricing",
+      "id": "Operation charges: Standard storage, Class B, flat namespace"
+    },
+    "gcs_eu_replication_gib": {
+      "price": 0.02,
+      "unit": "GiB",
+      "what": "Copying new data between places inside the EU multi-region",
+      "source": "https://cloud.google.com/storage/pricing",
+      "id": "Inter-region replication: EU (multi-region), default replication"
+    },
+    "run_vcpu_second": {
+      "price": 3.36e-05,
+      "unit": "vCPU second",
+      "what": "Cloud Run request-based billing, London, busy",
+      "source": "https://cloud.google.com/run/pricing",
+      "id": "Services (Requests-based billing), London: CPU, Active time"
+    },
+    "run_gib_second": {
+      "price": 3.5e-06,
+      "unit": "GiB second",
+      "what": "Cloud Run request-based billing, London, busy",
+      "source": "https://cloud.google.com/run/pricing",
+      "id": "Services (Requests-based billing), London: Memory, Active time"
+    },
+    "run_idle_vcpu_second": {
+      "price": 3.5e-06,
+      "unit": "vCPU second",
+      "what": "Cloud Run minimum instance, waiting",
+      "source": "https://cloud.google.com/run/pricing",
+      "id": "Services (Requests-based billing), London: CPU, Idle time (Min instance)"
+    },
+    "run_idle_gib_second": {
+      "price": 3.5e-06,
+      "unit": "GiB second",
+      "what": "Cloud Run minimum instance, waiting",
+      "source": "https://cloud.google.com/run/pricing",
+      "id": "Services (Requests-based billing), London: Memory, Idle time (Min instance)"
+    },
+    "run_requests_million": {
+      "price": 0.4,
+      "unit": "1,000,000 requests",
+      "what": "Cloud Run requests",
+      "source": "https://cloud.google.com/run/pricing",
+      "id": "Services (Requests-based billing), London: Requests (per 1,000,000)"
+    },
+    "lb_rules_hour": {
+      "price": 0.025,
+      "unit": "hour",
+      "what": "Global forwarding rules, the first 5 together",
+      "source": "https://cloud.google.com/load-balancing/pricing",
+      "id": "Global forwarding rules: First 5 forwarding rules"
+    },
+    "lb_data_gib": {
+      "price": 0.01,
+      "unit": "GiB",
+      "what": "Data through the load balancer, London, each direction",
+      "source": "https://cloud.google.com/load-balancing/pricing",
+      "id": "London: Inbound data processed by load balancer"
+    },
+    "log_ingest_gib": {
+      "price": 0.5,
+      "unit": "GiB",
+      "what": "Cloud Logging storage, one log bucket",
+      "source": "https://cloud.google.com/products/observability/pricing",
+      "id": "Logging storage"
+    },
+    "log_keep_gib_month": {
+      "price": 0.01,
+      "unit": "GiB month",
+      "what": "Keeping logs longer than 30 days",
+      "source": "https://cloud.google.com/products/observability/pricing",
+      "id": "Logging retention"
+    },
+    "log_network_gib": {
+      "price": 0.25,
+      "unit": "GiB",
+      "what": "Records of network traffic (vended network logs)",
+      "source": "https://cloud.google.com/products/observability/pricing",
+      "id": "Vended network logs storage"
+    },
+    "net_telemetry_gib": {
+      "price": 0.25,
+      "unit": "GiB",
+      "what": "Producing records of network traffic (network telemetry), on top of storing them",
+      "source": "https://cloud.google.com/vpc/network-pricing",
+      "id": "Network telemetry: VPC Flow Logs, 0 to 10,240 GiB"
+    },
+    "nat_machine_hour": {
+      "price": 0.0014,
+      "unit": "machine hour",
+      "what": "Cloud NAT, for each machine that uses it, up to 32",
+      "source": "https://cloud.google.com/nat/pricing",
+      "id": "Public NAT, up to 32 VM instances"
+    },
+    "nat_most_hour": {
+      "price": 0.044,
+      "unit": "hour",
+      "what": "Cloud NAT, more than 32 machines",
+      "source": "https://cloud.google.com/nat/pricing",
+      "id": "Public NAT, more than 32 VM instances"
+    },
+    "nat_data_gib": {
+      "price": 0.045,
+      "unit": "GiB",
+      "what": "Data through Cloud NAT",
+      "source": "https://cloud.google.com/nat/pricing",
+      "id": "Public NAT, data processing"
+    },
+    "nat_address_hour": {
+      "price": 0.005,
+      "unit": "hour",
+      "what": "Public address of Cloud NAT",
+      "source": "https://cloud.google.com/nat/pricing",
+      "id": "Public NAT, external IP address"
+    },
+    "kms_key_month": {
+      "price": 0.06,
+      "unit": "key version month",
+      "what": "Cloud KMS software key, one active version",
+      "source": "https://cloud.google.com/kms/pricing",
+      "id": "Active symmetric AES-256 and HMAC key versions"
+    }
+  }
+}

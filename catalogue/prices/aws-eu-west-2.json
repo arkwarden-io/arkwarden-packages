@@ -1,0 +1,289 @@
+{
+  "cloud": "aws",
+  "region": "eu-west-2",
+  "regionName": "London",
+  "currency": "USD",
+  "captured": "2027-01-02",
+  "prices": {
+    "rds_t4g_medium_hour": {
+      "price": 0.072,
+      "unit": "hour",
+      "what": "db.t4g.medium, PostgreSQL, one building",
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRDS/current/eu-west-2/index.json",
+      "id": "H6U5RNXSENY7QJ2W"
+    },
+    "rds_t4g_medium_two_hour": {
+      "price": 0.145,
+      "unit": "hour",
+      "what": "db.t4g.medium, PostgreSQL, with a standby in a second building",
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRDS/current/eu-west-2/index.json",
+      "id": "VKNEYG4S5TJEYQMC"
+    },
+    "rds_m8g_large_hour": {
+      "price": 0.195,
+      "unit": "hour",
+      "what": "db.m8g.large, PostgreSQL, one building",
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRDS/current/eu-west-2/index.json",
+      "id": "XCKMZAZBT93MH6AP"
+    },
+    "rds_m8g_large_two_hour": {
+      "price": 0.39,
+      "unit": "hour",
+      "what": "db.m8g.large, PostgreSQL, with a standby in a second building",
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRDS/current/eu-west-2/index.json",
+      "id": "TWUJDUX4TFJQBTVN"
+    },
+    "rds_r8g_large_hour": {
+      "price": 0.281,
+      "unit": "hour",
+      "what": "db.r8g.large, PostgreSQL, one building",
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRDS/current/eu-west-2/index.json",
+      "id": "2AM8GQW7ZBAVR9KU"
+    },
+    "rds_r8g_large_two_hour": {
+      "price": 0.561,
+      "unit": "hour",
+      "what": "db.r8g.large, PostgreSQL, with a standby in a second building",
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRDS/current/eu-west-2/index.json",
+      "id": "7H9D5ATNCP6DDN9X"
+    },
+    "rds_r8g_xlarge_hour": {
+      "price": 0.561,
+      "unit": "hour",
+      "what": "db.r8g.xlarge, PostgreSQL, one building",
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRDS/current/eu-west-2/index.json",
+      "id": "RZMJZST7HY7864BJ"
+    },
+    "rds_r8g_xlarge_two_hour": {
+      "price": 1.122,
+      "unit": "hour",
+      "what": "db.r8g.xlarge, PostgreSQL, with a standby in a second building",
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRDS/current/eu-west-2/index.json",
+      "id": "Y5V8HSR6FAQTTG4A"
+    },
+    "rds_gb": {
+      "price": 0.133,
+      "unit": "GB a month",
+      "what": "Database storage (gp3), one building",
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRDS/current/eu-west-2/index.json",
+      "id": "GSPER49HB8KZCR7E"
+    },
+    "rds_two_gb": {
+      "price": 0.266,
+      "unit": "GB a month",
+      "what": "Database storage (gp3), two buildings",
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRDS/current/eu-west-2/index.json",
+      "id": "W97UKG6D36R4UDJV"
+    },
+    "rds_backup_gb": {
+      "price": 0.1,
+      "unit": "GB a month",
+      "what": "Backups beyond the size of the database",
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRDS/current/eu-west-2/index.json",
+      "id": "86WGCR64MN2MPQCT"
+    },
+    "insights_vcpu_hour": {
+      "price": 0.0125,
+      "unit": "processor hour",
+      "what": "Database Insights, Advanced, RDS PostgreSQL",
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonCloudWatch/current/eu-west-2/index.json",
+      "id": "XGYFHJ8MP9A4FXNF"
+    },
+    "secret_month": {
+      "price": 0.4,
+      "unit": "secret a month",
+      "what": "A password kept in Secrets Manager",
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSSecretsManager/current/eu-west-2/index.json",
+      "id": "PJHVPQZRWG9TYHS5"
+    },
+    "cw_ingest_gb": {
+      "price": 0.5985,
+      "unit": "GB collected",
+      "what": "Logs sent to CloudWatch (standard class)",
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonCloudWatch/current/eu-west-2/index.json",
+      "id": "S9T455EP2J2BR9R9"
+    },
+    "cw_vended_gb": {
+      "price": 0.5985,
+      "unit": "GB collected",
+      "what": "Logs that AWS services send to CloudWatch, first 10 TB",
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonCloudWatch/current/eu-west-2/index.json",
+      "id": "YWUMKQNEN4876WQE"
+    },
+    "cw_store_gb": {
+      "price": 0.0315,
+      "unit": "GB a month",
+      "what": "Logs kept in CloudWatch",
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonCloudWatch/current/eu-west-2/index.json",
+      "id": "7YQ22RBNQBPK86VK"
+    },
+    "s3_gb": {
+      "price": 0.024,
+      "unit": "GB a month",
+      "what": "File storage (S3 Standard), London, first 50 TB",
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/eu-west-2/index.json",
+      "id": "DV3FSFEQ3QM4J6VP"
+    },
+    "s3_put": {
+      "price": 0.0000053,
+      "unit": "request",
+      "what": "Adding one file, London",
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/eu-west-2/index.json",
+      "id": "CXT6934AJ2W6U8P9"
+    },
+    "s3_get": {
+      "price": 4.2e-7,
+      "unit": "request",
+      "what": "Reading one file, London",
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/eu-west-2/index.json",
+      "id": "3D99223WSVTX96UP"
+    },
+    "s3_to_ia": {
+      "price": 0.00001,
+      "unit": "file moved",
+      "what": "Moving one file to Standard-Infrequent Access, London",
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/eu-west-2/index.json",
+      "id": "WDVGVA9DVNCAFDYG"
+    },
+    "s3_gb_ireland": {
+      "price": 0.023,
+      "unit": "GB a month",
+      "what": "File storage (S3 Standard), Ireland, first 50 TB",
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/eu-west-1/index.json",
+      "id": "4AJHPB29ZPVFADXP"
+    },
+    "s3_put_ireland": {
+      "price": 0.000005,
+      "unit": "request",
+      "what": "Adding one file, Ireland",
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/eu-west-1/index.json",
+      "id": "578M9UJHH6X5PZVC"
+    },
+    "s3_to_ia_ireland": {
+      "price": 0.00001,
+      "unit": "file moved",
+      "what": "Moving one file to Standard-Infrequent Access, Ireland",
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/eu-west-1/index.json",
+      "id": "YY52J9HVW5UQCD4J"
+    },
+    "s3_gb_frankfurt": {
+      "price": 0.0245,
+      "unit": "GB a month",
+      "what": "File storage (S3 Standard), Frankfurt, first 50 TB",
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/eu-central-1/index.json",
+      "id": "NRYRNCXF5TWHB476"
+    },
+    "s3_put_frankfurt": {
+      "price": 0.0000054,
+      "unit": "request",
+      "what": "Adding one file, Frankfurt",
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/eu-central-1/index.json",
+      "id": "F5832W93RMW27RD7"
+    },
+    "s3_to_ia_frankfurt": {
+      "price": 0.00001,
+      "unit": "file moved",
+      "what": "Moving one file to Standard-Infrequent Access, Frankfurt",
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/eu-central-1/index.json",
+      "id": "Y3BCCNYWMXAYFCQQ"
+    },
+    "transfer_ireland_gb": {
+      "price": 0.02,
+      "unit": "GB",
+      "what": "Data sent from London to Ireland",
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSDataTransfer/current/eu-west-2/index.json",
+      "id": "TZSWRRM2EWTHHHRZ"
+    },
+    "transfer_frankfurt_gb": {
+      "price": 0.02,
+      "unit": "GB",
+      "what": "Data sent from London to Frankfurt",
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSDataTransfer/current/eu-west-2/index.json",
+      "id": "HCMFHCUQ8ZHKW3ZU"
+    },
+    "lambda_request": {
+      "price": 2e-7,
+      "unit": "request",
+      "what": "Lambda request, x86 processor",
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSLambda/current/eu-west-2/index.json",
+      "id": "NDYBVXT3KB548Z2A"
+    },
+    "lambda_request_arm": {
+      "price": 2e-7,
+      "unit": "request",
+      "what": "Lambda request, Arm processor",
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSLambda/current/eu-west-2/index.json",
+      "id": "D4TPQYY66DKTZWX9"
+    },
+    "lambda_gb_second": {
+      "price": 0.0000166667,
+      "unit": "GB-second",
+      "what": "Lambda running time, x86, first tier",
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSLambda/current/eu-west-2/index.json",
+      "id": "RP9RSZYUC96SQ4G2"
+    },
+    "lambda_gb_second_arm": {
+      "price": 0.0000133334,
+      "unit": "GB-second",
+      "what": "Lambda running time, Arm, first tier",
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSLambda/current/eu-west-2/index.json",
+      "id": "VGMFG9KJ58Z2FK83"
+    },
+    "apigw_request": {
+      "price": 0.00000116,
+      "unit": "request",
+      "what": "API Gateway HTTP API request, first 300 million",
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonApiGateway/current/eu-west-2/index.json",
+      "id": "MFY3FVZZSQWYVNHM"
+    },
+    "xray_trace": {
+      "price": 0.000005,
+      "unit": "trace",
+      "what": "X-Ray trace recorded",
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSXRay/current/eu-west-2/index.json",
+      "id": "Q88937KCK76PZFBF"
+    },
+    "kms_key_month": {
+      "price": 1,
+      "unit": "key version a month",
+      "what": "One encryption key that you manage",
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/awskms/current/eu-west-2/index.json",
+      "id": "AEV6J33PEDP33ZNG"
+    },
+    "public_ip_hour": {
+      "price": 0.005,
+      "unit": "hour",
+      "what": "Public IPv4 address in use",
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonVPC/current/eu-west-2/index.json",
+      "id": "CB3E2ZKHCN8Y7SYP"
+    },
+    "dns_zone_month": {
+      "price": 0.5,
+      "unit": "zone a month",
+      "what": "Route 53 DNS zone, first 25",
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRoute53/current/index.json",
+      "id": "KVPGEJE88UW8S779"
+    },
+    "dns_query": {
+      "price": 4e-7,
+      "unit": "lookup",
+      "what": "Route 53 DNS lookup, first billion",
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRoute53/current/index.json",
+      "id": "JHRA6QBEDT9FZVT5"
+    },
+    "nat_hour": {
+      "price": 0.05,
+      "unit": "hour",
+      "what": "NAT gateway",
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEC2/current/eu-west-2/index.json",
+      "id": "D8BXG95NJW6MV3B3"
+    },
+    "nat_gb": {
+      "price": 0.05,
+      "unit": "GB",
+      "what": "Data through the NAT gateway",
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEC2/current/eu-west-2/index.json",
+      "id": "ZECE57EY4F96YNAQ"
+    }
+  }
+}

@@ -1,0 +1,198 @@
+{
+  "cloud": "azure",
+  "region": "ukwest",
+  "regionName": "UK West",
+  "currency": "GBP",
+  "captured": "2027-01-02",
+  "prices": {
+    "blob_lrs_gb": {
+      "price": 0.015,
+      "unit": "GB a month",
+      "what": "File storage, hot, copies in one building, first 50 TB",
+      "source": "https://prices.azure.com/api/retail/prices?currencyCode='GBP'&$filter=meterId%20eq%20'af8fb567-03c7-40c2-a169-d59256341eff'%20and%20armRegionName%20eq%20'ukwest'%20and%20priceType%20eq%20'Consumption'",
+      "id": "meter af8fb567-03c7-40c2-a169-d59256341eff: Hot LRS Data Stored"
+    },
+    "blob_lrs_write": {
+      "price": 0.0462,
+      "unit": "10,000 operations",
+      "what": "Adding files, one building",
+      "source": "https://prices.azure.com/api/retail/prices?currencyCode='GBP'&$filter=meterId%20eq%20'c30490b2-3656-408a-8dbc-234d5de91597'%20and%20armRegionName%20eq%20'ukwest'%20and%20priceType%20eq%20'Consumption'",
+      "id": "meter c30490b2-3656-408a-8dbc-234d5de91597: Hot LRS Write Operations"
+    },
+    "blob_lrs_read": {
+      "price": 0.0037,
+      "unit": "10,000 operations",
+      "what": "Reading files, one building",
+      "source": "https://prices.azure.com/api/retail/prices?currencyCode='GBP'&$filter=meterId%20eq%20'b6207704-0157-45cb-a101-e4ce9dc22442'%20and%20armRegionName%20eq%20'ukwest'%20and%20priceType%20eq%20'Consumption'",
+      "id": "meter b6207704-0157-45cb-a101-e4ce9dc22442: Hot Read Operations"
+    },
+    "lake_lrs_gb": {
+      "price": 0.0149,
+      "unit": "GB a month",
+      "what": "Data lake storage, hot, one building",
+      "source": "https://prices.azure.com/api/retail/prices?currencyCode='GBP'&$filter=meterId%20eq%20'613ef815-6688-45d2-a87c-35a4325320bb'%20and%20armRegionName%20eq%20'ukwest'%20and%20priceType%20eq%20'Consumption'",
+      "id": "meter 613ef815-6688-45d2-a87c-35a4325320bb: Hot LRS Data Stored"
+    },
+    "lake_lrs_write": {
+      "price": 0.0603,
+      "unit": "10,000 operations",
+      "what": "Data lake, adding files, one building",
+      "source": "https://prices.azure.com/api/retail/prices?currencyCode='GBP'&$filter=meterId%20eq%20'bfcd7c90-6855-4b0f-bbda-9a0805005dba'%20and%20armRegionName%20eq%20'ukwest'%20and%20priceType%20eq%20'Consumption'",
+      "id": "meter bfcd7c90-6855-4b0f-bbda-9a0805005dba: Hot LRS Write Operations"
+    },
+    "lake_lrs_read": {
+      "price": 0.0047,
+      "unit": "10,000 operations",
+      "what": "Data lake, reading files, one building",
+      "source": "https://prices.azure.com/api/retail/prices?currencyCode='GBP'&$filter=meterId%20eq%20'2cfe9ab3-c9c2-45ff-90e3-b96acc79865b'%20and%20armRegionName%20eq%20'ukwest'%20and%20priceType%20eq%20'Consumption'",
+      "id": "meter 2cfe9ab3-c9c2-45ff-90e3-b96acc79865b: Hot LRS Read Operations"
+    },
+    "private_endpoint_hour": {
+      "price": 0.0078,
+      "unit": "hour",
+      "what": "Private address of a service in your network",
+      "source": "https://prices.azure.com/api/retail/prices?currencyCode='GBP'&$filter=meterId%20eq%20'e6ab7238-e433-4fe0-a2b2-2b2564df2cdb'%20and%20armRegionName%20eq%20'Global'%20and%20priceType%20eq%20'Consumption'",
+      "id": "meter e6ab7238-e433-4fe0-a2b2-2b2564df2cdb: Standard Private Endpoint"
+    },
+    "logs_ingest_gb": {
+      "price": 2.2543,
+      "unit": "GB",
+      "what": "Logs taken in (after the first 5 GB a month per billing account)",
+      "source": "https://prices.azure.com/api/retail/prices?currencyCode='GBP'&$filter=meterId%20eq%20'ac1db2c9-5d45-4a8b-b94b-2b784bf0ba2b'%20and%20armRegionName%20eq%20'ukwest'%20and%20priceType%20eq%20'Consumption'",
+      "id": "meter ac1db2c9-5d45-4a8b-b94b-2b784bf0ba2b: Analytics Logs Data Ingestion"
+    },
+    "logs_keep_gb": {
+      "price": 0.1018,
+      "unit": "GB a month",
+      "what": "Logs kept past the included time",
+      "source": "https://prices.azure.com/api/retail/prices?currencyCode='GBP'&$filter=meterId%20eq%20'bb7c8771-b4e8-474c-8aa8-57a5938073d0'%20and%20armRegionName%20eq%20'ukwest'%20and%20priceType%20eq%20'Consumption'",
+      "id": "meter bb7c8771-b4e8-474c-8aa8-57a5938073d0: Analytics Logs Data Retention"
+    },
+    "pg_B_Standard_B2s_hour": {
+      "price": 0.0595,
+      "unit": "hour",
+      "what": "Database machine B2s (2 shared processors, 4 GB)",
+      "source": "https://prices.azure.com/api/retail/prices?currencyCode='GBP'&$filter=meterId%20eq%20'846272d6-f0bd-5448-a568-c8542e8df65e'%20and%20armRegionName%20eq%20'ukwest'%20and%20priceType%20eq%20'Consumption'",
+      "id": "meter 846272d6-f0bd-5448-a568-c8542e8df65e: B2S"
+    },
+    "pg_GP_Standard_D2ds_v5_hour": {
+      "price": 0.1612,
+      "unit": "hour",
+      "what": "Database machine D2ds v5 (2 processors, 8 GB)",
+      "source": "https://prices.azure.com/api/retail/prices?currencyCode='GBP'&$filter=meterId%20eq%20'867d7ca7-7c3a-5bad-b30c-90887da83e9e'%20and%20armRegionName%20eq%20'ukwest'%20and%20priceType%20eq%20'Consumption'",
+      "id": "meter 867d7ca7-7c3a-5bad-b30c-90887da83e9e: vCore"
+    },
+    "pg_GP_Standard_D4ds_v5_hour": {
+      "price": 0.3225,
+      "unit": "hour",
+      "what": "Database machine D4ds v5 (4 processors, 16 GB)",
+      "source": "https://prices.azure.com/api/retail/prices?currencyCode='GBP'&$filter=meterId%20eq%20'252b58f3-1dbf-513a-a905-21c9cf2468d7'%20and%20armRegionName%20eq%20'ukwest'%20and%20priceType%20eq%20'Consumption'",
+      "id": "meter 252b58f3-1dbf-513a-a905-21c9cf2468d7: vCore"
+    },
+    "pg_MO_Standard_E2ds_v5_hour": {
+      "price": 0.2153,
+      "unit": "hour",
+      "what": "Database machine E2ds v5 (2 processors, 16 GB)",
+      "source": "https://prices.azure.com/api/retail/prices?currencyCode='GBP'&$filter=meterId%20eq%20'02b68f3a-3afd-53e1-981d-1669d90c4a5f'%20and%20armRegionName%20eq%20'ukwest'%20and%20priceType%20eq%20'Consumption'",
+      "id": "meter 02b68f3a-3afd-53e1-981d-1669d90c4a5f: vCore"
+    },
+    "pg_storage_gb": {
+      "price": 0.1041,
+      "unit": "GB a month",
+      "what": "Database storage",
+      "source": "https://prices.azure.com/api/retail/prices?currencyCode='GBP'&$filter=meterId%20eq%20'4d016314-3185-5681-875d-ada4b90fc873'%20and%20armRegionName%20eq%20'ukwest'%20and%20priceType%20eq%20'Consumption'",
+      "id": "meter 4d016314-3185-5681-875d-ada4b90fc873: Storage Data Stored"
+    },
+    "pg_backup_gb": {
+      "price": 0.0783,
+      "unit": "GB a month",
+      "what": "Database backups beyond the free size",
+      "source": "https://prices.azure.com/api/retail/prices?currencyCode='GBP'&$filter=meterId%20eq%20'bf8fd743-eab8-59d2-a38e-a1f875745c44'%20and%20armRegionName%20eq%20'ukwest'%20and%20priceType%20eq%20'Consumption'",
+      "id": "meter bf8fd743-eab8-59d2-a38e-a1f875745c44: Backup Storage LRS Data Stored"
+    },
+    "fn_ondemand_gbs": {
+      "price": 0.000027,
+      "unit": "GB-second",
+      "what": "Function running on demand",
+      "source": "https://prices.azure.com/api/retail/prices?api-version=2023-01-01-preview&currencyCode='GBP'&$filter=meterId%20eq%20'1e22d672-b7fd-5aec-ad09-6dc5e2e682e7'%20and%20armRegionName%20eq%20'ukwest'%20and%20priceType%20eq%20'Consumption'",
+      "id": "meter 1e22d672-b7fd-5aec-ad09-6dc5e2e682e7: On Demand Execution Time"
+    },
+    "fn_ondemand_calls": {
+      "price": 0.000004,
+      "unit": "10 requests",
+      "what": "Function requests on demand",
+      "source": "https://prices.azure.com/api/retail/prices?api-version=2023-01-01-preview&currencyCode='GBP'&$filter=meterId%20eq%20'3c79b70d-cd65-520c-b93e-fb0aecbe649e'%20and%20armRegionName%20eq%20'ukwest'%20and%20priceType%20eq%20'Consumption'",
+      "id": "meter 3c79b70d-cd65-520c-b93e-fb0aecbe649e: On Demand Total Executions"
+    },
+    "fn_ready_gbs": {
+      "price": 0.000004,
+      "unit": "GB-second",
+      "what": "Always ready copy, for existing",
+      "source": "https://prices.azure.com/api/retail/prices?api-version=2023-01-01-preview&currencyCode='GBP'&$filter=meterId%20eq%20'ddba211e-7383-5665-afd3-4524d7416477'%20and%20armRegionName%20eq%20'ukwest'%20and%20priceType%20eq%20'Consumption'",
+      "id": "meter ddba211e-7383-5665-afd3-4524d7416477: Always Ready Baseline"
+    },
+    "fn_ready_run_gbs": {
+      "price": 0.000016,
+      "unit": "GB-second",
+      "what": "Always ready copy, while running",
+      "source": "https://prices.azure.com/api/retail/prices?api-version=2023-01-01-preview&currencyCode='GBP'&$filter=meterId%20eq%20'ca3282a3-10b7-57c0-8c25-8394ff4f2458'%20and%20armRegionName%20eq%20'ukwest'%20and%20priceType%20eq%20'Consumption'",
+      "id": "meter ca3282a3-10b7-57c0-8c25-8394ff4f2458: Always Ready Execution Time"
+    },
+    "fn_ready_calls": {
+      "price": 0.000004,
+      "unit": "10 requests",
+      "what": "Requests on always ready copies",
+      "source": "https://prices.azure.com/api/retail/prices?api-version=2023-01-01-preview&currencyCode='GBP'&$filter=meterId%20eq%20'c6e2ad59-9b32-5380-aa01-49f1966a2b93'%20and%20armRegionName%20eq%20'ukwest'%20and%20priceType%20eq%20'Consumption'",
+      "id": "meter c6e2ad59-9b32-5380-aa01-49f1966a2b93: Always Ready Total Executions"
+    },
+    "dns_private_zone_month": {
+      "price": 0.3914,
+      "unit": "zone a month",
+      "what": "Private DNS zone, first 25",
+      "source": "https://prices.azure.com/api/retail/prices?currencyCode='GBP'&$filter=meterId%20eq%20'0b608a26-f611-4232-8192-ce81b6b57194'%20and%20armRegionName%20eq%20'Zone%201'%20and%20priceType%20eq%20'Consumption'",
+      "id": "meter 0b608a26-f611-4232-8192-ce81b6b57194: Private Zone"
+    },
+    "dns_public_zone_month": {
+      "price": 0.3914,
+      "unit": "zone a month",
+      "what": "Public DNS zone, first 25",
+      "source": "https://prices.azure.com/api/retail/prices?currencyCode='GBP'&$filter=meterId%20eq%20'8f967c58-b144-4bd7-8882-8bf02767c839'%20and%20armRegionName%20eq%20'Zone%201'%20and%20priceType%20eq%20'Consumption'",
+      "id": "meter 8f967c58-b144-4bd7-8882-8bf02767c839: Public Zone"
+    },
+    "keyvault_rotation": {
+      "price": 0.7827,
+      "unit": "rotation",
+      "what": "Automatic renewal of a key",
+      "source": "https://prices.azure.com/api/retail/prices?currencyCode='GBP'&$filter=meterId%20eq%20'1a276f50-34df-53b4-9c28-ea794f61a9ab'%20and%20armRegionName%20eq%20'ukwest'%20and%20priceType%20eq%20'Consumption'",
+      "id": "meter 1a276f50-34df-53b4-9c28-ea794f61a9ab: Automated Key Rotation"
+    },
+    "nat_hour": {
+      "price": 0.0352,
+      "unit": "hour",
+      "what": "NAT gateway",
+      "source": "https://prices.azure.com/api/retail/prices?currencyCode='GBP'&$filter=meterId%20eq%20'ae30040a-67f5-485b-b0f4-a6ef50504d9c'%20and%20armRegionName%20eq%20'Global'%20and%20priceType%20eq%20'Consumption'",
+      "id": "meter ae30040a-67f5-485b-b0f4-a6ef50504d9c: Standard Gateway"
+    },
+    "nat_gb": {
+      "price": 0.0352,
+      "unit": "GB",
+      "what": "Data through the NAT gateway",
+      "source": "https://prices.azure.com/api/retail/prices?currencyCode='GBP'&$filter=meterId%20eq%20'd32b6352-b66b-4c4c-8f21-60e94058e04d'%20and%20armRegionName%20eq%20'Global'%20and%20priceType%20eq%20'Consumption'",
+      "id": "meter d32b6352-b66b-4c4c-8f21-60e94058e04d: Standard Data Processed"
+    },
+    "public_ip_hour": {
+      "price": 0.0039,
+      "unit": "hour",
+      "what": "Public address, Standard, static",
+      "source": "https://prices.azure.com/api/retail/prices?currencyCode='GBP'&$filter=meterId%20eq%20'9c150bf9-2bad-430e-a53c-c213804f49ef'%20and%20armRegionName%20eq%20'ukwest'%20and%20priceType%20eq%20'Consumption'",
+      "id": "meter 9c150bf9-2bad-430e-a53c-c213804f49ef: Standard IPv4 Static Public IP"
+    },
+    "geo_copy_gb": {
+      "price": 0.0172,
+      "unit": "GB",
+      "what": "Copying new data to the second region",
+      "source": "https://prices.azure.com/api/retail/prices?currencyCode='GBP'&$filter=meterId%20eq%20'1fb98075-ab1b-4aaf-a70f-030c435f2cef'%20and%20armRegionName%20eq%20'ukwest'%20and%20priceType%20eq%20'Consumption'",
+      "id": "meter 1fb98075-ab1b-4aaf-a70f-030c435f2cef: Geo-Replication v2 Data Transfer"
+    }
+  }
+}

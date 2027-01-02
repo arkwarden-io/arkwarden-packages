@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
+name: Price lists
+
+# Reads the list prices in catalogue/prices/ from the official sources once a month and opens a
+# pull request when a list changed. It never merges: a person reads the report, which puts what
+# looks wrong first, and merges.
+#
+# Two secrets, both added by the repository owner:
+#   - PRICES_PR_TOKEN: a fine-grained token for this repository only, with "Contents" and
+#     "Pull requests" read and write. GITHUB_TOKEN is not used, because GitHub starts no checks
+#     on a pull request that it opens. Without it the run reads the prices, shows the report in
+#     the run summary and fails when there was something to publish.
+#   - GOOGLE_PRICES_API_KEY: an API key limited to the Cloud Billing API. Without it Google's
+#     lists are left as they are, and the report says so.
+
+on:
+  schedule:
+    - cron: "0 6 3 * *" # the 3rd of each month at 06:00 UTC
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: prices
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      # The scripts use Node alone, so nothing is installed.
+      - name: Read the prices
+        env:
+          GOOGLE_PRICES_API_KEY: ${{ secrets.GOOGLE_PRICES_API_KEY }}
+        run: node scripts/refresh-prices.ts --report "$RUNNER_TEMP/prices.md"
+
+      # Runs after a failed read too: the clouds that could be read are still published, and the
+      # report names the one that was not.
+      - name: Open a pull request
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ secrets.PRICES_PR_TOKEN }}
+          REPORT: ${{ runner.temp }}/prices.md
+        run: |
+          set -euo pipefail
+          if [ -z "$(git status --porcelain -- catalogue/prices)" ]; then
+            echo "No list was written: there is nothing to publish."
+            exit 0
+          fi
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error title=PRICES_PR_TOKEN is not set::the price lists changed but no pull request was opened; add the secret and run the workflow again"
+            exit 1
+          fi
+          branch=prices/refresh
+          title="chore(prices): refresh the cloud price lists"
+          git switch -c "$branch"
+          git add catalogue/prices
+          git -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "$title"
+          gh auth setup-git
+          git push --force origin "$branch"
+          number="$(gh pr list --head "$branch" --base main --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$number" ]; then
+            gh pr edit "$number" --body-file "$REPORT"
+          else
+            gh pr create --head "$branch" --base main --title "$title" --body-file "$REPORT"
+          fi
