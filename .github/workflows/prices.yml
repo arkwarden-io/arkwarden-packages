@@ -6,6 +6,10 @@ name: Price lists
 # pull request when a list changed. It never merges: a person reads the report, which puts what
 # looks wrong first, and merges.
 #
+# The job owns the branch prices/refresh and rewrites it on each run. Where the last commit on it
+# is a person's and its pull request is open, the run stops and changes nothing there: merge or
+# close that pull request first.
+#
 # Two secrets, both added by the repository owner:
 #   - PRICES_PR_TOKEN: a fine-grained token for this repository only, with "Contents" and
 #     "Pull requests" read and write. GITHUB_TOKEN is not used, because GitHub starts no checks
@@ -67,14 +71,22 @@ jobs:
           fi
           branch=prices/refresh
           title="chore(prices): refresh the cloud price lists"
+          bot="41898282+github-actions[bot]@users.noreply.github.com"
+          gh auth setup-git
+          number="$(gh pr list --head "$branch" --base main --state open --json number --jq '.[0].number // empty')"
+          seen="$(git ls-remote origin "refs/heads/$branch" | cut -f1)"
+          if [ -n "$number" ] && [ -n "$seen" ]; then
+            git fetch --quiet --depth=1 origin "$branch"
+            if [ "$(git log -1 --format='%ae %ce' "$seen")" != "$bot $bot" ]; then
+              echo "::error title=A person committed to the price pull request::pull request #$number was not overwritten; merge or close it, then run the workflow again"
+              exit 1
+            fi
+          fi
           git switch -c "$branch"
           git add catalogue/prices
-          git -c user.name="github-actions[bot]" \
-            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit -m "$title"
-          gh auth setup-git
-          git push --force origin "$branch"
-          number="$(gh pr list --head "$branch" --base main --state open --json number --jq '.[0].number // empty')"
+          git -c user.name="github-actions[bot]" -c user.email="$bot" commit -m "$title"
+          # Refused if the branch moved since it was looked at.
+          git push --force-with-lease="$branch:$seen" origin "$branch"
           if [ -n "$number" ]; then
             gh pr edit "$number" --body-file "$REPORT"
           else

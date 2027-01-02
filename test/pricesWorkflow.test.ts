@@ -77,3 +77,73 @@ describe("publishing without PRICES_PR_TOKEN", () => {
     expect(run.stdout).toContain("No list was written");
   });
 });
+
+const BOT = "41898282+github-actions[bot]@users.noreply.github.com";
+
+/**
+ * A run with a token, over a price branch whose last commit is `author`'s. `gh` is a stand-in that
+ * answers the list with `open`, and `origin` is a repository on disk.
+ */
+function publishOver(author: string, open: string) {
+  const root = mkdtempSync(join(tmpdir(), "prices-branch-"));
+  const dir = join(root, "work");
+  const origin = join(root, "origin.git");
+  mkdirSync(join(dir, "catalogue/prices"), { recursive: true });
+  const git = (email: string, ...args: string[]) =>
+    execFileSync("git", ["-c", "user.name=t", "-c", `user.email=${email}`, ...args], {
+      cwd: dir,
+      encoding: "utf8",
+    });
+  const commit = (email: string, value: string) => {
+    writeFileSync(join(dir, "catalogue/prices/a.json"), value);
+    git(email, "add", ".");
+    git(email, "commit", "-qm", value, "--no-gpg-sign");
+  };
+  execFileSync("git", ["init", "-q", "--bare", origin]);
+  git(BOT, "init", "-q", "-b", "main");
+  git(BOT, "remote", "add", "origin", origin);
+  commit(BOT, "1");
+  git(BOT, "switch", "-qc", "there");
+  commit(author, "2");
+  git(BOT, "push", "-q", "origin", "there:prices/refresh");
+  git(BOT, "switch", "-q", "main");
+  git(BOT, "branch", "-qD", "there");
+  writeFileSync(join(dir, "catalogue/prices/a.json"), "3");
+  const gh = `gh() { if [ "$1 $2" = "pr list" ]; then echo "${open}"; fi; }\n`;
+  const run = spawnSync("bash", ["-c", gh + publish.run!], {
+    cwd: dir,
+    encoding: "utf8",
+    env: {
+      PATH: process.env.PATH,
+      GH_TOKEN: "stand-in",
+      REPORT: join(root, "report.md"),
+    },
+  });
+  const there = execFileSync("git", [
+    "-C",
+    origin,
+    "show",
+    "prices/refresh:catalogue/prices/a.json",
+  ]);
+  return { ...run, there: there.toString() };
+}
+
+describe("publishing over the price branch", () => {
+  it("does not overwrite a person's commit in an open pull request", () => {
+    const run = publishOver("person@example.com", "7");
+    expect(run.status).toBe(1);
+    expect(run.stdout).toContain("pull request #7 was not overwritten");
+    expect(run.there).toBe("2");
+  });
+
+  it("rewrites its own commit, and a branch whose pull request is no longer open", () => {
+    for (const [author, open] of [
+      [BOT, "7"],
+      ["person@example.com", ""],
+    ] as const) {
+      const run = publishOver(author, open);
+      expect(run.stderr + run.stdout).not.toContain("::error");
+      expect([run.status, run.there]).toEqual([0, "3"]);
+    }
+  });
+});
