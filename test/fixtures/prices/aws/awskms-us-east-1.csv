@@ -1,0 +1,7 @@
+"FormatVersion","v1.0"
+"Disclaimer","This pricing list is for informational purposes only. All prices are subject to the additional terms included in the pricing pages on http://aws.amazon.com. All Free Tier prices are also subject to the terms included at https://aws.amazon.com/free/"
+"Publication Date","2026-12-10T17:55:52Z"
+"Version","20261210175552"
+"OfferCode","awskms"
+"SKU","OfferTermCode","RateCode","TermType","PriceDescription","EffectiveDate","StartingRange","EndingRange","Unit","PricePerUnit","Currency","RelatedTo","Product Family","serviceCode","Location","Location Type","Group","Group Description","usageType","operation","Region Code","serviceName"
+"U553K98XGDXCYHWS","JRTCKXETXF","U553K98XGDXCYHWS.JRTCKXETXF.6YS6EN2CT7","OnDemand","$1 per customer managed KMS key version in US East (N. Virginia)","2026-11-01","0","Inf","Keys","1.0000000000","USD",,"Encryption Key","awskms","US East (N. Virginia)","AWS Region",,,"us-east-1-KMS-Keys","","us-east-1","AWS Key Management Service"

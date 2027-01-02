@@ -1,0 +1,8 @@
+"FormatVersion","v1.0"
+"Disclaimer","This pricing list is for informational purposes only. All prices are subject to the additional terms included in the pricing pages on http://aws.amazon.com. All Free Tier prices are also subject to the terms included at https://aws.amazon.com/free/"
+"Publication Date","2026-12-14T17:14:13Z"
+"Version","20261214171413"
+"OfferCode","AmazonVPC"
+"SKU","OfferTermCode","RateCode","TermType","PriceDescription","EffectiveDate","StartingRange","EndingRange","Unit","PricePerUnit","Currency","Product Family","serviceCode","Location","Location Type","Endpoint Type","Group","Group Description","Transfer Type","From Location","From Location Type","To Location","To Location Type","usageType","operation","Attachment Type","From Region Code","Region Code","serviceName","To Region Code","Traffic Direction","VPN Type"
+"4GQUNXTFWVSGPUZK","JRTCKXETXF","4GQUNXTFWVSGPUZK.JRTCKXETXF.6YS6EN2CT7","OnDemand","$0.005 per In-use public IPv4 address per hour","2026-12-01","0","Inf","Hrs","0.0050000000","USD",,"AmazonVPC","US East (N. Virginia)","AWS Region",,"VPCPublicIPv4Address","Hourly charge for In-use Public IPv4 Addresses",,,,,,"USE1-PublicIPv4:InUseAddress","",,,"us-east-1","Amazon Virtual Private Cloud",,,
+"6QWMNMNS4H37T5JU","JRTCKXETXF","6QWMNMNS4H37T5JU.JRTCKXETXF.6YS6EN2CT7","OnDemand","$0.025 per GB Data Processed by VPC Lattice Service (N. Virginia)","2026-12-01","0","Inf","GB","0.0250000000","USD",,"AmazonVPC","US East (N. Virginia)","AWS Region",,"VpcLattice","Charge per GB Data Processed by VPC Lattice Service",,,,,,"USE1-VPCLattice-DataProcessing-Bytes","VpcLattice",,,"us-east-1","Amazon Virtual Private Cloud",,,
