@@ -419,8 +419,11 @@ type Item = {
 };
 
 /**
- * Flex Consumption is read with the preview version of the API, which lists its meters with enough
- * decimals. Every other product is read as the API gives it without a version.
+ * Flex Consumption is read with the preview version of the API: without it, its prices in pounds and
+ * euros are rounded to four decimals, which is 0. The preview rounds to six. That leaves one
+ * significant figure for the always-ready baseline and for the request prices, so in euros the
+ * baseline reads a few percent above what the dollar price comes to. Nothing is converted here, so
+ * the API's figure is kept. Every other product is read without a version.
  */
 const address = (currency: string, product: string, filter: string) =>
   `${BASE}?${product === "Flex Consumption" ? "api-version=2023-01-01-preview&" : ""}currencyCode='${currency}'&$filter=${encodeURIComponent(filter)}`;

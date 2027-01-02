@@ -29,6 +29,8 @@ type Rule = {
   /** The usage type without its region prefix, as a regular expression. */
   usage?: string;
   where?: Row;
+  /** The source's `Unit`. A row in another unit is no match, so a changed unit stops the run. */
+  measure: string;
   unit: string;
   what: string;
   /** A service with one price list for all regions. */
@@ -50,6 +52,7 @@ function database(size: string): Rule[] {
       service: "AmazonRDS",
       usage: "InstanceUsage:db\\.[a-z0-9.]+",
       where: { ...machine, "Deployment Option": "Single-AZ" },
+      measure: "Hrs",
       unit: "hour",
       what: `db.${size}, PostgreSQL, one building`,
     },
@@ -58,15 +61,24 @@ function database(size: string): Rule[] {
       service: "AmazonRDS",
       usage: "Multi-AZUsage:db\\.[a-z0-9.]+",
       where: { ...machine, "Deployment Option": "Multi-AZ" },
+      measure: "Hrs",
       unit: "hour",
       what: `db.${size}, PostgreSQL, with a standby in a second building`,
     },
   ];
 }
 
-const S3_STORAGE = { usage: "TimedStorage-ByteHrs", where: { "Volume Type": "Standard" } };
-const S3_PUT = { usage: "Requests-Tier1", where: { Group: "S3-API-Tier1" } };
-const S3_TO_IA = { usage: "Requests-Tier4", where: { operation: "S3-SIATransition" } };
+const S3_STORAGE = {
+  usage: "TimedStorage-ByteHrs",
+  where: { "Volume Type": "Standard" },
+  measure: "GB-Mo",
+};
+const S3_PUT = { usage: "Requests-Tier1", where: { Group: "S3-API-Tier1" }, measure: "Requests" };
+const S3_TO_IA = {
+  usage: "Requests-Tier4",
+  where: { operation: "S3-SIATransition" },
+  measure: "Requests",
+};
 
 function secondCopy(suffix: string, region: string): Rule[] {
   const name = REGION_NAMES[region];
@@ -102,6 +114,7 @@ const transfer = (suffix: string, region: string): Rule => ({
   // Data between two regions, not the accelerated or the multipath kind.
   usage: "[A-Z]{2,3}[0-9]?-AWS-Out-Bytes",
   where: { "Transfer Type": "InterRegion Outbound", "To Region Code": region },
+  measure: "GB",
   second: region,
   unit: "GB",
   what: `Data sent from {region} to ${REGION_NAMES[region]}`,
@@ -111,10 +124,11 @@ const rule = (
   key: string,
   service: string,
   usage: string,
+  measure: string,
   unit: string,
   what: string,
   where?: Row,
-): Rule => ({ key, service, usage, unit, what, ...(where ? { where } : {}) });
+): Rule => ({ key, service, usage, measure, unit, what, ...(where ? { where } : {}) });
 
 const RULES: Rule[] = [
   ...["t4g.medium", "m8g.large", "r8g.large", "r8g.xlarge"].flatMap(database),
@@ -122,6 +136,7 @@ const RULES: Rule[] = [
     "rds_gb",
     "AmazonRDS",
     "RDS:GP3-Storage",
+    "GB-Mo",
     "GB a month",
     "Database storage (gp3), one building",
     {
@@ -133,6 +148,7 @@ const RULES: Rule[] = [
     "rds_two_gb",
     "AmazonRDS",
     "RDS:Multi-AZ-GP3-Storage",
+    "GB-Mo",
     "GB a month",
     "Database storage (gp3), two buildings",
     { ...POSTGRES, "Deployment Option": "Multi-AZ" },
@@ -141,6 +157,7 @@ const RULES: Rule[] = [
     "rds_backup_gb",
     "AmazonRDS",
     "RDS:ChargedBackupUsage",
+    "GB-Mo",
     "GB a month",
     "Backups beyond the size of the database",
     POSTGRES,
@@ -149,6 +166,7 @@ const RULES: Rule[] = [
     "insights_vcpu_hour",
     "AmazonCloudWatch",
     "CW:DatabaseInsights-vCPU-Hours",
+    "vCPU-Hours",
     "processor hour",
     "Database Insights, Advanced, RDS PostgreSQL",
     { operation: "RDS-PostgreSQL:Provisioned" },
@@ -157,6 +175,7 @@ const RULES: Rule[] = [
     "secret_month",
     "AWSSecretsManager",
     "AWSSecretsManager-Secrets",
+    "Secrets",
     "secret a month",
     "A password kept in Secrets Manager",
   ),
@@ -164,6 +183,7 @@ const RULES: Rule[] = [
     "cw_ingest_gb",
     "AmazonCloudWatch",
     "DataProcessing-Bytes",
+    "GB",
     "GB collected",
     "Logs sent to CloudWatch (standard class)",
     { operation: "PutLogEvents", Version: "Current" },
@@ -172,6 +192,7 @@ const RULES: Rule[] = [
     "cw_vended_gb",
     "AmazonCloudWatch",
     "VendedLog-Bytes",
+    "GB",
     "GB collected",
     "Logs that AWS services send to CloudWatch, first 10 TB",
     { operation: "PutLogEvents", Version: "Current" },
@@ -180,6 +201,7 @@ const RULES: Rule[] = [
     "cw_store_gb",
     "AmazonCloudWatch",
     "TimedStorage-ByteHrs",
+    "GB-Mo",
     "GB a month",
     "Logs kept in CloudWatch",
     { "Product Family": "Storage Snapshot", Version: "Current" },
@@ -198,9 +220,17 @@ const RULES: Rule[] = [
     unit: "request",
     what: "Adding one file, {region}",
   },
-  rule("s3_get", "AmazonS3", "Requests-Tier2", "request", "Reading one file, {region}", {
-    Group: "S3-API-Tier2",
-  }),
+  rule(
+    "s3_get",
+    "AmazonS3",
+    "Requests-Tier2",
+    "Requests",
+    "request",
+    "Reading one file, {region}",
+    {
+      Group: "S3-API-Tier2",
+    },
+  ),
   {
     ...S3_TO_IA,
     key: "s3_to_ia",
@@ -212,13 +242,22 @@ const RULES: Rule[] = [
   ...secondCopy("frankfurt", "eu-central-1"),
   transfer("ireland", "eu-west-1"),
   transfer("frankfurt", "eu-central-1"),
-  rule("lambda_request", "AWSLambda", "Request", "request", "Lambda request, x86 processor", {
-    Group: "AWS-Lambda-Requests",
-  }),
+  rule(
+    "lambda_request",
+    "AWSLambda",
+    "Request",
+    "Requests",
+    "request",
+    "Lambda request, x86 processor",
+    {
+      Group: "AWS-Lambda-Requests",
+    },
+  ),
   rule(
     "lambda_request_arm",
     "AWSLambda",
     "Request-ARM",
+    "Requests",
     "request",
     "Lambda request, Arm processor",
     {
@@ -229,6 +268,7 @@ const RULES: Rule[] = [
     "lambda_gb_second",
     "AWSLambda",
     "Lambda-GB-Second",
+    "Lambda-GB-Second",
     "GB-second",
     "Lambda running time, x86, first tier",
   ),
@@ -236,6 +276,7 @@ const RULES: Rule[] = [
     "lambda_gb_second_arm",
     "AWSLambda",
     "Lambda-GB-Second-ARM",
+    "Lambda-GB-Second",
     "GB-second",
     "Lambda running time, Arm, first tier",
   ),
@@ -243,14 +284,16 @@ const RULES: Rule[] = [
     "apigw_request",
     "AmazonApiGateway",
     "ApiGatewayHttpRequest",
+    "Requests",
     "request",
     "API Gateway HTTP API request, first 300 million",
   ),
-  rule("xray_trace", "AWSXRay", "XRay-TracesStored", "trace", "X-Ray trace recorded"),
+  rule("xray_trace", "AWSXRay", "XRay-TracesStored", "traces", "trace", "X-Ray trace recorded"),
   rule(
     "kms_key_month",
     "awskms",
     "KMS-Keys",
+    "Keys",
     "key version a month",
     "One encryption key that you manage",
   ),
@@ -258,6 +301,7 @@ const RULES: Rule[] = [
     "public_ip_hour",
     "AmazonVPC",
     "PublicIPv4:InUseAddress",
+    "Hrs",
     "hour",
     "Public IPv4 address in use",
   ),
@@ -265,6 +309,7 @@ const RULES: Rule[] = [
     ...rule(
       "dns_zone_month",
       "AmazonRoute53",
+      "HostedZone",
       "HostedZone",
       "zone a month",
       "Route 53 DNS zone, first 25",
@@ -276,6 +321,7 @@ const RULES: Rule[] = [
       "dns_query",
       "AmazonRoute53",
       "DNS-Queries",
+      "Queries",
       "lookup",
       "Route 53 DNS lookup, first billion",
       {
@@ -284,10 +330,10 @@ const RULES: Rule[] = [
     ),
     global: true,
   },
-  rule("nat_hour", "AmazonEC2", "NatGateway-Hours", "hour", "NAT gateway", {
+  rule("nat_hour", "AmazonEC2", "NatGateway-Hours", "Hrs", "hour", "NAT gateway", {
     operation: "NatGateway",
   }),
-  rule("nat_gb", "AmazonEC2", "NatGateway-Bytes", "GB", "Data through the NAT gateway", {
+  rule("nat_gb", "AmazonEC2", "NatGateway-Bytes", "GB", "GB", "Data through the NAT gateway", {
     operation: "NatGateway",
   }),
 ];
@@ -321,9 +367,11 @@ function cells(line: string): string[] {
   return out;
 }
 
-const matches = (row: Row, { usage, where }: Rule, region: string | null) =>
+const matches = (row: Row, { usage, where, measure }: Rule, region: string | null) =>
   row.TermType === "OnDemand" &&
   row.Currency === "USD" &&
+  // Lambda writes the same unit without its "s" in the European regions.
+  (row.Unit === measure || `${row.Unit}s` === measure) &&
   (region === null || (row["Region Code"] ?? row["From Region Code"]) === region) &&
   (!usage || new RegExp(`^${PREFIX}${usage}$`).test(row.usageType ?? "")) &&
   Object.entries(where ?? {}).every(([column, value]) => row[column] === value);

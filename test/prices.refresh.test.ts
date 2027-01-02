@@ -125,6 +125,49 @@ describe("reading the sources", () => {
     await expect(readAzure(away, "uksouth", DAY)).rejects.toThrow("another address");
   });
 
+  it("names the key when a price cannot be read, whichever source it is", async () => {
+    const aws = source({
+      csv: (text) => text.replace(/"0\.4000000000"/, '"1,00"'),
+    });
+    await expect(readAws(aws.fetcher, "us-east-1", DAY)).rejects.toThrow(
+      "secret_month in AWS us-east-1: a price that cannot be read",
+    );
+    for (const bad of ["0.9", null, -1]) {
+      const azure = source({
+        items: (items) =>
+          items.map((item) =>
+            item.meterName === "Standard Gateway" ? { ...item, retailPrice: bad } : item,
+          ) as Item[],
+      });
+      await expect(readAzure(azure.fetcher, "uksouth", DAY)).rejects.toThrow(
+        "nat_hour in Azure uksouth: a price that cannot be read",
+      );
+    }
+    const rows = [{ from: 0 }, { from: 5 }];
+    expect(() =>
+      firstPaidTier(
+        rows,
+        (row) => row.from,
+        (row) => (row.from ? 1 : Number.NaN),
+        "k",
+        "here",
+      ),
+    ).toThrow("k in here: a price that cannot be read");
+  });
+
+  it("does not read an AWS price that is in another unit", async () => {
+    const other = source({ csv: (text) => text.replaceAll('"Hrs"', '"1000 Hrs"') });
+    await expect(readAws(other.fetcher, "us-east-1", DAY)).rejects.toThrow(
+      "rds_t4g_medium_hour in AWS us-east-1: no match",
+    );
+  });
+
+  it("reads a unit that a region writes without its s", async () => {
+    const singular = source({ csv: (text) => text.replaceAll('"Requests"', '"Request"') });
+    const list = await readAws(singular.fetcher, "us-east-1", DAY);
+    expect(list).toEqual(listed("aws-us-east-1.json"));
+  });
+
   it("does not convert a price that comes in another currency", async () => {
     const dollars = source({
       items: (items) => items.map((item) => ({ ...item, currencyCode: "USD" })),

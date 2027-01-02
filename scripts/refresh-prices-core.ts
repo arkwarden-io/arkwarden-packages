@@ -51,7 +51,8 @@ export function one<T>(matches: T[], key: string, where: string): T {
 /**
  * The price of the first amount that costs something: a free amount each month is not subtracted,
  * and the larger amounts that cost less are not used. Where every amount is 0, that 0 is returned,
- * and the review points it out.
+ * and the review points it out. An amount that is not a number of 0 or more stops the run: it is
+ * never skipped over, and never written.
  */
 export function firstPaidTier<T>(
   rows: T[],
@@ -60,6 +61,12 @@ export function firstPaidTier<T>(
   key: string,
   where: string,
 ): T {
+  const unreadable = rows.some((row) => {
+    const amount: unknown = price(row);
+    return typeof amount !== "number" || !Number.isFinite(amount) || amount < 0;
+  });
+  // The source's own text is not repeated: the message goes into the pull request.
+  if (unreadable) throw new Error(`${key} in ${where}: a price that cannot be read`);
   const paid = rows.filter((row) => price(row) > 0);
   const pool = paid.length > 0 ? paid : rows;
   const lowest = Math.min(...pool.map(from));
@@ -78,7 +85,7 @@ export function review(before: PriceFile | undefined, after: PriceFile): Review 
   const wrong: string[] = [];
   const name = `${after.cloud} ${after.region}`;
   for (const [key, now] of Object.entries(after.prices)) {
-    if (now.price <= 0) wrong.push(`${name}: \`${key}\` is 0`);
+    if (now.price === 0) wrong.push(`${name}: \`${key}\` is 0`);
     const was = before?.prices[key];
     if (!was) {
       if (before) moved.push(`${name}: \`${key}\` is new, ${now.price}`);
