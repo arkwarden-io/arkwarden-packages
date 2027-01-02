@@ -82,9 +82,12 @@ const BOT = "41898282+github-actions[bot]@users.noreply.github.com";
 
 /**
  * A run with a token, over a price branch whose last commit is `author`'s. `gh` is a stand-in that
- * answers the list with `open`, and `origin` is a repository on disk.
+ * answers the list with `open` through the step's own filter, writes down what it was asked to do,
+ * and `origin` is a repository on disk.
  */
-function publishOver(author: string, open: string) {
+type Open = { number: number; isCrossRepository: boolean }[];
+
+function publishOver(author: string, open: Open) {
   const root = mkdtempSync(join(tmpdir(), "prices-branch-"));
   const dir = join(root, "work");
   const origin = join(root, "origin.git");
@@ -109,7 +112,13 @@ function publishOver(author: string, open: string) {
   git(BOT, "switch", "-q", "main");
   git(BOT, "branch", "-qD", "there");
   writeFileSync(join(dir, "catalogue/prices/a.json"), "3");
-  const gh = `gh() { if [ "$1 $2" = "pr list" ]; then echo "${open}"; fi; }\n`;
+  const asked = join(root, "asked");
+  writeFileSync(asked, "");
+  // The last argument of the list is its filter.
+  const gh = `gh() {
+    if [ "$1 $2" = "pr list" ]; then jq -r "\${@: -1}" <<< '${JSON.stringify(open)}'
+    else echo "$*" >> "${asked}"; fi
+  }\n`;
   const run = spawnSync("bash", ["-c", gh + publish.run!], {
     cwd: dir,
     encoding: "utf8",
@@ -125,25 +134,37 @@ function publishOver(author: string, open: string) {
     "show",
     "prices/refresh:catalogue/prices/a.json",
   ]);
-  return { ...run, there: there.toString() };
+  return { ...run, there: there.toString(), asked: readFileSync(asked, "utf8") };
 }
 
 describe("publishing over the price branch", () => {
-  it("does not overwrite a person's commit in an open pull request", () => {
-    const run = publishOver("person@example.com", "7");
-    expect(run.status).toBe(1);
-    expect(run.stdout).toContain("pull request #7 was not overwritten");
-    expect(run.there).toBe("2");
+  const ours = { number: 7, isCrossRepository: false };
+  const fork = { number: 9, isCrossRepository: true };
+
+  it("does not overwrite a person's commit, with or without an open pull request", () => {
+    for (const [open, named] of [
+      [[ours], "prices/refresh (pull request #7) was not overwritten"],
+      [[], "prices/refresh was not overwritten"],
+    ] as const) {
+      const run = publishOver("person@example.com", [...open]);
+      expect(run.status).toBe(1);
+      expect(run.stdout).toContain(named);
+      expect(run.there).toBe("2");
+    }
   });
 
-  it("rewrites its own commit, and a branch whose pull request is no longer open", () => {
-    for (const [author, open] of [
-      [BOT, "7"],
-      ["person@example.com", ""],
-    ] as const) {
-      const run = publishOver(author, open);
-      expect(run.stderr + run.stdout).not.toContain("::error");
-      expect([run.status, run.there]).toEqual([0, "3"]);
-    }
+  it("rewrites its own commit and edits its own pull request", () => {
+    const run = publishOver(BOT, [ours]);
+    expect(run.stderr + run.stdout).not.toContain("::error");
+    expect([run.status, run.there]).toEqual([0, "3"]);
+    expect(run.asked).toContain("pr edit 7");
+  });
+
+  it("leaves a fork's pull request from a branch of the same name alone", () => {
+    const alone = publishOver(BOT, [fork]);
+    expect([alone.status, alone.there]).toEqual([0, "3"]);
+    expect(alone.asked).toContain("pr create");
+    expect(alone.asked).not.toContain("pr edit");
+    expect(publishOver(BOT, [fork, ours]).asked).toContain("pr edit 7");
   });
 });
