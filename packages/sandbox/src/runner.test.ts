@@ -690,6 +690,69 @@ describe("foreground execution (no sandbox)", () => {
     expect(await resultP).toMatchObject({ exitCode: 0, output: "still here\n" });
   });
 
+  it("keeps the output that is read after the process has ended", async () => {
+    const shell = await loadShell();
+    const proc = new FakeProc();
+    cp.spawn.mockReturnValue(proc);
+    const resultP = shell.runSandboxed({ command: "x", env: {}, cwd: "/", timeout: 60_000 });
+    proc.emit("exit", 1, null);
+    await new Promise((r) => setTimeout(r, 1));
+    proc.stdout.emit("data", Buffer.from("the report"));
+    proc.stderr.emit("data", Buffer.from("a warning"));
+    proc.emit("close", 1, null);
+    expect(await resultP).toMatchObject({
+      exitCode: 1,
+      stdout: "the report",
+      stderr: "a warning",
+    });
+  });
+
+  it("keeps the whole output of a command that ends while the host handles another one", async () => {
+    const real = await vi.importActual<typeof import("node:child_process")>("node:child_process");
+    const shell = await loadShell();
+    const block = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+    const start = (script: string, onStdout?: () => void) => {
+      cp.spawn.mockImplementationOnce(() =>
+        real.spawn("/bin/sh", ["-c", script], { stdio: ["ignore", "pipe", "pipe"] }),
+      );
+      return shell.runSandboxed({
+        command: "x",
+        env: {},
+        cwd: "/",
+        timeout: 60_000,
+        ...(onStdout ? { onStdout } : {}),
+      });
+    };
+    // The first command has written and ended before the host reads anything. While the host works
+    // on that output the second one writes and ends, so the host collects both exits at once, with
+    // the second one's output still unread.
+    const first = start("echo first", () => block(1500));
+    const second = start("sleep 1; head -c 50000 /dev/zero | tr '\\0' x; exit 1");
+    await new Promise((r) => setTimeout(r, 1));
+    block(400);
+    expect((await first).stdout).toBe("first\n");
+    const { exitCode, stdout } = await second;
+    expect({ exitCode, length: stdout?.length }).toEqual({ exitCode: 1, length: 50_000 });
+  });
+
+  it("returns when a background process keeps the streams open, and when it goes on writing", async () => {
+    const shell = await loadShell();
+    for (const writes of [false, true]) {
+      const proc = new FakeProc();
+      cp.spawn.mockReturnValue(proc);
+      const resultP = shell.runSandboxed({ command: "x", env: {}, cwd: "/", timeout: 60_000 });
+      proc.stdout.emit("data", Buffer.from("done\n"));
+      proc.emit("exit", 0, null);
+      const noise = writes
+        ? setInterval(() => proc.stdout.emit("data", Buffer.from(".")), 20)
+        : undefined;
+      const result = await resultP;
+      clearInterval(noise);
+      expect(result.exitCode).toBe(0);
+      expect(result.stdout).toMatch(writes ? /^done\n\.+$/ : /^done\n$/);
+    }
+  });
+
   it("streams stdout and stderr chunks to the callbacks as well as the buffer", async () => {
     const shell = await loadShell();
     const proc = new FakeProc();

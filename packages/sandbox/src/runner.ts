@@ -1519,6 +1519,11 @@ export async function startBackground(params: {
   return { handle, pid: proc.pid, outputPath, pidPath };
 }
 
+/** How long a command's streams must be silent after it ended, while something still holds them open. */
+const EXIT_DRAIN_MS = 100;
+/** How many such waits at most, for a background process that goes on writing. */
+const EXIT_DRAIN_ROUNDS = 20;
+
 /**
  * run one foreground command in the shell's sandbox and collect its
  * bounded output. every caller (a shell tool, lifecycle hooks) gets the same
@@ -1589,13 +1594,16 @@ export async function runSandboxed(params: {
   const stdoutBuf = createCappedBuffer(limit);
   const stderrBuf = createCappedBuffer(limit);
   let timedOut = false,
-    exited = false;
+    exited = false,
+    received = 0;
   proc.stdout?.on("data", (chunk: Buffer) => {
+    received += chunk.length;
     const text = chunk.toString();
     stdoutBuf.push(text);
     params.onStdout?.(text);
   });
   proc.stderr?.on("data", (chunk: Buffer) => {
+    received += chunk.length;
     const text = chunk.toString();
     stderrBuf.push(text);
     params.onStderr?.(text);
@@ -1619,7 +1627,26 @@ export async function runSandboxed(params: {
       clearTimeout(timeoutId);
       resolve(r);
     };
-    proc.on("exit", (code, signal) => done({ code, signal }));
+    // `exit` can be delivered before the last output has been read, above all when the host was
+    // busy as the command ended: settling there loses the output. `close` comes once both streams
+    // are read to their end. A background process that kept a stream open holds `close` back, so
+    // the wait also ends when nothing more arrives.
+    proc.on("close", (code, signal) => done({ code, signal }));
+    proc.on("exit", (code, signal) => {
+      exited = true;
+      clearTimeout(timeoutId);
+      let seen = received;
+      const settleWhenQuiet = (rounds: number) =>
+        setTimeout(() => {
+          // after a poll for input: a timer that is overdue runs before the streams are read
+          setImmediate(() => {
+            if (received === seen || rounds <= 1) return done({ code, signal });
+            seen = received;
+            settleWhenQuiet(rounds - 1);
+          });
+        }, EXIT_DRAIN_MS);
+      settleWhenQuiet(EXIT_DRAIN_ROUNDS);
+    });
     // 'error' also fires when a KILL fails — EPERM against the root-owned group
     // under sudo-unshare — and the child is still running then. only an error
     // before a pid existed means it never started; anything later waits for
