@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.10](https://github.com/arkwarden-io/arkwarden-packages/compare/sandbox-v0.3.9...sandbox-v0.3.10) (2027-01-02)
+
+
+### Bug Fixes
+
+* **sandbox:** wait for a command's output before returning its result ([#119](https://github.com/arkwarden-io/arkwarden-packages/issues/119)) ([f1fc085](https://github.com/arkwarden-io/arkwarden-packages/commit/f1fc085a8f3b7211969660d5eb3814a88e916a9af91f3f94f65dce9773f157bc))
+
 ## [0.3.9](https://github.com/arkwarden-io/arkwarden-packages/compare/sandbox-v0.3.8...sandbox-v0.3.9) (2026-12-30)
 
 

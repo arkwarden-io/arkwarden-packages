@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.10](https://github.com/arkwarden-io/arkwarden-packages/compare/report-contract-v0.2.9...report-contract-v0.2.10) (2027-01-02)
+
+
+### Features
+
+* **report-contract:** add code facts to the report and a module catalogue ([#117](https://github.com/arkwarden-io/arkwarden-packages/issues/117)) ([a57a1a6](https://github.com/arkwarden-io/arkwarden-packages/commit/a57a1a6b6c855b2bdfef3427d33d592af9ec9c8fbc866f0b6aacc2c05008bb11))
+
 ## [0.2.9](https://github.com/arkwarden-io/arkwarden-packages/compare/report-contract-v0.2.8...report-contract-v0.2.9) (2026-12-28)
 
 
